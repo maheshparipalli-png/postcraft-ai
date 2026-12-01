@@ -590,6 +590,58 @@ function evaluateEditorialCardQuality(
   };
 }
 
+function buildExtractivePostCardFallback(story: Story): { points: string[]; takeaway: string; takeawaySource: "article" | "headline" } | null {
+  const sourceText = decodeHtmlEntities(
+    [story.content, story.summary].filter(Boolean).join("\n"),
+  )
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!sourceText) return null;
+
+  const rawSentences = sourceText.match(/[^.!?]+[.!?]+(?:["')\]]*)|[^.!?]+$/g) || [];
+  const candidates: string[] = [];
+
+  for (const rawSentence of rawSentences.slice(0, 80)) {
+    const sentence = normalizeGeneratedText(rawSentence, { plainPunctuation: true })
+      .replace(/^[-*\d.)\s]+/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    const wordCount = sentence.split(/\s+/).filter(Boolean).length;
+
+    if (sentence.length < 45 || wordCount < 7) continue;
+
+    // Prefer complete source sentences. When a sentence is unusually long,
+    // split only at explicit clause boundaries instead of truncating a fact.
+    const clauses = wordCount > 28
+      ? sentence.split(/\s+(?:;|:|--|-)\s+|,\s+(?=(?:and|but|while|whereas|which|because|including|such as)\b)/i)
+      : [sentence];
+
+    for (const rawClause of clauses) {
+      const clause = rawClause.trim().replace(/[,:;\-]+$/, "").trim();
+      const count = clause.split(/\s+/).filter(Boolean).length;
+      if (clause.length < 45 || count < 7) continue;
+      const completeClause = /[.!?]$/.test(clause) ? clause : clause + ".";
+      if (candidates.some((existing) => cardTextSimilarity(existing, completeClause) >= 0.78)) continue;
+      candidates.push(completeClause);
+    }
+  }
+
+  if (candidates.length < 3) return null;
+
+  const points = candidates.slice(0, 3);
+  const takeawaySource = candidates[3] ? "article" : "headline";
+  const takeaway = candidates[3] ||
+    `The article focuses on ${normalizeGeneratedText(story.headline, { plainPunctuation: true }).replace(/[.!?]+$/, "")}.`;
+
+  return points.every(Boolean) && takeaway.trim()
+    ? { points, takeaway, takeawaySource }
+    : null;
+}
 export async function generateEditorialCardPoints(story: Story, angle: string, post: string) {
   const prompt = `Create the visual summary for a LinkedIn PostCard based ONLY on the supplied original article.
 
@@ -679,7 +731,21 @@ The previous PostCard failed one or more separation checks.
       hasTakeaway: Boolean(takeaway),
     });
   }
-  throw new Error(lastReason);
+  const fallback = buildExtractivePostCardFallback(story);
+  if (fallback) {
+    const quality = evaluateEditorialCardQuality(fallback.points, fallback.takeaway, post, story, angle);
+    console.warn("[PostCraft] postcard_extractive_fallback", {
+      reason: lastReason,
+      sourceFacts: fallback.points.length,
+      takeawaySource: fallback.takeawaySource,
+      checks: quality.checks,
+    });
+    return fallback;
+  }
+
+  throw new Error(
+    "PostCraft generated the LinkedIn draft, but the verified article did not contain enough distinct facts to complete its PostCard. Try a story with more source detail. No post was published."
+  );
 }
 export async function generateEditorialAngles(story: Story) {
   const startedAt = Date.now();

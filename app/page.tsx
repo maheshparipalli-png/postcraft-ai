@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
@@ -74,6 +74,7 @@ export default function Home() {
   const [angleLoading, setAngleLoading] = useState(false);
   const [generationStatus, setGenerationStatus] = useState("");
   const [error, setError] = useState("");
+  const [errorAction, setErrorAction] = useState<{ href: string; label: string } | null>(null);
   const angleRequestRef = useRef(0);
   const angleAbortRef = useRef<AbortController | null>(null);
 
@@ -146,6 +147,7 @@ export default function Home() {
   // URL callback parameters and saved-post hydration are intentionally handled after mount.
 async function discoverIdeas() {
     setError("");
+    setErrorAction(null);
     setIdeas([]);
     setSelectedIdea(null);
     resetFromStory();
@@ -306,6 +308,7 @@ function resetFromStory() {
     setNewsSource(decodeHtmlEntities(idea.source));
     setSourceUrl(idea.url);
     setError("");
+    setErrorAction(null);
     setGenerationStatus("Checking the source and building the editorial angle…");
     setAngleLoading(true);
 
@@ -326,11 +329,14 @@ function resetFromStory() {
 
       if (!response.ok) {
         const raw = await response.text();
-        let data: { error?: string } | null = null;
+        let data: { error?: string; actionHref?: string; actionLabel?: string; code?: string } | null = null;
         try {
           data = raw ? JSON.parse(raw) : null;
         } catch {
           data = null;
+        }
+        if (data?.actionHref?.startsWith("/") && data.actionLabel) {
+          setErrorAction({ href: data.actionHref, label: data.actionLabel });
         }
         throw new Error(
           data?.error ||
@@ -431,6 +437,10 @@ function resetFromStory() {
           message?: string;
           token?: string;
           error?: string;
+          code?: string;
+          retryable?: boolean;
+          actionHref?: string;
+          actionLabel?: string;
           article?: {
             title?: string;
             source?: string;
@@ -468,6 +478,9 @@ function resetFromStory() {
         }
 
         if (event.type === "error") {
+          if (event.actionHref?.startsWith("/") && event.actionLabel) {
+            setErrorAction({ href: event.actionHref, label: event.actionLabel });
+          }
           throw new Error(event.error || "PostCraft could not complete the editorial draft.");
         }
 
@@ -907,14 +920,14 @@ function resetFromStory() {
                 --- Back to stories
               </button>
               <div className="text-[11px] font-medium uppercase tracking-[0.18em] text-neutral-500">03 / Write</div>
-              <h2 className="mt-2 font-serif text-2xl">PostCraft is writing your post.</h2>
+              <h2 className="mt-2 font-serif text-2xl">{error ? "Your draft needs another attempt." : "PostCraft is writing your post."}</h2>
             </div>
             <div>
               <div className="max-w-2xl border-b border-neutral-300/80 pb-7">
                 <div className="text-[10px] uppercase tracking-[0.15em] text-neutral-400">Selected story</div>
                 <div className="mt-2 font-serif text-xl leading-7">{selectedIdea.title}</div>
                 <p className="mt-3 max-w-xl text-xs leading-5 text-neutral-500">
-                  {generationStatus || "PostCraft is generating your LinkedIn post automatically."}
+                  {generationStatus || (error ? "The source was selected, but the draft could not be completed. Review the message below." : "PostCraft is generating your LinkedIn post automatically.")}
                 </p>
               </div>
             {angleLoading ? (
@@ -1102,7 +1115,17 @@ function resetFromStory() {
             </div>
         </section>}
 
-        {error && <div className="border-t border-red-300 py-5 text-sm text-red-700">{error}</div>}
+        {error && (
+          <div role="alert" aria-live="assertive" aria-atomic="true" className="border-t border-red-300 py-5 text-sm text-red-800">
+            <p className="font-medium">PostCraft could not prepare this draft.</p>
+            <p className="mt-1 whitespace-pre-line">{error}</p>
+            {errorAction && (
+              <Link href={errorAction.href} className="mt-3 inline-flex border-b border-red-800 pb-0.5 font-medium hover:opacity-70">
+                {errorAction.label} →
+              </Link>
+            )}
+          </div>
+        )}
         <footer className="flex items-center justify-between border-t border-neutral-300/80 py-8 text-[10px] uppercase tracking-[0.16em] text-neutral-400"><span>PostCraft AI</span></footer>
       </div>
     </main>

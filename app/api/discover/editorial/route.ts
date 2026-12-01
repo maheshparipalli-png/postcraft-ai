@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialDraft } from "@/lib/ai/editorial";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
+import { getAIErrorAction, httpStatusForAIError, isAIProviderError, userFacingAIError } from "@/lib/ai/errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -123,15 +124,16 @@ export async function POST(request: Request) {
       nextStep: "Review the source, angle, post and PostCard before publishing.",
     });
   } catch (error) {
-    console.error("Discover editorial API error:", error);
-    const message =
-      error instanceof Error ? error.message : "Could not prepare the editorial draft.";
-    const status =
-      message.includes("could not be opened") ||
-      message.includes("source URL") ||
-      message.includes("aggregator")
-        ? 422
-        : 500;
-    return NextResponse.json({ error: message }, { status });
+    const message = userFacingAIError(error);
+    const action = getAIErrorAction(error);
+    const code = isAIProviderError(error) ? error.kind : "editorial_generation_failed";
+    const sourceStatus = message.toLowerCase().includes("could not be opened") ||
+      message.toLowerCase().includes("source url") || message.toLowerCase().includes("aggregator") ? 422 : 500;
+    console.error("Discover editorial API error:", { code, message });
+    return NextResponse.json({
+      error: message,
+      code,
+      ...(action ? { actionHref: action.href, actionLabel: action.label } : {}),
+    }, { status: isAIProviderError(error) ? httpStatusForAIError(error) : sourceStatus });
   }
 }

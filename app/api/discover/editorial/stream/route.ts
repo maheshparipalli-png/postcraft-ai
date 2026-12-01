@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialDraft, generateEditorialCardPoints } from "@/lib/ai/editorial";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
+import { getAIErrorAction, httpStatusForAIError, isAIProviderError, userFacingAIError } from "@/lib/ai/errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -149,10 +150,23 @@ export async function POST(request: Request) {
 
           controller.close();
         } catch (error) {
-          const message =
-            error instanceof Error ? error.message : "Could not prepare the editorial draft.";
-          console.error("Discover editorial stream API error:", error);
-          event(controller, encoder, "error", { error: message });
+          const message = userFacingAIError(error);
+          const action = getAIErrorAction(error);
+          const code = isAIProviderError(error) ? error.kind : "editorial_generation_failed";
+          const retryable = isAIProviderError(error) ? error.retryable : false;
+          console.error("Discover editorial stream API error:", {
+            code,
+            provider: isAIProviderError(error) ? error.provider : undefined,
+            status: isAIProviderError(error) ? error.status : undefined,
+            retryable,
+            message,
+          });
+          event(controller, encoder, "error", {
+            error: message,
+            code,
+            retryable,
+            ...(action ? { actionHref: action.href, actionLabel: action.label } : {}),
+          });
           controller.close();
         }
       },
@@ -166,8 +180,14 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
-    console.error("Discover editorial stream setup error:", error);
-    const message = error instanceof Error ? error.message : "Could not prepare the editorial draft.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    const message = userFacingAIError(error);
+    const action = getAIErrorAction(error);
+    const code = isAIProviderError(error) ? error.kind : "editorial_generation_failed";
+    console.error("Discover editorial stream setup error:", { code, message });
+    return NextResponse.json({
+      error: message,
+      code,
+      ...(action ? { actionHref: action.href, actionLabel: action.label } : {}),
+    }, { status: isAIProviderError(error) ? httpStatusForAIError(error) : 500 });
   }
 }
