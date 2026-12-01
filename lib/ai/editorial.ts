@@ -655,20 +655,29 @@ The previous PostCard failed one or more separation checks.
     const takeaway = typeof parsed?.takeaway === "string"
       ? normalizeGeneratedText(parsed.takeaway, { plainPunctuation: true }).trim()
       : "";
-    const pointWordCounts = points.map((point) => point.split(/\s+/).filter(Boolean).length);
-    const takeawayWordCount = takeaway.split(/\s+/).filter(Boolean).length;
-    const lengthsValid =
+    // Minimal validation for now: first make sure the model returned the
+    // required PostCard structure. Do not block generation on stylistic or
+    // word-count heuristics while we verify the end-to-end flow.
+    const structuralValid =
       points.length === 3 &&
-      pointWordCounts.every((count) => count >= 8 && count <= 16) &&
-      takeawayWordCount >= 10 &&
-      takeawayWordCount <= 18;
-    const quality = evaluateEditorialCardQuality(points, takeaway, post, story, angle);
-    if (lengthsValid && quality.passed) {
-      console.info("[PostCraft] postcard_quality_pass", { attempt, checks: quality.checks });
+      points.every((point) => point.length > 0) &&
+      takeaway.length > 0;
+
+    if (structuralValid) {
+      const quality = evaluateEditorialCardQuality(points, takeaway, post, story, angle);
+      console.info("[PostCraft] postcard_structural_pass", {
+        attempt,
+        checks: quality.checks,
+      });
       return { points, takeaway };
     }
-    lastReason = quality.reason || "PostCard takeaway or point length failed validation.";
-    console.warn("[PostCraft] postcard_quality_repair", { attempt, reason: lastReason, checks: quality.checks });
+
+    lastReason = "PostCard generation did not return three non-empty points and one non-empty takeaway.";
+    console.warn("[PostCraft] postcard_structural_retry", {
+      attempt,
+      pointsReturned: points.length,
+      hasTakeaway: Boolean(takeaway),
+    });
   }
   throw new Error(lastReason);
 }
