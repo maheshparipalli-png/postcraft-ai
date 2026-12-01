@@ -368,7 +368,8 @@ Return ONLY valid JSON:
       angle: normalizeGeneratedText(value, { plainPunctuation: true }),
       why: "This connects concrete details from the selected story.",
       evidence: story.summary,
-    })));
+    }))
+    .filter((angle) => !looksInstructionLike(angle.angle)));
 
   // Descriptive stories can still support a strong editorial thesis when the
   // model planner fails. Build the fallback from the actual story rather than
@@ -588,28 +589,22 @@ function evaluateEditorialCardQuality(
   );
 
   const interpretiveMarkers = [
-    "could",
-    "may",
-    "might",
-    "likely",
-    "suggests",
-    "suggesting",
-    "signals",
-    "signals a",
-    "means",
-    "implies",
-    "implying",
+    "suggests that",
+    "suggesting that",
+    "implies that",
+    "implying that",
+    "signals that",
+    "means that",
     "could transform",
     "could reshape",
-    "could change",
-    "broader",
-    "important",
-    "significant",
-    "potential",
-    "future",
-    "should",
-    "must",
-    "need to",
+    "could fundamentally change",
+    "broader implication",
+    "broader consequence",
+    "the takeaway",
+    "the lesson is",
+    "the key implication",
+    "the important question is",
+    "should be understood as",
   ];
 
   const perspectiveLeak = points.some((point) => {
@@ -650,34 +645,21 @@ function evaluateEditorialCardQuality(
 }
 
 function parsePostCardPayload(raw: string) {
-  const parsed = parseJson(raw);
-  if (parsed) return parsed;
+  const parsed = parseStrictJsonObject(raw);
+  if (!parsed) return null;
 
-  // Some OpenAI-compatible models ignore the JSON-only instruction and wrap
-  // valid JSON in markdown fences. Strip those fences and try once more.
-  const unfenced = raw
-    .trim()
-    .replace(/^\s*```(?:json)?\s*/i, "")
-    .replace(/\s*```\s*$/i, "")
-    .trim();
-  if (unfenced !== raw.trim()) {
-    const reparsed = parseJson(unfenced);
-    if (reparsed) return reparsed;
+  const points = Array.isArray(parsed.points)
+    ? parsed.points
+        .filter((value): value is string => typeof value === "string")
+        .map((value) => value.trim())
+        .slice(0, 3)
+    : [];
+  const takeaway = typeof parsed.takeaway === "string" ? parsed.takeaway.trim() : "";
+
+  if (points.length !== 3 || points.some((point) => !point) || !takeaway) {
+    return null;
   }
 
-  // Last-resort recovery for models that return a JSON-like object with minor
-  // syntax damage. Only accept clearly labelled points/takeaway fields; never
-  // invent card content from arbitrary prose.
-  const pointsMatch = unfenced.match(/["']?points["']?\s*:\s*\[([\s\S]*?)\]/i);
-  const takeawayMatch = unfenced.match(/["']?takeaway["']?\s*:\s*["']([\s\S]*?)["']/i);
-  if (!pointsMatch) return null;
-
-  const points = Array.from(pointsMatch[1].matchAll(/["']([^"']+)["']/g))
-    .map((match) => match[1].trim())
-    .filter(Boolean)
-    .slice(0, 3);
-
-  const takeaway = takeawayMatch?.[1]?.trim() || "";
   return { points, takeaway };
 }
 
