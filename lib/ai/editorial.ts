@@ -1318,7 +1318,7 @@ IMPORTANT WRITING RULES
       basePrompt,
       {
         temperature: 0.25,
-        numPredict: 1000,
+        numPredict: 450,
       },
     );
 
@@ -1399,14 +1399,15 @@ ${post}
       buildRepairPrompt(result.post, failures),
       {
         temperature: 0.15,
-        numPredict: 1000,
+        numPredict: 450,
       },
     );
 
     const repairedPost = normalizeGeneratedPost(repairedRaw);
+    const boundedRepairedPost = compactPost(repairedPost);
     result = {
-      post: repairedPost,
-      quality: evaluatePostQuality(repairedPost, story, angle),
+      post: boundedRepairedPost || repairedPost,
+      quality: evaluatePostQuality(boundedRepairedPost || repairedPost, story, angle),
     };
 
     console.info("[PostCraft] editorial_quality_repair", {
@@ -1471,13 +1472,18 @@ It MUST pass every quality rule before you return it:
 - Every sentence must be complete.
 - The final sentence must end naturally with a complete thought.
 Return ONLY the finished LinkedIn post.`,
-      { temperature: 0.2, numPredict: 700 },
+      { temperature: 0.2, numPredict: 450 },
     );
 
+    // A regeneration is still untrusted model output. Apply the same
+    // deterministic sentence-boundary guard here as we do before regeneration.
+    // Without this, a fresh retry can reintroduce a 300-500 word response and
+    // bypass the earlier compaction step.
     const retryPost = normalizeGeneratedPost(retryRaw);
+    const boundedRetryPost = compactPost(retryPost);
     result = {
-      post: retryPost,
-      quality: evaluatePostQuality(retryPost, story, angle),
+      post: boundedRetryPost || retryPost,
+      quality: evaluatePostQuality(boundedRetryPost || retryPost, story, angle),
     };
     finalFailures = failedChecks(result.quality);
 
