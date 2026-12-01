@@ -590,6 +590,38 @@ function evaluateEditorialCardQuality(
   };
 }
 
+function parsePostCardPayload(raw: string) {
+  const parsed = parseJson(raw);
+  if (parsed) return parsed;
+
+  // Some OpenAI-compatible models ignore the JSON-only instruction and wrap
+  // valid JSON in markdown fences. Strip those fences and try once more.
+  const unfenced = raw
+    .trim()
+    .replace(/^\s*```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/i, "")
+    .trim();
+  if (unfenced !== raw.trim()) {
+    const reparsed = parseJson(unfenced);
+    if (reparsed) return reparsed;
+  }
+
+  // Last-resort recovery for models that return a JSON-like object with minor
+  // syntax damage. Only accept clearly labelled points/takeaway fields; never
+  // invent card content from arbitrary prose.
+  const pointsMatch = unfenced.match(/["']?points["']?\s*:\s*\[([\s\S]*?)\]/i);
+  const takeawayMatch = unfenced.match(/["']?takeaway["']?\s*:\s*["']([\s\S]*?)["']/i);
+  if (!pointsMatch) return null;
+
+  const points = Array.from(pointsMatch[1].matchAll(/["']([^"']+)["']/g))
+    .map((match) => match[1].trim())
+    .filter(Boolean)
+    .slice(0, 3);
+
+  const takeaway = takeawayMatch?.[1]?.trim() || "";
+  return { points, takeaway };
+}
+
 export async function generateEditorialCardPoints(story: Story, angle: string, post: string) {
   const prompt = `Create the visual summary for a LinkedIn PostCard based ONLY on the supplied original article.
 
@@ -628,7 +660,11 @@ STRICT SEPARATION RULES:
   let lastReason = "PostCraft could not create distinct visual content for the news article.";
 
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const retryInstruction = attempt === 1 ? "" : `
+    const retryInstruction = attempt === 1 ? `
+Return ONLY this exact JSON object shape, with double quotes:
+{"points":["point one","point two","point three"],"takeaway":"short takeaway"}
+Do not wrap the JSON in markdown fences.
+` : `
 
 QUALITY REPAIR
 The previous PostCard failed one or more separation checks.
@@ -640,8 +676,8 @@ The previous PostCard failed one or more separation checks.
 - Keep each point to 8–16 words and the takeaway to 10–18 words.
 - Replace any point that does not contain at least two meaningful terms grounded in the supplied article content.`;
 
-    const raw = await aiProvider.generateText(prompt + retryInstruction, { format: "json", temperature: attempt === 1 ? 0.35 : 0.2, numPredict: 350 });
-    const parsed = parseJson(raw);
+    const raw = await aiProvider.generateText(prompt + retryInstruction, { format: "json", temperature: attempt === 1 ? 0.35 : 0.2, numPredict: 450 });
+    const parsed = parsePostCardPayload(raw);
     // Keep all three model-returned points intact for quality evaluation. The
     // previous implementation filtered by word count before validation, which
     // could silently turn a valid three-point response into two points and
