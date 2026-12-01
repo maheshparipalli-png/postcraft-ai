@@ -1177,6 +1177,19 @@ function detectMetaWriting(post: string) {
   return phrases.filter((phrase) => lower.includes(phrase));
 }
 
+function stripMetaWriting(post: string) {
+  const paragraphs = post.split(/\n\s*\n/);
+  const cleanedParagraphs = paragraphs
+    .map((paragraph) => {
+      const sentences = paragraph.split(/(?<=[.!?])\s+/).map((sentence) => sentence.trim()).filter(Boolean);
+      const kept = sentences.filter((sentence) => detectMetaWriting(sentence).length === 0);
+      return kept.join(" ");
+    })
+    .filter(Boolean);
+
+  return cleanedParagraphs.join("\n\n").trim();
+}
+
 function sentenceSimilarity(a: string, b: string) {
   const aTokens = new Set(normalizeQualityText(a).split(" ").filter((word) => word.length >= 4));
   const bTokens = new Set(normalizeQualityText(b).split(" ").filter((word) => word.length >= 4));
@@ -1316,7 +1329,9 @@ export async function generateEditorialPost(
         .replace(/\\r/g, "\n"),
     );
 
-    return sanitizeLinkedInPost(decodedPost);
+    const sanitized = sanitizeLinkedInPost(decodedPost);
+    const withoutMetaWriting = stripMetaWriting(sanitized);
+    return withoutMetaWriting || sanitized;
   }
 
   const basePrompt = `Create a finished LinkedIn post from the supplied story, selected editorial thesis, and available evidence.
