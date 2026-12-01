@@ -22,6 +22,7 @@ export default async function AdminDashboardPage() {
     schedulesResult, publicationsResult, draftsResult, commentsResult,
     recentUsersResult, recentAuditResult,
     pastDueUsersResult, suspendedUsersResult, failedDraftsResult,
+    aiConfigResult,
   ] = await Promise.all([
     admin.from("profiles").select("*", { count: "exact", head: true }),
     admin.from("billing_subscriptions").select("*", { count: "exact", head: true }).in("status", ["trialing", "grace"]),
@@ -37,6 +38,7 @@ export default async function AdminDashboardPage() {
     admin.from("billing_subscriptions").select("user_id,status,trial_ends_at,current_period_end,updated_at").in("status", ["past_due", "suspended"]).order("updated_at", { ascending: false }).limit(6),
     admin.from("profiles").select("user_id,display_name,account_status,created_at").eq("account_status", "suspended").order("created_at", { ascending: false }).limit(6),
     admin.from("postcraft_daily_drafts").select("id,user_id,status,created_at,source_title").in("status", ["failed", "error"]).order("created_at", { ascending: false }).limit(6),
+    admin.from("ai_provider_configs").select("provider,base_url,model,is_active,updated_at").eq("is_active", true).maybeSingle(),
   ]);
 
   const metricCards = [
@@ -54,6 +56,13 @@ export default async function AdminDashboardPage() {
     ["LinkedIn", true, "Publishing integration available"],
     ["Scheduler", true, "Vercel cron endpoint deployed"],
   ];
+
+  const aiConfig = aiConfigResult.data;
+  const aiProviderLabel = aiConfig?.provider
+    ? aiConfig.provider === "freellmapi"
+      ? "FreeLLMAPI"
+      : aiConfig.provider.charAt(0).toUpperCase() + aiConfig.provider.slice(1)
+    : "Not configured";
 
   const activityCards = [
     ["Scheduled users", schedulesResult.count ?? 0, "Automation enabled"],
@@ -189,6 +198,7 @@ export default async function AdminDashboardPage() {
               ["Control room", "/admin", "Users, billing, activity and attention items"],
               ["Users", "/admin/users", "Search, filters, access and billing"],
               ["Audit log", "/admin/audit", "Review privileged administrative actions"],
+              ["AI Configuration", "/admin/ai-settings", aiConfig ? `${aiProviderLabel} · ${aiConfig.model}` : "Configure the text AI provider and model"],
               ["Billing attention", "/admin/users?status=past_due", "Past-due and billing-suspended accounts"],
               ["Access suspended", "/admin/users?accountStatus=suspended", "Accounts currently blocked"],
               ["Trial / grace", "/admin/users?attention=trial", "Trial and grace accounts"],
