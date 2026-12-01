@@ -1,6 +1,7 @@
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
 import { normalizeGeneratedText } from "@/lib/text/normalize-generated";
 import { getAIProvider } from "@/lib/ai/provider";
+import { EditorialQualityError } from "@/lib/ai/errors";
 
 type Story = { topic: string; headline: string; source: string; summary: string; content?: string; url?: string };
 export type Evidence = { claim: string; support: string; type: "fact" | "interpretation" | "uncertainty" };
@@ -328,9 +329,6 @@ Return ONLY valid JSON:
     } else if (whileMatch) {
       fallbackAngle = `The story exposes a tension between ${whileMatch[1].trim()} and ${whileMatch[2].trim()}.`;
       fallbackWhy = "This connects the two concrete conditions described in the story.";
-    } else if (story.headline && summary) {
-      fallbackAngle = `The useful question is what this evidence changes about how the issue should be understood: ${summary}.`;
-      fallbackWhy = "This keeps the interpretation tied to the supplied headline and summary without adding outside facts.";
     }
 
     if (fallbackAngle) {
@@ -344,6 +342,32 @@ Return ONLY valid JSON:
     }
   }
 
+  // A failed planner must not fall back to a generic question. Ask once for one grounded thesis.
+  if (!angles.length) {
+    const repairPrompt = `You are PostCraft AI's editorial planner. Generate ONE specific professional thesis from this story.
+Headline: ${story.headline}
+Summary: ${story.summary}
+Article content: ${story.content || story.summary}
+
+Connect at least two concrete story details and explain a supported consequence, contrast, mechanism, constraint, or trade-off. Use at least two distinctive story terms. State the insight directly; do not begin with a generic question or summarize the headline. Do not invent facts.
+
+Return ONLY JSON: {"angles":["one complete thesis"]}`;
+    const repairedRaw = await aiProvider.generateText(repairPrompt, {
+      format: "json",
+      temperature: 0.1,
+      numPredict: 220,
+    });
+    const repairedParsed = parseJson(repairedRaw);
+    const repairedAngles = Array.isArray(repairedParsed?.angles) ? repairedParsed.angles : [];
+    angles = selectSafeAngles(repairedAngles
+      .filter((value): value is string => typeof value === "string")
+      .map((value) => ({
+        angle: normalizeGeneratedText(value, { plainPunctuation: true }),
+        why: "This thesis connects concrete details from the selected story.",
+        evidence: story.summary,
+      })))
+      .filter((candidate) => angleHasConcreteGrounding(candidate, story));
+  }
   const evidence = angles.length
     ? [
         {
@@ -385,7 +409,7 @@ export async function generateEditorialDraft(
   const ranked = rankAngles(editorial.angles, normalizedStory);
 
   if (!ranked.length) {
-    throw new Error("This story did not contain enough concrete evidence for a genuinely story-specific editorial angle. PostCraft will not manufacture a generic AI post.");
+    throw new EditorialQualityError(["angle"], 0);
   }
 
   // Keep production generation bounded. A remote Ollama model can be slow,
@@ -1384,7 +1408,7 @@ IMPORTANT WRITING RULES
       basePrompt,
       {
         temperature: 0.25,
-        numPredict: 1000,
+        numPredict: 280,
       },
     );
 
@@ -1465,7 +1489,7 @@ ${post}
       buildRepairPrompt(result.post, failures),
       {
         temperature: 0.15,
-        numPredict: 1000,
+        numPredict: 280,
       },
     );
 
@@ -1537,7 +1561,7 @@ It MUST pass every quality rule before you return it:
 - Every sentence must be complete.
 - The final sentence must end naturally with a complete thought.
 Return ONLY the finished LinkedIn post.`,
-      { temperature: 0.2, numPredict: 700 },
+      { temperature: 0.2, numPredict: 280 },
     );
 
     const retryPost = normalizeGeneratedPost(retryRaw);
@@ -1554,11 +1578,7 @@ Return ONLY the finished LinkedIn post.`,
   }
 
   if (finalFailures.length) {
-    const qualitySummary = result.quality
-      .map((check) => (check.passed ? "PASS" : "FAIL") + " | " + check.label + " | " + check.detail)
-      .join("\n");
-
-    console.warn("[PostCraft] editorial_quality_final_failure", {
+console.warn("[PostCraft] editorial_quality_final_failure", {
       checks: result.quality.map((check) => ({
         key: check.key,
         passed: check.passed,
@@ -1566,9 +1586,8 @@ Return ONLY the finished LinkedIn post.`,
       })),
     });
 
-    throw new Error(
-      "The generated post could not pass PostCraft's quality checks after repair and regeneration.\n\nQUALITY CHECK RESULTS\n" + qualitySummary,
-    );
+    const wordCount = result.post.trim().split(/\s+/).filter(Boolean).length;
+    throw new EditorialQualityError(finalFailures.map((check) => check.key), wordCount);
   }
 
   if (onPostToken) onPostToken(result.post);

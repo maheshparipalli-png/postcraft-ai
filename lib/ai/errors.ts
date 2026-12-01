@@ -11,6 +11,38 @@ export class AIProviderError extends Error {
   }
 }
 export function isAIProviderError(error: unknown): error is AIProviderError { return error instanceof AIProviderError; }
+export class EditorialQualityError extends Error {
+  readonly code = "editorial_quality_failed";
+  readonly retryable = true;
+  readonly failureKeys: string[];
+  readonly wordCount: number;
+
+  constructor(failureKeys: string[], wordCount: number) {
+    const descriptions: Record<string, string> = {
+      angle: "PostCraft could not find a specific, evidence-based angle in the selected story",
+      duplication: "some ideas were repeated",
+      specialCharacters: "the text contained unsupported formatting",
+      relevance: "the draft was not grounded closely enough in the selected story",
+      perspective: "the draft did not add a clear original interpretation",
+      completeness: "the draft ended before the final thought was complete",
+      length: `the draft was ${wordCount} words (the target is 125 to 150)`,
+      filler: "the draft relied on generic or repetitive wording",
+    };
+    const issues = failureKeys.map((key) => descriptions[key]).filter(Boolean);
+    const detail = issues.length ? issues.join("; ") : "the editorial quality requirements were not met";
+    const message = failureKeys.includes("angle")
+      ? `PostCraft could not identify a sufficiently specific editorial angle for this story. No draft was created. Choose a story with clearer details or try another story.`
+      : `PostCraft could not create a publish-ready draft. It was rejected because ${detail}. Nothing was saved or published. You can retry this story once or choose another story.`;
+    super(message);
+    this.name = "EditorialQualityError";
+    this.failureKeys = failureKeys;
+    this.wordCount = wordCount;
+  }
+}
+
+export function isEditorialQualityError(error: unknown): error is EditorialQualityError {
+  return error instanceof EditorialQualityError;
+}
 export function httpStatusForAIError(error: unknown) {
   if (!isAIProviderError(error)) return 500;
   switch (error.kind) {

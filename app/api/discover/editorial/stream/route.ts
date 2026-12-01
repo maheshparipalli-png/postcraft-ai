@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialDraft, generateEditorialCardPoints } from "@/lib/ai/editorial";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
-import { getAIErrorAction, httpStatusForAIError, isAIProviderError, userFacingAIError } from "@/lib/ai/errors";
+import { getAIErrorAction, httpStatusForAIError, isAIProviderError, isEditorialQualityError, userFacingAIError } from "@/lib/ai/errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -152,8 +152,8 @@ export async function POST(request: Request) {
         } catch (error) {
           const message = userFacingAIError(error);
           const action = getAIErrorAction(error);
-          const code = isAIProviderError(error) ? error.kind : "editorial_generation_failed";
-          const retryable = isAIProviderError(error) ? error.retryable : false;
+          const code = isAIProviderError(error) ? error.kind : isEditorialQualityError(error) ? error.code : "editorial_generation_failed";
+          const retryable = isAIProviderError(error) ? error.retryable : isEditorialQualityError(error) ? error.retryable : false;
           console.error("Discover editorial stream API error:", {
             code,
             provider: isAIProviderError(error) ? error.provider : undefined,
@@ -182,12 +182,12 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = userFacingAIError(error);
     const action = getAIErrorAction(error);
-    const code = isAIProviderError(error) ? error.kind : "editorial_generation_failed";
+    const code = isAIProviderError(error) ? error.kind : isEditorialQualityError(error) ? error.code : "editorial_generation_failed";
     console.error("Discover editorial stream setup error:", { code, message });
     return NextResponse.json({
       error: message,
       code,
       ...(action ? { actionHref: action.href, actionLabel: action.label } : {}),
-    }, { status: isAIProviderError(error) ? httpStatusForAIError(error) : 500 });
+    }, { status: isAIProviderError(error) ? httpStatusForAIError(error) : isEditorialQualityError(error) ? 422 : 500 });
   }
 }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialDraft } from "@/lib/ai/editorial";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
-import { getAIErrorAction, httpStatusForAIError, isAIProviderError, userFacingAIError } from "@/lib/ai/errors";
+import { getAIErrorAction, httpStatusForAIError, isAIProviderError, isEditorialQualityError, userFacingAIError } from "@/lib/ai/errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -126,14 +126,15 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = userFacingAIError(error);
     const action = getAIErrorAction(error);
-    const code = isAIProviderError(error) ? error.kind : "editorial_generation_failed";
+    const code = isAIProviderError(error) ? error.kind : isEditorialQualityError(error) ? error.code : "editorial_generation_failed";
     const sourceStatus = message.toLowerCase().includes("could not be opened") ||
       message.toLowerCase().includes("source url") || message.toLowerCase().includes("aggregator") ? 422 : 500;
     console.error("Discover editorial API error:", { code, message });
     return NextResponse.json({
       error: message,
       code,
+      retryable: isAIProviderError(error) ? error.retryable : isEditorialQualityError(error) ? error.retryable : false,
       ...(action ? { actionHref: action.href, actionLabel: action.label } : {}),
-    }, { status: isAIProviderError(error) ? httpStatusForAIError(error) : sourceStatus });
+    }, { status: isAIProviderError(error) ? httpStatusForAIError(error) : isEditorialQualityError(error) ? 422 : sourceStatus });
   }
 }

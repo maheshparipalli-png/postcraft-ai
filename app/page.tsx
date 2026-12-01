@@ -75,6 +75,7 @@ export default function Home() {
   const [generationStatus, setGenerationStatus] = useState("");
   const [error, setError] = useState("");
   const [errorAction, setErrorAction] = useState<{ href: string; label: string } | null>(null);
+  const [errorRetryable, setErrorRetryable] = useState(false);
   const angleRequestRef = useRef(0);
   const angleAbortRef = useRef<AbortController | null>(null);
 
@@ -148,6 +149,7 @@ export default function Home() {
 async function discoverIdeas() {
     setError("");
     setErrorAction(null);
+    setErrorRetryable(false);
     setIdeas([]);
     setSelectedIdea(null);
     resetFromStory();
@@ -309,6 +311,7 @@ function resetFromStory() {
     setSourceUrl(idea.url);
     setError("");
     setErrorAction(null);
+    setErrorRetryable(false);
     setGenerationStatus("Checking the source and building the editorial angle…");
     setAngleLoading(true);
 
@@ -329,12 +332,13 @@ function resetFromStory() {
 
       if (!response.ok) {
         const raw = await response.text();
-        let data: { error?: string; actionHref?: string; actionLabel?: string; code?: string } | null = null;
+        let data: { error?: string; actionHref?: string; actionLabel?: string; code?: string; retryable?: boolean } | null = null;
         try {
           data = raw ? JSON.parse(raw) : null;
         } catch {
           data = null;
         }
+        setErrorRetryable(data?.retryable === true);
         if (data?.actionHref?.startsWith("/") && data.actionLabel) {
           setErrorAction({ href: data.actionHref, label: data.actionLabel });
         }
@@ -478,6 +482,7 @@ function resetFromStory() {
         }
 
         if (event.type === "error") {
+          setErrorRetryable(event.retryable === true);
           if (event.actionHref?.startsWith("/") && event.actionLabel) {
             setErrorAction({ href: event.actionHref, label: event.actionLabel });
           }
@@ -1119,6 +1124,11 @@ function resetFromStory() {
           <div role="alert" aria-live="assertive" aria-atomic="true" className="border-t border-red-300 py-5 text-sm text-red-800">
             <p className="font-medium">PostCraft could not prepare this draft.</p>
             <p className="mt-1 whitespace-pre-line">{error}</p>
+            {errorRetryable && selectedIdea && (
+              <button type="button" onClick={() => selectIdea(selectedIdea)} className="mt-3 inline-flex border-b border-neutral-900 pb-0.5 font-medium text-neutral-900 hover:opacity-70">
+                Try this story again
+              </button>
+            )}
             {errorAction && (
               <Link href={errorAction.href} className="mt-3 inline-flex border-b border-red-800 pb-0.5 font-medium hover:opacity-70">
                 {errorAction.label} →
