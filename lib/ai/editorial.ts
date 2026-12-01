@@ -636,14 +636,34 @@ The previous PostCard failed one or more separation checks.
 - Do not copy or lightly paraphrase the LinkedIn post.
 - Remove perspective, interpretation, prediction, thesis, or abstract framing from the points.
 - Keep the editorial perspective ONLY in the LinkedIn post.
+- Return exactly three points even when repairing; never omit a point because of its length.
+- Keep each point to 8–16 words and the takeaway to 10–18 words.
 - Replace any point that does not contain at least two meaningful terms grounded in the supplied article content.`;
 
     const raw = await aiProvider.generateText(prompt + retryInstruction, { format: "json", temperature: attempt === 1 ? 0.35 : 0.2, numPredict: 350 });
     const parsed = parseJson(raw);
-    const points = Array.isArray(parsed?.points) ? parsed.points.filter((value): value is string => typeof value === "string").map((value) => normalizeGeneratedText(value, { plainPunctuation: true }).trim()).filter((value) => { const words = value.split(/\s+/).filter(Boolean).length; return words >= 8 && words <= 16; }).slice(0, 3) : [];
-    const takeaway = typeof parsed?.takeaway === "string" ? normalizeGeneratedText(parsed.takeaway, { plainPunctuation: true }).trim() : "";
+    // Keep all three model-returned points intact for quality evaluation. The
+    // previous implementation filtered by word count before validation, which
+    // could silently turn a valid three-point response into two points and
+    // produce a misleading completeness error.
+    const points = Array.isArray(parsed?.points)
+      ? parsed.points
+          .filter((value): value is string => typeof value === "string")
+          .map((value) => normalizeGeneratedText(value, { plainPunctuation: true }).trim())
+          .slice(0, 3)
+      : [];
+    const takeaway = typeof parsed?.takeaway === "string"
+      ? normalizeGeneratedText(parsed.takeaway, { plainPunctuation: true }).trim()
+      : "";
+    const pointWordCounts = points.map((point) => point.split(/\s+/).filter(Boolean).length);
+    const takeawayWordCount = takeaway.split(/\s+/).filter(Boolean).length;
+    const lengthsValid =
+      points.length === 3 &&
+      pointWordCounts.every((count) => count >= 8 && count <= 16) &&
+      takeawayWordCount >= 10 &&
+      takeawayWordCount <= 18;
     const quality = evaluateEditorialCardQuality(points, takeaway, post, story, angle);
-    if (quality.passed && takeaway.split(/\s+/).filter(Boolean).length >= 10 && takeaway.split(/\s+/).filter(Boolean).length <= 18) {
+    if (lengthsValid && quality.passed) {
       console.info("[PostCraft] postcard_quality_pass", { attempt, checks: quality.checks });
       return { points, takeaway };
     }
