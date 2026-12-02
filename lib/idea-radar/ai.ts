@@ -52,6 +52,21 @@ ${categoryGuide}
 
 Angles must be materially different, not five rewrites of the same thought. Vary the idea type: surprising finding, tension, practical implication, human behavior, business lesson, future implication, counterintuitive observation, or useful question. Do not manufacture a lesson when the source does not support one.
 
+Use this category-specific editorial lens after selecting the category:
+Business: market shifts, business models, competitive consequences, or operating lessons.
+Leadership: leadership decisions, trade-offs, trust, culture, or change management.
+Entrepreneurship: founder risk, validation, resource constraints, scaling, funding, or opportunity recognition.
+AI & Technology: technical change, adoption, limitations, or second-order effects.
+Career: workers, skills, hiring, career choices, or employability.
+Psychology: human behavior, cognitive mechanisms, evidence, surprising findings, or limitations.
+Productivity: how work gets organized, focused, automated, prioritized, or measured.
+Personal Growth: habits, resilience, learning, identity, or self-development.
+Motivation: effort, persistence, engagement, goals, rewards, meaning, or willingness to act.
+Marketing: customer behavior, positioning, messaging, acquisition, brand, or go-to-market.
+Management: delegation, feedback, accountability, team systems, or execution.
+Innovation: what is genuinely new, experimentation, adoption barriers, or why the novelty matters.
+Interesting Stories: the unusual human or cultural detail that makes the story worth discussing without forcing a professional lesson.
+
 Do not invent facts, numbers, quotes, motives, examples, or personal experiences.
 Use only the supplied material.
 
