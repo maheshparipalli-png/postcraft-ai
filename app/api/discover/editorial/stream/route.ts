@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialDraft, generateEditorialCardPoints } from "@/lib/ai/editorial";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
@@ -13,10 +13,13 @@ function decodeHtmlEntities(value: string) {
     .replace(/&lsquo;|&#8216;|&#x2018;/gi, "‘")
     .replace(/&rdquo;|&#8221;|&#x201D;/gi, "”")
     .replace(/&ldquo;|&#8220;|&#x201C;/gi, "“")
+    .replace(/&mdash;|&#8212;|&#x2014;/gi, "—")
+    .replace(/&ndash;|&#8211;|&#x2013;/gi, "–")
+    .replace(/&hellip;|&#8230;|&#x2026;/gi, "…")
     .replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&nbsp;/gi, " ");
+    .replace(/&nbsp;|&#160;/gi, " ");
 }
 
 function canUseDiscoveryFallback(error: unknown, summary: string) {

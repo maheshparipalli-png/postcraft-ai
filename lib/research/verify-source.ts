@@ -1,5 +1,7 @@
-import dns from "node:dns/promises";
+﻿import dns from "node:dns/promises";
 import net from "node:net";
+import { Readability } from "@mozilla/readability";
+import { JSDOM } from "jsdom";
 
 export type VerifiedSource = {
   verified: true;
@@ -250,24 +252,174 @@ function isAggregatorSource(source: string) {
   return /^(google news|bing news|yahoo news)$/i.test(source.trim());
 }
 
-function extractArticleContent(html: string) {
-  const articleMatch = html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
-  const container = articleMatch?.[1] || html;
-  const cleaned = container
-    .replace(/<(script|style|nav|footer|aside|noscript|svg)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<(?:br|p|div|li|h[1-6])\b[^>]*>/gi, " ") 
-    .replace(/<\/[^>]+>/g, " ");
+function repairMojibake(value: string) {
+  const markerScore = (text: string) =>
+    (text.match(/[ÃÂâð]/g) || []).length + (text.match(/�/g) || []).length * 3;
 
-  const paragraphs = cleaned
-    .split(/\s{2,}|\n+/)
-    .map((value) => cleanText(value))
-    .filter((value) => value.length >= 40)
-    .filter((value, index, all) => all.findIndex((item) => item.toLowerCase() === value.toLowerCase()) === index);
+  if (markerScore(value) === 0) return value;
 
-  const content = paragraphs.join("\n\n").trim();
-  if (content.length >= 200) return content.slice(0, 12000);
+  try {
+    const repaired = Buffer.from(value, "latin1").toString("utf8");
+    return markerScore(repaired) < markerScore(value) ? repaired : value;
+  } catch {
+    return value;
+  }
+}
 
-  return cleanText(cleaned).slice(0, 12000);
+function normalizeArticleText(value: string) {
+  return repairMojibake(value)
+    .normalize("NFC")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/\u00A0/g, " ")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .replace(/[ \t]+/g, " ")
+    .replace(/ *\n *\n */g, "\n\n")
+    .replace(/ *\n */g, " ")
+    .replace(/ {2,}/g, " ")
+    .trim();
+}
+
+function contentQualityScore(value: string, title: string) {
+  const text = value.trim();
+  if (!text) return -Infinity;
+
+  const normalized = text.toLowerCase();
+  const titleWords = title.toLowerCase().split(/\s+/).filter((word) => word.length >= 4);
+  const titleMatches = titleWords.filter((word) => normalized.includes(word)).length;
+
+  const chromeSignals = [
+    "get the latest updates",
+    "enter your email",
+    "we're having trouble saving your preferences",
+    "try refreshing this page",
+    "recommended stories",
+    "you may also like",
+    "subscribe to our newsletter",
+    "sign up for our newsletter",
+    "read more stories",
+  ];
+
+  const chromeHits = chromeSignals.filter((signal) => normalized.includes(signal)).length;
+  const htmlLeak = /<\/?[a-z][^>]*>/i.test(text);
+
+  let score = Math.min(text.length / 120, 70);
+  score += Math.min(titleMatches, 5) * 5;
+  score -= chromeHits * 25;
+  if (htmlLeak) score -= 100;
+
+  return score;
+}
+
+function extractJsonLdArticleBody(html: string) {
+  const scripts = html.match(
+    /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
+  );
+
+  if (!scripts) return "";
+
+  for (const script of scripts) {
+    const raw = script
+      .replace(/<script[^>]+type=["']application\/ld\+json["'][^>]*>/i, "")
+      .replace(/<\/script>$/i, "")
+      .trim();
+
+    try {
+      const parsed = JSON.parse(raw);
+      const items = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.["@graph"])
+          ? parsed["@graph"]
+          : [parsed];
+
+      for (const item of items) {
+        if (typeof item?.articleBody === "string" && item.articleBody.trim().length >= 250) {
+          return item.articleBody;
+        }
+      }
+    } catch {
+      // Ignore malformed JSON-LD blocks.
+    }
+  }
+
+  return "";
+}
+
+export function extractArticleContent(html: string, sourceUrl: string, title: string) {
+  const candidates: Array<{ method: string; text: string }> = [];
+
+  try {
+    const dom = new JSDOM(html, { url: sourceUrl });
+
+    for (const selector of [
+      "script",
+      "style",
+      "nav",
+      "footer",
+      "aside",
+      "noscript",
+      "svg",
+      "form",
+      "iframe",
+      "dialog",
+      "template",
+    ]) {
+      dom.window.document.querySelectorAll(selector).forEach((node) => node.remove());
+    }
+
+    const readable = new Readability(dom.window.document, {
+      charThreshold: 250,
+    }).parse();
+
+    if (readable?.textContent) {
+      candidates.push({ method: "readability", text: readable.textContent });
+    }
+
+    for (const selector of [
+      '[itemprop="articleBody"]',
+      '[class*="article-body"]',
+      '[class*="article-content"]',
+      '[class*="story-body"]',
+      "article",
+      "main",
+    ]) {
+      const node = dom.window.document.querySelector(selector);
+      const text = node?.textContent?.trim() || "";
+      if (text.length >= 250) {
+        candidates.push({ method: selector, text });
+      }
+    }
+  } catch (error) {
+    console.warn("[PostCraft] readability extraction failed:", error);
+  }
+
+  const jsonLdBody = extractJsonLdArticleBody(html);
+  if (jsonLdBody) candidates.push({ method: "jsonld.articleBody", text: jsonLdBody });
+
+  const uniqueCandidates = candidates
+    .map((candidate) => ({
+      ...candidate,
+      text: normalizeArticleText(candidate.text),
+    }))
+    .filter((candidate) => candidate.text.length >= 250)
+    .filter((candidate, index, all) =>
+      all.findIndex((other) => other.text.toLowerCase() === candidate.text.toLowerCase()) === index,
+    )
+    .sort(
+      (a, b) =>
+        contentQualityScore(b.text, title) - contentQualityScore(a.text, title) ||
+        b.text.length - a.text.length,
+    );
+
+  const best = uniqueCandidates[0];
+  if (!best) {
+    return { content: "", method: "none", candidates: 0 };
+  }
+
+  return {
+    content: best.text.slice(0, 12000),
+    method: best.method,
+    candidates: uniqueCandidates.length,
+  };
 }
 
 function extractSummary(html: string) {
@@ -350,7 +502,16 @@ export async function verifySourceUrl(url: string): Promise<VerifiedSource> {
 
   const source = extractPublication(html, finalUrl);
   const summary = extractSummary(html);
-  const content = extractArticleContent(html);
+  const extraction = extractArticleContent(html, finalUrl, title);
+  const content = extraction.content;
+
+  console.info("[PostCraft] source_extraction", {
+    source,
+    title,
+    method: extraction.method,
+    candidates: extraction.candidates,
+    characters: content.length,
+  });
 
   const isAggregator =
     isAggregatorUrl(finalUrl) ||
@@ -359,6 +520,16 @@ export async function verifySourceUrl(url: string): Promise<VerifiedSource> {
   if (!title || isAggregator || genericGoogleNewsText.test(summary)) {
     throw new Error(
       "PostCraft reached an aggregator page instead of the original article. The publisher source could not be verified.",
+    );
+  }
+
+  if (
+    content.length < 250 ||
+    /<\/?[a-z][^>]*>/i.test(content) ||
+    /\b(get the latest updates|enter your email|recommended stories|you may also like)\b/i.test(content)
+  ) {
+    throw new Error(
+      "PostCraft verified the publisher page but could not isolate a clean article body. The story was not passed to the editor.",
     );
   }
 
