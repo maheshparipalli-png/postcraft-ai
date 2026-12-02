@@ -1,0 +1,20 @@
+name: Temporary Topic V2 Audit
+
+on:
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Evaluate topics
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://zbrooqkufiaqoqtrdqrz.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_77AYY3vRqDnUb7nDWvBKFg_G-vlgwoH
+        run: node scripts/evaluate-idea-radar-topics.mjs
