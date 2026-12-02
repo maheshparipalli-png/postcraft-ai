@@ -32,6 +32,8 @@ ${input.summary}
 
 Determine whether this item contains a genuine LinkedIn-worthy insight for a professional audience.
 
+The goal is a DYNAMIC IDEA RADAR, not a library of generic advice. Prefer fresh developments, research findings, unusual stories, practical lessons, meaningful changes, surprising evidence, and counterintuitive observations. Do not turn every story into the same generic "why this matters" idea.
+
 Reject items that are repetitive, trivial, purely promotional, clickbait, unsupported, or impossible to turn into a meaningful insight. Do not optimize for outrage or controversy.
 
 If it is promising:
@@ -39,8 +41,9 @@ If it is promising:
 2. Explain why it is interesting.
 3. Identify the broader insight beneath the story.
 4. Generate 3-5 genuinely different LinkedIn angles.
+5. Choose the most natural category from: Business, Leadership, Entrepreneurship, Career, Psychology, Productivity, Personal Growth, Motivation, Marketing, Management, Innovation, Interesting Stories, AI & Technology.
 
-Angles must be materially different, not five rewrites of the same thought.
+Angles must be materially different, not five rewrites of the same thought. Vary the idea type: surprising finding, tension, practical implication, human behavior, business lesson, future implication, counterintuitive observation, or useful question. Do not manufacture a lesson when the source does not support one.
 
 Do not invent facts, numbers, quotes, motives, examples, or personal experiences.
 Use only the supplied material.

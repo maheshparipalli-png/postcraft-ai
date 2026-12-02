@@ -1,54 +1,250 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getBillingAccess } from "@/lib/billing/access";
 import { fetchFeed, normalizeTitle } from "@/lib/idea-radar/feed";
+import { analyzeIdea } from "@/lib/idea-radar/ai";
+import { rankTrendSignals } from "@/lib/idea-radar/ranking";
+import { DEFAULT_IDEA_SOURCES } from "@/lib/idea-radar/sources";
 import { EVERGREEN_IDEAS } from "@/lib/idea-radar/evergreen";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
+const MAX_ITEMS_PER_SOURCE = 12;
+const MAX_NEW_ANALYSES = 18;
+const CURRENT_WINDOW_HOURS = 96;
+
 function fallbackAngles(title: string, description: string) {
   return [
-    {
-      angle: `What people usually miss about: ${title}`,
-      why: "Look past the obvious interpretation and identify the less visible idea underneath the story.",
-      evidence: description || title,
-    },
-    {
-      angle: `The practical lesson from: ${title}`,
-      why: "Turn the story into a specific lesson a professional can apply.",
-      evidence: description || title,
-    },
-    {
-      angle: `Why this matters more than it seems: ${title}`,
-      why: "Explore the second-order effect or consequence that is easy to overlook.",
-      evidence: description || title,
-    },
-    {
-      angle: `A different way to think about: ${title}`,
-      why: "Reframe the story so the reader sees it from a less obvious perspective.",
-      evidence: description || title,
-    },
-    {
-      angle: `The question behind: ${title}`,
-      why: "Turn the story into a useful question that challenges the reader's current assumptions.",
-      evidence: description || title,
-    },
+    { angle: `What people usually miss about: ${title}`, why: "Look past the obvious interpretation and identify the less visible idea underneath the story.", evidence: description || title },
+    { angle: `The practical lesson from: ${title}`, why: "Turn the story into a specific lesson a professional can apply.", evidence: description || title },
+    { angle: `Why this matters more than it seems: ${title}`, why: "Explore the second-order effect or consequence that is easy to overlook.", evidence: description || title },
   ];
 }
 
-async function addAngles(admin: ReturnType<typeof createAdminClient>, ideaId: string, angles: ReturnType<typeof fallbackAngles>) {
+async function addAngles(admin: ReturnType<typeof createAdminClient>, ideaId: string, angles: Array<{ angle: string; why: string; evidence: string }>) {
   if (!angles.length) return;
   await admin.from("idea_radar_angles").upsert(
-    angles.map((angle) => ({
-      idea_id: ideaId,
-      angle: angle.angle,
-      why: angle.why,
-      evidence: angle.evidence,
-    })),
+    angles.slice(0, 5).map((angle) => ({ idea_id: ideaId, angle: angle.angle, why: angle.why, evidence: angle.evidence })),
     { onConflict: "idea_id,angle" },
   );
+}
+
+function contentHash(title: string, summary: string) {
+  return createHash("sha256").update(title + "\n" + summary).digest("hex");
+}
+
+function normalizeCategory(value: string, fallback: string) {
+  const allowed = new Set([
+    "Business","Leadership","Entrepreneurship","Career","Psychology","Productivity",
+    "Personal Growth","Motivation","Marketing","Management","Innovation","Interesting Stories","AI & Technology",
+  ]);
+  return allowed.has(value) ? value : fallback;
+}
+
+async function ensureDefaultSources(admin: ReturnType<typeof createAdminClient>) {
+  const { data } = await admin.from("idea_radar_sources").select("name,url,category,type,enabled").eq("enabled", true);
+  if ((data ?? []).length) return data ?? [];
+  await admin.from("idea_radar_sources").upsert(
+    DEFAULT_IDEA_SOURCES.map((source) => ({ ...source, type: "rss", enabled: true })),
+    { onConflict: "url" },
+  );
+  const retry = await admin.from("idea_radar_sources").select("name,url,category,type,enabled").eq("enabled", true);
+  return retry.data ?? [];
+}
+
+async function refreshCurrentIdeas(admin: ReturnType<typeof createAdminClient>) {
+  const sources = await ensureDefaultSources(admin);
+  const sourceResults: { source: string; fetched: number; error?: string }[] = [];
+  const rawItems: Array<{ sourceId: string | null; sourceName: string; sourceCategory: string; sourceUrl: string; title: string; link: string; summary: string; publishedAt: string | null }> = [];
+
+  for (const source of sources) {
+    try {
+      const items = (await fetchFeed(source.url)).slice(0, MAX_ITEMS_PER_SOURCE);
+      sourceResults.push({ source: source.name, fetched: items.length });
+      for (const item of items) {
+        const publishedAt = item.publishedAt;
+        if (publishedAt && Date.now() - new Date(publishedAt).getTime() > CURRENT_WINDOW_HOURS * 3_600_000) continue;
+        rawItems.push({
+          sourceId: null,
+          sourceName: source.name,
+          sourceCategory: source.category,
+          sourceUrl: source.url,
+          title: item.title,
+          link: item.link,
+          summary: item.summary,
+          publishedAt,
+        });
+      }
+    } catch (error) {
+      sourceResults.push({ source: source.name, fetched: 0, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  const unique = new Map<string, typeof rawItems[number]>();
+  for (const item of rawItems) {
+    const key = item.link || normalizeTitle(item.title);
+    if (!unique.has(key)) unique.set(key, item);
+  }
+
+  const items = [...unique.values()].sort((a, b) =>
+    new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime(),
+  );
+
+  if (!items.length) {
+    return { currentIdeasCreated: 0, sourceResults, ideaErrors: [{ title: "Idea Radar", error: "No recent feed items were available." }] };
+  }
+
+  const links = items.map((item) => item.link).filter(Boolean);
+  const { data: existingFeedItems } = await admin
+    .from("idea_radar_feed_items")
+    .select("id,canonical_url,title")
+    .in("canonical_url", links);
+
+  const existingByUrl = new Map((existingFeedItems ?? []).map((item) => [item.canonical_url, item]));
+
+  for (const item of items) {
+    if (existingByUrl.has(item.link)) continue;
+    const { data } = await admin.from("idea_radar_feed_items").insert({
+      canonical_url: item.link,
+      normalized_title: normalizeTitle(item.title),
+      title: item.title,
+      description: item.summary,
+      source_name: item.sourceName,
+      source_url: item.sourceUrl,
+      published_at: item.publishedAt,
+      category: item.sourceCategory,
+      content_hash: contentHash(item.title, item.summary),
+    }).select("id,canonical_url,title").single();
+    if (data) existingByUrl.set(data.canonical_url, data);
+  }
+
+  const feedIds = [...existingByUrl.values()].map((item) => item.id);
+  const { data: existingIdeas } = await admin
+    .from("idea_radar_ideas")
+    .select("feed_item_id")
+    .in("feed_item_id", feedIds);
+
+  const existingIdeaIds = new Set((existingIdeas ?? []).map((idea) => idea.feed_item_id).filter(Boolean));
+  const candidates = items
+    .map((item) => ({ ...item, feedItemId: existingByUrl.get(item.link)?.id || null }))
+    .filter((item) => item.feedItemId && !existingIdeaIds.has(item.feedItemId))
+    .slice(0, MAX_NEW_ANALYSES);
+
+  const trends = rankTrendSignals(items.map((item) => ({
+    title: item.title,
+    sourceName: item.sourceName,
+    publishedAt: item.publishedAt,
+  })));
+  const trendByUrl = new Map(items.map((item, index) => [item.link, trends[index].trend]));
+
+  let currentIdeasCreated = 0;
+  const ideaErrors: { title: string; error: string }[] = [];
+
+  for (const candidate of candidates) {
+    try {
+      const analysis = await analyzeIdea({
+        title: candidate.title,
+        summary: candidate.summary,
+        source: candidate.sourceName,
+        url: candidate.link,
+        category: candidate.sourceCategory,
+      });
+
+      if (!analysis.keep) {
+        await admin.from("idea_radar_ideas").insert({
+          feed_item_id: candidate.feedItemId,
+          title: candidate.title,
+          description: candidate.summary || candidate.title,
+          why_interesting: "Not selected by Idea Radar relevance analysis.",
+          insight: "",
+          category: candidate.sourceCategory,
+          source_name: candidate.sourceName,
+          source_url: candidate.link,
+          published_at: candidate.publishedAt,
+          status: "hidden",
+          analysis: { generated_by: "idea-radar", keep: false, content_type: "current", analyzed_at: new Date().toISOString() },
+        });
+        continue;
+      }
+
+      const trend = trendByUrl.get(candidate.link);
+      const category = normalizeCategory(analysis.category, candidate.sourceCategory);
+      const { data: idea, error } = await admin.from("idea_radar_ideas").insert({
+        feed_item_id: candidate.feedItemId,
+        title: analysis.title || candidate.title,
+        description: analysis.description || candidate.summary,
+        why_interesting: analysis.whyInteresting || "This story contains a potentially useful professional insight.",
+        insight: analysis.insight || "Look for the practical implication beneath the reported development.",
+        category,
+        source_name: candidate.sourceName,
+        source_url: candidate.link,
+        published_at: candidate.publishedAt,
+        analysis: {
+          generated_by: "idea-radar",
+          keep: true,
+          content_type: "current",
+          is_trending: trend?.label === "Trending",
+          trend_score: trend?.score ?? 0,
+          trend_label: trend?.label ?? "Fresh",
+          trend_reason: trend?.reason ?? "",
+          trend_source_count: trend?.sourceCount ?? 1,
+          trend_related_story_count: trend?.relatedStoryCount ?? 1,
+          source_category: candidate.sourceCategory,
+          analyzed_at: new Date().toISOString(),
+        },
+      }).select("id").single();
+
+      if (error) {
+        ideaErrors.push({ title: candidate.title, error: error.message });
+        continue;
+      }
+
+      if (idea) {
+        await addAngles(admin, idea.id, analysis.angles.length ? analysis.angles : fallbackAngles(candidate.title, candidate.summary));
+        currentIdeasCreated += 1;
+      }
+    } catch (error) {
+      ideaErrors.push({ title: candidate.title, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  return { currentIdeasCreated, sourceResults, ideaErrors };
+}
+
+async function seedEvergreen(admin: ReturnType<typeof createAdminClient>) {
+  const { data: existing } = await admin.from("idea_radar_ideas").select("analysis").is("feed_item_id", null);
+  const existingKeys = new Set(
+    (existing ?? [])
+      .map((row) => row.analysis as { evergreen_key?: string; content_type?: string } | null)
+      .filter((analysis) => analysis?.content_type === "evergreen")
+      .map((analysis) => analysis?.evergreen_key)
+      .filter((key): key is string => Boolean(key)),
+  );
+
+  let created = 0;
+  for (const evergreen of EVERGREEN_IDEAS) {
+    if (existingKeys.has(evergreen.key)) continue;
+    const { data: idea } = await admin.from("idea_radar_ideas").insert({
+      feed_item_id: null,
+      title: evergreen.title,
+      description: evergreen.description,
+      why_interesting: evergreen.whyInteresting,
+      insight: evergreen.insight,
+      category: evergreen.category,
+      source_name: "PostCraft Evergreen Library",
+      source_url: "",
+      published_at: null,
+      analysis: { generated_by: "idea-radar", keep: true, content_type: "evergreen", evergreen_key: evergreen.key },
+    }).select("id").single();
+    if (idea) {
+      await addAngles(admin, idea.id, evergreen.angles);
+      created += 1;
+    }
+  }
+  return created;
 }
 
 export async function POST() {
@@ -61,65 +257,17 @@ export async function POST() {
   if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
 
   const admin = createAdminClient();
-  const { data: existingEvergreen, error: existingError } = await admin
-    .from("idea_radar_ideas")
-    .select("analysis")
-    .is("feed_item_id", null);
-
-  if (existingError) {
-    return NextResponse.json({ error: "Unable to load existing evergreen ideas." }, { status: 500 });
-  }
-
-  const existingKeys = new Set(
-    (existingEvergreen ?? [])
-      .map((row) => (row.analysis as { evergreen_key?: string; content_type?: string } | null))
-      .filter((analysis) => analysis?.content_type === "evergreen")
-      .map((analysis) => analysis?.evergreen_key)
-      .filter((key): key is string => Boolean(key)),
-  );
-
-  let evergreenCreated = 0;
-  const ideaErrors: { title: string; error: string }[] = [];
-
-  for (const evergreen of EVERGREEN_IDEAS) {
-    if (existingKeys.has(evergreen.key)) continue;
-
-    const { data: idea, error: ideaError } = await admin.from("idea_radar_ideas").insert({
-      feed_item_id: null,
-      title: evergreen.title,
-      description: evergreen.description,
-      why_interesting: evergreen.whyInteresting,
-      insight: evergreen.insight,
-      category: evergreen.category,
-      source_name: "PostCraft Evergreen Library",
-      source_url: "",
-      published_at: null,
-      analysis: {
-        generated_by: "idea-radar",
-        keep: true,
-        content_type: "evergreen",
-        evergreen_key: evergreen.key,
-      },
-    }).select("id").single();
-
-    if (ideaError) {
-      ideaErrors.push({ title: evergreen.title, error: ideaError.message });
-      continue;
-    }
-
-    if (idea) {
-      await addAngles(admin, idea.id, evergreen.angles);
-      evergreenCreated += 1;
-    }
-  }
+  const evergreenIdeasCreated = await seedEvergreen(admin);
+  const current = await refreshCurrentIdeas(admin);
 
   return NextResponse.json({
     ok: true,
-    mode: "evergreen-only",
-    evergreenIdeasCreated: evergreenCreated,
-    currentIdeasCreated: 0,
-    ideasCreated: evergreenCreated,
-    ideaErrors,
+    mode: "dynamic",
+    currentIdeasCreated: current.currentIdeasCreated,
+    evergreenIdeasCreated,
+    ideasCreated: current.currentIdeasCreated + evergreenIdeasCreated,
+    sourceResults: current.sourceResults,
+    ideaErrors: current.ideaErrors,
     refreshedBy: user.id,
   });
 }

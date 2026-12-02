@@ -5,7 +5,7 @@ import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialPost } from "@/lib/ai/editorial";
 import { analyzeIdea } from "@/lib/idea-radar/ai";
 
-const AI_ANALYSIS_DISABLED = true;
+const AI_ANALYSIS_DISABLED = false;
 
 function fallbackAngles(title: string, description: string) {
   return [
@@ -62,15 +62,19 @@ export async function GET(request: Request) {
   const savedOnly = params.get("saved") === "true";
   const admin = createAdminClient();
 
-  // Idea Radar is intentionally evergreen-only. Current news belongs in Discover.
   let query = admin.from("idea_radar_ideas")
-    .select("id,title,description,why_interesting,insight,category,source_name,source_url,published_at,status,created_at,idea_radar_angles(id,angle,why,evidence)")
-    .contains("analysis", { content_type: "evergreen" })
+    .select("id,title,description,why_interesting,insight,category,source_name,source_url,published_at,status,created_at,analysis,idea_radar_angles(id,angle,why,evidence)")
+    .order("published_at", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false })
-    .limit(60);
+    .limit(80);
 
-  if (category) query = query.eq("category", category);
+  if (category === "Trending") {
+    query = query.contains("analysis", { is_trending: true });
+  } else if (category) {
+    query = query.eq("category", category);
+  }
   if (status) query = query.eq("status", status);
+  else query = query.neq("status", "hidden");
 
   const { data: ideas, error } = await query;
   if (error) {

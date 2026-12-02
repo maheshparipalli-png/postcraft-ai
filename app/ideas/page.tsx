@@ -10,7 +10,7 @@ type QualityCheck = { key: string; label: string; passed: boolean; detail: strin
 type Idea = {
   id: string; title: string; description: string; why_interesting: string; insight: string;
   category: string; source_name: string; source_url: string; published_at: string | null;
-  status: string; created_at: string; idea_radar_angles: Angle[]; actions: string[];
+  status: string; created_at: string; analysis?: { content_type?: string; is_trending?: boolean; trend_score?: number; trend_label?: string; trend_reason?: string; trend_source_count?: number; trend_related_story_count?: number }; idea_radar_angles: Angle[]; actions: string[];
 };
 
 export default function IdeasPage() {
@@ -49,10 +49,12 @@ export default function IdeasPage() {
       const response = await fetch("/api/ideas/refresh", { method: "POST" });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Refresh failed.");
+      const currentSummary = (data.currentIdeasCreated ?? 0) + " current ideas added";
       const evergreenSummary = (data.evergreenIdeasCreated ?? 0) + " evergreen ideas added";
       const failureSummary = data.ideaErrors?.length ? " " + data.ideaErrors.length + " ideas could not be added." : "";
       await loadIdeas();
-      setMessage("Evergreen library refreshed: " + evergreenSummary + "." + failureSummary);
+      const sourceSummary = data.sourceResults?.length ? " " + data.sourceResults.filter((item: { fetched: number }) => item.fetched > 0).length + " sources updated." : "";
+      setMessage("Idea Radar refreshed: " + currentSummary + ", " + evergreenSummary + "." + sourceSummary + failureSummary);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Refresh failed.");
     } finally { setRefreshing(false); }
@@ -118,7 +120,7 @@ export default function IdeasPage() {
         </div>
 
         <div className="flex flex-wrap gap-2 border-b border-neutral-300 py-5">
-          {["All", ...IDEA_CATEGORIES.filter((item) => item !== "Business" && item !== "AI & Technology")].map((item) => (
+          {["Trending", "All", ...IDEA_CATEGORIES].filter((item, index, list) => list.indexOf(item) === index).map((item) => (
             <button key={item} onClick={() => { setCategory(item); setMessage(""); }}
               className={category === item ? "rounded-full bg-neutral-900 px-3 py-2 text-xs text-white" : "rounded-full border border-neutral-300 px-3 py-2 text-xs text-neutral-600 hover:border-neutral-900"}>
               {item}
@@ -181,17 +183,22 @@ export default function IdeasPage() {
           </div>
         ) : (
           <div className="grid gap-5 pt-7 lg:grid-cols-2">
-            {ideas.filter((idea) => idea.category !== "Business" && idea.category !== "AI & Technology").map((idea) => (
+            {ideas.map((idea) => (
               <article key={idea.id} className="rounded-2xl border border-neutral-300 bg-white p-6 sm:p-7">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex flex-wrap gap-2">
                     <span className="rounded-full bg-neutral-100 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-600">{idea.category}</span>
-                    <span className="rounded-full border border-neutral-200 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-500">{idea.source_url ? "Current" : "Evergreen"}</span>
+                    <span className="rounded-full border border-neutral-200 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-500">{idea.analysis?.content_type === "current" ? "Current" : "Evergreen"}</span>
+                    {idea.analysis?.is_trending && <span className="rounded-full bg-amber-100 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-amber-800">Trending {idea.analysis.trend_score}</span>}
                   </div>
                   <span className="text-[11px] text-neutral-400">{formatDate(idea.published_at)}</span>
                 </div>
                 <h2 className="mt-5 font-serif text-2xl leading-tight tracking-[-0.025em]">{idea.title}</h2>
                 <p className="mt-3 text-sm leading-6 text-neutral-600">{idea.description}</p>
+                {idea.analysis?.is_trending && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
+                  <span className="font-medium">Why it is trending:</span> {idea.analysis.trend_reason || "Recent cross-source momentum."}
+                  {idea.analysis.trend_source_count ? " " + idea.analysis.trend_source_count + " sources." : ""}
+                </div>}
                 <div className="mt-5 border-t border-neutral-200 pt-5"><div className="text-[10px] font-medium uppercase tracking-[0.16em] text-neutral-400">Why this is interesting</div><p className="mt-2 text-sm leading-6">{idea.why_interesting}</p></div>
                 <div className="mt-4"><div className="text-[10px] font-medium uppercase tracking-[0.16em] text-neutral-400">Underlying insight</div><p className="mt-2 text-sm leading-6 text-neutral-700">{idea.insight}</p></div>
                 <div className="mt-5 flex items-center justify-between gap-3 border-t border-neutral-200 pt-4">
