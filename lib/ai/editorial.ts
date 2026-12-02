@@ -541,13 +541,24 @@ async function buildEditorialPass(story: Story) {
       .map((sentence) => sentence.trim())
       .filter((sentence) => sentence.length >= 90 && sentence.length <= 360);
 
-    const relationshipSentence = sentences.find((sentence) =>
-      /\b(rather than|instead of|but|while|because|although|despite|after|before)\b/i.test(sentence),
-    );
+    const relationshipSentence =
+      sentences.find((sentence) => /\b(rather than|instead of)\b/i.test(sentence)) ||
+      sentences.find((sentence) =>
+        /\b(but|while|because|although|despite|after|before)\b/i.test(sentence) &&
+        !sentence.trim().endsWith("?"),
+      );
 
     if (relationshipSentence) {
+      const distinctionMatch = relationshipSentence.match(
+        /rather than\s+(.+?),\s+(?:could|can|should)\s+(?:we|you|they)\s+(.+?)(?:\?|\.)?$/i,
+      );
+
+      const angleText = distinctionMatch
+        ? `The article tests a different role for AI: ${distinctionMatch[2].replace(/[.!?]+$/, "")} rather than ${distinctionMatch[1].replace(/[.!?]+$/, "")}.`
+        : `The article's key distinction is ${relationshipSentence.replace(/[.!?]+$/, "")}.`;
+
       const fallbackAngle: Angle = {
-        angle: `The article's key distinction is ${relationshipSentence.replace(/[.!?]+$/, "")}.`,
+        angle: angleText,
         why: "This uses a concrete relationship stated in the article instead of inventing a broader conclusion.",
         evidence: relationshipSentence,
       };
