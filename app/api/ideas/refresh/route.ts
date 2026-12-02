@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getBillingAccess } from "@/lib/billing/access";
-import { fetchFeed, normalizeTitle } from "@/lib/idea-radar/feed";
 import { EVERGREEN_IDEAS } from "@/lib/idea-radar/evergreen";
 import { classifyIdea } from "@/lib/idea-radar/category-intelligence";
 import { classifyTopics } from "@/lib/idea-radar/topic-intelligence";
@@ -91,7 +90,6 @@ export async function POST() {
     const { error: backfillError } = await admin
       .from("idea_radar_ideas")
       .update({
-        category: categoryIntelligence.primaryCategory,
         analysis: {
           ...analysis,
           category_intelligence: categoryIntelligence,
@@ -128,7 +126,7 @@ export async function POST() {
       description: evergreen.description,
       why_interesting: evergreen.whyInteresting,
       insight: evergreen.insight,
-      category: categoryIntelligence.primaryCategory,
+      category: evergreen.category,
       source_name: "PostCraft Evergreen Library",
       source_url: "",
       published_at: null,
