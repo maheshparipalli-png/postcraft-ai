@@ -12,7 +12,7 @@ const admin = createClient(url, key);
 
 const { data, error } = await admin
   .from("idea_radar_feed_items")
-  .select("id,canonical_url,title,description,source_name,source_url,published_at")
+  .select("id,canonical_url,title,description,source_name,source_url,published_at,content_hash")
   .order("published_at", { ascending: true, nullsFirst: false })
   .limit(5000);
 
@@ -23,11 +23,13 @@ const stories = (data || []).map((row) => ({
   title: row.title,
   snippet: row.description,
   source: row.source_name,
-  url: row.source_url || row.canonical_url,
+  url: row.canonical_url,
   publishedAt: row.published_at,
+  contentHash: row.content_hash,
 }));
 
-const result = await ingestTemporalStories(admin, stories);
+const uniqueStories = [...new Map(stories.map((story) => [story.url, story])).values()];
+const result = await ingestTemporalStories(admin, uniqueStories);
 
 console.log(JSON.stringify({
   requested: stories.length,
