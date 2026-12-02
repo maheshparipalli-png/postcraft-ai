@@ -11,7 +11,6 @@ export type TopicDisposition = {
   decision: "ASSIGNED" | "REVIEW" | "NO_TOPIC";
   label: string;
   reason: string;
-  evidence: TopicEvidence;
 };
 export type TopicEvidence = {
   requiredSignalGroups: number;
@@ -30,6 +29,7 @@ export type TopicIntelligence = {
   topicCount: number;
   decision: TopicDisposition;
   reason: string;
+  evidence: TopicEvidence;
 };
 export declare const TOPIC_DEFINITIONS: Array<{
   id: string;
