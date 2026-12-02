@@ -19,11 +19,11 @@ const CATEGORY_KEYWORDS: Record<IdeaCategory,string[]> = {
   Leadership:["leader","leadership","ceo","executive","trust","vision","culture","decision"],
   Entrepreneurship:["startup","founder","entrepreneur","venture","funding","seed","investor","scale","launch"],
   "AI & Technology":["ai","artificial intelligence","machine learning","software","model","robot","chip","computing","technology","algorithm","cloud","data"],
-  Career:["career","job","jobs","hiring","employee","employment","salary","promotion","resume","skills","workplace","profession"],
+  Career:["career","job","jobs","hiring","employee","employment","salary","promotion","resume","skills","workplace","profession","layoff","remote work","job market"],
   Psychology:["psychology","behavior","bias","cognitive","emotion","brain","memory","attention","personality","stress"],
-  Productivity:["productivity","focus","time management","workflow","prioritize","deep work","meeting","task","efficiency","distraction"],
+  Productivity:["productivity","focus","time management","workflow","prioritize","deep work","meeting","task","efficiency","distraction","automation","workload","organize"],
   "Personal Growth":["personal growth","self improvement","resilience","confidence","discipline","learning","mindset","identity"],
-  Motivation:["motivation","motivated","engagement","purpose","meaning","intrinsic","extrinsic","drive","persistence","ambition","incentive"],
+  Motivation:["motivation","motivated","engagement","purpose","meaning","intrinsic","extrinsic","drive","persistence","ambition","incentive","goal","goals","reward","effort","determination","burnout"],
   Marketing:["marketing","brand","branding","content","advertising","campaign","audience","seo","customer acquisition","positioning","social media"],
   Management:["manager","management","delegation","feedback","performance","team","process","one-on-one","operations","execution"],
   Innovation:["innovation","innovative","breakthrough","invention","experiment","prototype","new method","discovery","scientific breakthrough"],
@@ -32,7 +32,7 @@ const CATEGORY_KEYWORDS: Record<IdeaCategory,string[]> = {
 function normalize(value:string){return value.toLowerCase().replace(/[^a-z0-9]+/g," ").replace(/\s+/g," ").trim();}
 export function rankCategoryCandidates(input:{title:string;summary:string;sourceCategory?:string|null}){
   const text=normalize(`${input.title} ${input.summary}`); const source=input.sourceCategory as IdeaCategory|undefined;
-  return (Object.keys(IDEA_CATEGORY_DEFINITIONS) as IdeaCategory[]).map(category=>{let score=source===category?1.5:0; for(const keyword of CATEGORY_KEYWORDS[category]) if(text.includes(keyword)) score+=keyword.includes(" ")?2.2:1; return {category,score};}).sort((a,b)=>b.score-a.score).slice(0,4);
+  return (Object.keys(IDEA_CATEGORY_DEFINITIONS) as IdeaCategory[]).map(category=>{let score=source===category?1.5:0; for(const keyword of CATEGORY_KEYWORDS[category]) if(text.includes(keyword)) score+=keyword.includes(" ")?2.2:1; return {category,score};}).sort((a,b)=>b.score-a.score).slice(0,6);
 }
 export function normalizeIdeaCategory(value:string,fallback:string):IdeaCategory{
   const categories=Object.keys(IDEA_CATEGORY_DEFINITIONS) as IdeaCategory[];
