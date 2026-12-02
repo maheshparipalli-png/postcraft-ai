@@ -21,42 +21,36 @@ export async function GET(request: Request) {
   const limit = Math.min(50, Math.max(1, Number(params.get("limit") || 20)));
   const admin = createAdminClient();
 
-  const { data: ideas, error } = await admin
-    .from("idea_radar_ideas")
-    .select("id,title,category,source_name,published_at,created_at,analysis")
-    .contains("analysis", { content_type: "evergreen" })
-    .order("created_at", { ascending: false })
-    .limit(500);
+  const { data: stories, error } = await admin
+    .from("idea_radar_feed_items")
+    .select("id,title,description,category,source_name,source_url,published_at,created_at,category_intelligence,topic_intelligence")
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .limit(1000);
 
   if (error) {
     console.error("Idea Radar trends GET failed:", error);
     return NextResponse.json({ error: "Unable to load trend data." }, { status: 500 });
   }
 
-  const stories = (ideas ?? []).map((idea) => {
-    const storedTopicIntelligence = (idea.analysis && typeof idea.analysis === "object")
-      ? (idea.analysis as { topic_intelligence?: unknown }).topic_intelligence
-      : null;
-    return {
-      ...idea,
-      topic_intelligence: storedTopicIntelligence || classifyTopics({
-        title: idea.title,
-        description: "",
-        insight: "",
-      }),
-    };
-  });
+  const temporalStories = (stories ?? []).map((story) => ({
+    ...story,
+    topic_intelligence: story.topic_intelligence || classifyTopics({
+      title: story.title,
+      description: story.description || "",
+      insight: "",
+    }),
+  }));
 
-  const trends = buildTrendIntelligence(stories, { minStories: 1 }).slice(0, limit);
+  const trends = buildTrendIntelligence(temporalStories, { minStories: 1 }).slice(0, limit);
 
   return NextResponse.json({
     trends,
     meta: {
-      storyCount: stories.length,
+      storyCount: temporalStories.length,
       trendCount: trends.length,
       generatedAt: new Date().toISOString(),
-      mode: "evergreen",
-      note: "Trend velocity is most meaningful once multiple dated sources are available; the current Evergreen Library is a baseline rather than live news momentum.",
+      mode: "temporal",
+      note: "Trend intelligence is computed from the shared Discover temporal story layer using dated, source-attributed stories.",
       generatedFor: user.id,
     },
   });
