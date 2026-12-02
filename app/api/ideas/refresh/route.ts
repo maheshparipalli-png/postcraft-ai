@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 const MAX_ITEMS_PER_SOURCE = 12;
-const MAX_NEW_ANALYSES = 8;
+const MAX_NEW_ANALYSES = 16;
 const CURRENT_WINDOW_HOURS = 24 * 14;
 
 function fallbackAngles(title: string, description: string) {
