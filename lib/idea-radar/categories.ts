@@ -125,6 +125,7 @@ export function rankCategoryCandidates(input: { title: string; summary: string; 
         category,
         score: contentScore + sourcePrior,
         contentScore,
+        sourceFallback: false,
         signals: { strongTitle, strongSummary, weakTitle, weakSummary, exclusions },
       };
     })
@@ -135,7 +136,7 @@ export function rankCategoryCandidates(input: { title: string; summary: string; 
     const sourceIndex = ranked.findIndex((item) => item.category === source);
     if (sourceIndex >= 0) {
       const [sourceItem] = ranked.splice(sourceIndex, 1);
-      ranked.unshift({ ...sourceItem, score: Math.max(sourceItem.score, 5) });
+      ranked.unshift({ ...sourceItem, score: Math.max(sourceItem.score, 5), sourceFallback: true });
     }
   }
 

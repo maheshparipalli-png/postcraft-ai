@@ -166,7 +166,7 @@ async function refreshCurrentIdeas(admin: ReturnType<typeof createAdminClient>) 
     if (existingAnalysis?.content_type !== "current") continue;
     const existingCandidates = rankCategoryCandidates({ title: existing.title, summary: existing.description || "", sourceCategory: existingAnalysis.source_category || null });
     const best = existingCandidates[0];
-    const nextCategory = best && best.contentScore >= 5 ? best.category : existing.category;
+    const nextCategory = best && (best.contentScore >= 5 || best.sourceFallback) ? best.category : existing.category;
     const trend = trendByUrl.get(existing.source_url || "");
     const nextAnalysis = trend ? { ...(existingAnalysis ?? {}), is_trending: trend.score >= 60, trend_score: trend.score, trend_label: trend.label, trend_reason: trend.reason, trend_source_count: trend.sourceCount, trend_related_story_count: trend.relatedStoryCount, trend_topic: trend.topic } : existingAnalysis;
     if (nextCategory !== existing.category || trend) {
