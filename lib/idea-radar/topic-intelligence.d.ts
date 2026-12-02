@@ -8,10 +8,18 @@ export type TopicMatch = {
   signals: TopicSignal[];
 };
 export type TopicDisposition = {
-  decision: "ASSIGNED" | "REVIEW" | "GENERAL_INTEREST" | "UNKNOWN";
+  decision: "ASSIGNED" | "REVIEW" | "NO_TOPIC";
   label: string;
   reason: string;
+  evidence: TopicEvidence;
 };
+export type TopicEvidence = {
+  requiredSignalGroups: number;
+  requiredSignalGroupCount: number;
+  negativeConstraintsTriggered: string[];
+  categoryAligned: boolean;
+};
+
 export type TopicIntelligence = {
   primaryTopic: string | null;
   primaryTopicName: string | null;
