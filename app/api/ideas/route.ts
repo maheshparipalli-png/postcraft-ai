@@ -95,7 +95,7 @@ export async function GET(request: Request) {
 
   const filtered = (ideas ?? [])
     .filter((idea) => !actionMap[idea.id]?.includes("hidden"))
-    .filter((idea) => !savedOnly || actionMap[idea.id]?.includes("saved"));
+    .filter((idea) => !savedOnly || actionMap[idea.id]?.includes("saved"))\n    .filter((idea) => category === "All" || category === "Trending" || (idea.analysis as { content_type?: string } | null)?.content_type === "current");
 
   return NextResponse.json({
     ideas: filtered.map((idea) => ({
