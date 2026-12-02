@@ -167,6 +167,22 @@ function isForbiddenAngle(angle: Angle) {
     "technology is changing",
     "ai is changing",
     "ai will change everything",
+    "embracing the trade-off",
+    "understanding the implications",
+    "implications of the trade-off",
+    "implications of this trade-off",
+    "vital for professionals",
+    "essential for professionals",
+    "important for professionals",
+    "in a volatile world",
+    "in a volatile environment",
+    "this strategic approach",
+    "this nuanced perspective",
+    "long-term stability",
+    "business success despite",
+    "informed decision-making",
+    "leaders can navigate",
+    "leaders must carefully",
   ].some((phrase) => text.includes(phrase));
 }
 
@@ -207,7 +223,7 @@ function angleLooksLikeSummary(angle: Angle, story: Story) {
 
 function angleHasInterpretation(angle: Angle) {
   const text = `${angle.angle} ${angle.why}`.toLowerCase();
-  return [
+  const markers = [
     "but", "yet", "instead", "because", "means", "reveals", "shows",
     "depends", "changes", "shifts", "trade-off", "tradeoff", "boundary",
     "gap", "constraint", "cost", "risk", "tension", "unlike", "while",
@@ -219,7 +235,10 @@ function angleHasInterpretation(angle: Angle) {
     "changes how", "matters because", "the real", "the overlooked",
     "the lesson", "the constraint", "the trade-off", "the mechanism",
     "the surprising", "counterintuitive",
-  ].some((marker) => text.includes(marker));
+  ];
+  const hasRelationship = markers.some((marker) => text.includes(marker));
+  const hasMechanism = /\b(?:by|through|before|after|when|while|instead|rather than|so that|which lets|which allows|which prevents|to avoid|to reduce|to replace|to shift|to target|to act)\b/i.test(text);
+  return hasRelationship && hasMechanism;
 }
 
 function isWeakAngle(angle: Angle, story?: Story) {
@@ -498,9 +517,11 @@ export async function generateEditorialDraft(
   qualityOptions?: {
     maxRepairPasses?: number;
     maxRegenerations?: number;
+    sourceAccessFallback?: boolean;
   },
 ) {
   const startedAt = Date.now();
+  const sourceAccessFallback = qualityOptions?.sourceAccessFallback === true;
   const normalizedStory: Story = {
     ...story,
     topic: decodeHtmlEntities(story.topic),
@@ -532,7 +553,12 @@ export async function generateEditorialDraft(
         normalizedStory,
         selected.angle,
         selected.why,
-        "Take a clear, thoughtful professional point of view. Do not manufacture controversy or dilute the thesis into a neutral summary. Do not add outside facts.",
+        [
+          "Take a clear, thoughtful professional point of view. Do not manufacture controversy or dilute the thesis into a neutral summary. Do not add outside facts.",
+          sourceAccessFallback
+            ? "SOURCE ACCESS LIMITATION: The publisher blocked automated verification. Use ONLY the supplied headline, summary, and discovery evidence. Do not infer details from the article title, your general knowledge, or likely article content. Do not add generic business advice to reach the target length. If the supplied evidence cannot support a complete post, fail validation rather than inventing or padding."
+            : "",
+        ].filter(Boolean).join(" "),
         editorial.evidence,
         onPostToken,
         qualityOptions,
