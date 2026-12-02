@@ -257,7 +257,7 @@ export default function IdeasPage() {
           </div>
         ) : (
           <div className="grid gap-5 pt-7 lg:grid-cols-2">
-            {ideas.filter((idea) => idea.category !== "Business" && idea.category !== "AI & Technology").map((idea) => (
+            {ideas.map((idea) => (
               <article key={idea.id} className="rounded-2xl border border-neutral-300 bg-white p-6 sm:p-7">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex flex-wrap gap-2">
