@@ -7,6 +7,11 @@ export type TopicMatch = {
   confidence: number;
   signals: TopicSignal[];
 };
+export type TopicDisposition = {
+  decision: "ASSIGNED" | "REVIEW" | "GENERAL_INTEREST" | "UNKNOWN";
+  label: string;
+  reason: string;
+};
 export type TopicIntelligence = {
   primaryTopic: string | null;
   primaryTopicName: string | null;
@@ -15,6 +20,7 @@ export type TopicIntelligence = {
   category: string;
   topics: TopicMatch[];
   topicCount: number;
+  decision: TopicDisposition;
   reason: string;
 };
 export declare const TOPIC_DEFINITIONS: Array<{
@@ -24,6 +30,7 @@ export declare const TOPIC_DEFINITIONS: Array<{
   category: string;
 }>;
 export declare function normalizeTopic(value: string): string | null;
+export declare function decideTopicDisposition(input: { primaryTopic: string | null; confidence: number; category: string }): TopicDisposition;
 export declare function classifyTopics(input: { title?: string; description?: string; insight?: string }): TopicIntelligence;
 export declare function getTopicDefinition(topicId: string): {
   id: string; name: string; aliases: string[]; category: string;
