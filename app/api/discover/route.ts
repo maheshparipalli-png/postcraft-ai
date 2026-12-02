@@ -170,7 +170,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const temporalIngestion = await ingestTemporalStories(createAdminClient(), usableResearch.slice(0, 8).map((item) => ({
+    const temporalIngestion = await ingestTemporalStories(createAdminClient(), usableResearch.map((item) => ({
       title: item.title,
       snippet: item.snippet,
       source: item.source,
