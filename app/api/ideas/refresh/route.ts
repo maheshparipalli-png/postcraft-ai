@@ -50,6 +50,7 @@ async function ensureDefaultSources(admin: ReturnType<typeof createAdminClient>)
     DEFAULT_IDEA_SOURCES.map((source) => ({ ...source, type: "rss", enabled: true })),
     { onConflict: "url" },
   );
+  await admin.from("idea_radar_sources").update({ enabled: false }).in("name", ["Harvard Business Review", "Psychology Today"]);
   const retry = await admin.from("idea_radar_sources").select("name,url,category,type,enabled").eq("enabled", true);
   return retry.data ?? [];
 }
