@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getBillingAccess } from "@/lib/billing/access";
 import { buildTrendIntelligence } from "@/lib/idea-radar/trend-intelligence";
+import { classifyTopics } from "@/lib/idea-radar/topic-intelligence";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -32,12 +33,19 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unable to load trend data." }, { status: 500 });
   }
 
-  const stories = (ideas ?? []).map((idea) => ({
-    ...idea,
-    topic_intelligence: (idea.analysis && typeof idea.analysis === "object")
+  const stories = (ideas ?? []).map((idea) => {
+    const storedTopicIntelligence = (idea.analysis && typeof idea.analysis === "object")
       ? (idea.analysis as { topic_intelligence?: unknown }).topic_intelligence
-      : null,
-  }));
+      : null;
+    return {
+      ...idea,
+      topic_intelligence: storedTopicIntelligence || classifyTopics({
+        title: idea.title,
+        description: "",
+        insight: "",
+      }),
+    };
+  });
 
   const trends = buildTrendIntelligence(stories, { minStories: 1 }).slice(0, limit);
 
