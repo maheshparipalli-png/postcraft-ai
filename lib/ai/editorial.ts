@@ -417,11 +417,22 @@ async function buildEditorialPass(story: Story) {
   const aiProvider = await provider();
 
   async function runPlanner(recovery = false) {
-    const raw = await aiProvider.generateText(plannerPrompt(recovery), {
-      format: "json",
-      temperature: recovery ? 0.15 : 0.2,
-      numPredict: recovery ? 500 : 500,
-    });
+    let raw = "";
+    try {
+      // FreeLLMAPI routes across providers with different JSON-mode behaviour.
+      // Keep the planner prompt JSON-shaped, but do not request provider-side
+      // JSON mode here; strict parsing below is the contract boundary.
+      raw = await aiProvider.generateText(plannerPrompt(recovery), {
+        temperature: recovery ? 0.15 : 0.2,
+        numPredict: recovery ? 500 : 500,
+      });
+    } catch (error) {
+      console.warn("[PostCraft] editorial_planner_provider_failure", {
+        recovery,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return [];
+    }
 
     const parsed = parseJson(raw);
     const rawAngles = Array.isArray(parsed?.angles)
