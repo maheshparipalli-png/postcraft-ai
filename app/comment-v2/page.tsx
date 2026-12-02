@@ -3,9 +3,9 @@
 import { useState } from "react";
 
 type Result = {
-  comment: string;
-  whyItWorks?: string;
-  rank?: number;
+  comment_text: string;
+  why_it_works?: string;
+  rank_score?: number;
   opportunity?: { type?: string; target?: string; idea?: string };
 };
 
@@ -224,9 +224,9 @@ export default function CommentV2Page() {
                           <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-neutral-400">Option {index + 1}</div>
                           {item.opportunity?.type && <div className="text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-400">{label(item.opportunity.type)}</div>}
                         </div>
-                        <p className="mt-4 whitespace-pre-wrap text-[15px] leading-7 text-neutral-800">{item.comment}</p>
-                        {item.whyItWorks && <div className="mt-5 border-t border-neutral-100 pt-4"><div className="text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-400">Why this works</div><p className="mt-1 text-xs leading-5 text-neutral-600">{item.whyItWorks}</p></div>}
-                        <button type="button" onClick={() => void copy(item.comment, index)}
+                        <p className="mt-4 whitespace-pre-wrap text-[15px] leading-7 text-neutral-800">{item.comment_text}</p>
+                        {item.why_it_works && <div className="mt-5 border-t border-neutral-100 pt-4"><div className="text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-400">Why this works</div><p className="mt-1 text-xs leading-5 text-neutral-600">{item.why_it_works}</p></div>}
+                        <button type="button" onClick={() => void copy(item.comment_text, index)}
                           className="mt-5 border border-neutral-300 px-4 py-2 text-xs font-semibold hover:border-neutral-900">
                           {copied === index ? "Copied" : "Copy comment"}
                         </button>
