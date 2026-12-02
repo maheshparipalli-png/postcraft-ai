@@ -70,7 +70,7 @@ export async function GET(request: Request) {
     .select("id,title,description,why_interesting,insight,category,source_name,source_url,published_at,status,created_at,analysis,idea_radar_angles(id,angle,why,evidence)")
     .contains("analysis", { content_type: "evergreen" })
     .order("created_at", { ascending: false })
-    .limit(60);
+    .limit(200);
 
   if (category) query = query.eq("category", category);
   if (status) query = query.eq("status", status);
