@@ -237,7 +237,7 @@ function angleHasInterpretation(angle: Angle) {
     "the surprising", "counterintuitive",
   ];
   const hasRelationship = markers.some((marker) => text.includes(marker));
-  const hasMechanism = /\b(?:by|through|before|after|when|while|instead|rather than|so that|which lets|which allows|which prevents|to avoid|to reduce|to replace|to shift|to target|to act)\b/i.test(text);
+  const hasMechanism = /\b(?:but|yet|because|by|through|before|after|when|while|instead|rather than|so that|which lets|which allows|which prevents|to avoid|to reduce|to replace|to shift|to target|to act)\b/i.test(text);
   return hasRelationship && hasMechanism;
 }
 
@@ -481,15 +481,36 @@ async function buildEditorialPass(story: Story) {
 
   if (!angles.length) {
     const summary = story.summary.trim().replace(/\s+/g, " ").replace(/[.!?]+$/, "");
-    const butMatch = summary.match(/^(.+?)\s+but\s+(.+)$/i);
-    const whileMatch = summary.match(/^(.+?)\s+while\s+(.+)$/i);
+
+    // Last-resort grounding for feed summaries: use the source's own contrast or
+    // mechanism rather than refusing a story that contains enough evidence but
+    // whose planner failed to formulate a thesis.
+    const butMatch = summary.match(/^(.+?)\s+\bbut\b\s+(.+)$/i);
+    const whileMatch = summary.match(/^(.+?)\s+\bwhile\b\s+(.+)$/i);
+    const useMatch = summary.match(/\b(?:and\s+)?use\s+(.+?)(?:[.!?]|$)/i);
+    const enablesMatch = summary.match(/\b(?:allows?|enables?|requires?|depends on|relies on)\s+(.+?)(?:[.!?]|$)/i);
 
     if (butMatch || whileMatch) {
       const left = (butMatch?.[1] || whileMatch?.[1] || "").trim();
       const right = (butMatch?.[2] || whileMatch?.[2] || "").trim();
       angles = selectSafeAngles([{
-        angle: "The story's key tension is that " + left + " while " + right + ".",
+        angle: "The story's key tension is that " + left + " but " + right + ".",
         why: "The contrast links two conditions explicitly described by the source.",
+        evidence: story.summary,
+      }]);
+    } else if (useMatch) {
+      const action = useMatch[1].trim().replace(/[.!?]+$/, "");
+      const lead = summary.split(/\b(?:and\s+)?use\s+/i)[0].trim().replace(/[.!?]+$/, "");
+      angles = selectSafeAngles([{
+        angle: "The practical shift is to " + action + (lead ? ", rather than " + lead.toLowerCase() + "." : "."),
+        why: "This identifies the concrete action and the operating change described by the source.",
+        evidence: story.summary,
+      }]);
+    } else if (enablesMatch) {
+      const mechanism = enablesMatch[1].trim().replace(/[.!?]+$/, "");
+      angles = selectSafeAngles([{
+        angle: "The important change is that the story moves from describing the problem to " + mechanism + ".",
+        why: "This keeps the interpretation tied to the mechanism explicitly described by the source.",
         evidence: story.summary,
       }]);
     }
