@@ -40,7 +40,7 @@ If it is promising:
 1. Explain what actually happened.
 2. Explain why it is interesting.
 3. Identify the broader insight beneath the story.
-4. Generate 3-5 genuinely different LinkedIn angles.
+4. Generate 3 genuinely different LinkedIn angles.
 5. Choose the most natural category from: Business, Leadership, Entrepreneurship, Career, Psychology, Productivity, Personal Growth, Motivation, Marketing, Management, Innovation, Interesting Stories, AI & Technology.
 
 Angles must be materially different, not five rewrites of the same thought. Vary the idea type: surprising finding, tension, practical implication, human behavior, business lesson, future implication, counterintuitive observation, or useful question. Do not manufacture a lesson when the source does not support one.
@@ -64,8 +64,15 @@ Return ONLY JSON:
 If it is not suitable, return:
 {"keep":false,"title":"","description":"","whyInteresting":"","insight":"","category":"","angles":[]}`;
 
-  const raw = await provider.generateText(prompt, { temperature: 0.35, numPredict: 700 });
-  const parsed = parseJsonObject(raw, "Idea Radar analysis");
+  let parsed: Record<string, unknown>;
+  try {
+    const raw = await provider.generateText(prompt, { temperature: 0.2, numPredict: 500 });
+    parsed = parseJsonObject(raw, "Idea Radar analysis");
+  } catch (firstError) {
+    const retryPrompt = prompt + "\\n\\nRETRY CONTRACT: Your previous response was unusable. Return one compact valid JSON object only. Do not add markdown, commentary, or text before/after the JSON. Keep the angles short.";
+    const raw = await provider.generateText(retryPrompt, { temperature: 0.05, numPredict: 500 });
+    parsed = parseJsonObject(raw, "Idea Radar analysis retry");
+  }
   return {
     keep: parsed.keep === true,
     title: typeof parsed.title === "string" ? parsed.title.trim() : input.title,
