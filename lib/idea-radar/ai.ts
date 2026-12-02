@@ -89,14 +89,33 @@ If it is not suitable, return:
 
   let parsed: Record<string, unknown>;
   try {
-    const raw = await provider.generateText(prompt, { temperature: 0.2, numPredict: 500 });
+    const raw = await provider.generateText(prompt, { temperature: 0.2, numPredict: 600 });
     parsed = parseJsonObject(raw, "Idea Radar analysis");
   } catch (firstError) {
-    const retryPrompt = prompt + "\\n\\nRETRY CONTRACT: Your previous response was unusable. Return one compact valid JSON object only. Do not add markdown, commentary, or text before/after the JSON. Keep the angles short.";
-    const raw = await provider.generateText(retryPrompt, { temperature: 0.05, numPredict: 500 });
-    parsed = parseJsonObject(raw, "Idea Radar analysis retry");
-  }
-  return {
+    try {
+      const retryPrompt = prompt + "\\n\\nRETRY CONTRACT: Your previous response was unusable. Return one compact valid JSON object only. Do not add markdown, commentary, or text before/after the JSON. Keep the angles short.";
+      const raw = await provider.generateText(retryPrompt, { temperature: 0.05, numPredict: 600 });
+      parsed = parseJsonObject(raw, "Idea Radar analysis retry");
+    } catch (retryError) {
+      const fallbackCategory = categoryCandidates[0]?.category ?? normalizeIdeaCategory(input.category, "Interesting Stories");
+      const fallbackAngles = [
+        { angle: `What changed in ${input.title}?`, why: "Start with the concrete development and why it is worth noticing.", evidence: input.summary || input.title },
+        { angle: `The less obvious implication of ${input.title}`, why: "Look for a second-order consequence grounded in the reported development.", evidence: input.summary || input.title },
+        { angle: `What this could change next`, why: "Explore the practical consequence without inventing facts or predictions.", evidence: input.summary || input.title },
+      ];
+      return {
+        keep: Boolean(input.title || input.summary),
+        title: input.title.trim(),
+        description: input.summary.trim() || input.title.trim(),
+        whyInteresting: input.summary.trim() || "A current development worth examining.",
+        insight: `The useful question is what this development changes for ${fallbackCategory}.`,
+        category: fallbackCategory,
+        categoryConfidence: 0,
+        angles: fallbackAngles,
+        analysisFallback: true,
+      };
+    }
+  }  return {
     keep: parsed.keep === true,
     title: typeof parsed.title === "string" ? parsed.title.trim() : input.title,
     description: typeof parsed.description === "string" ? parsed.description.trim() : input.summary,

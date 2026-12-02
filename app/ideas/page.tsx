@@ -25,6 +25,7 @@ export default function IdeasPage() {
   const [generatedPost, setGeneratedPost] = useState("");
   const [generatedContext, setGeneratedContext] = useState<GeneratedContext | null>(null);
   const [qualityChecks, setQualityChecks] = useState<QualityCheck[]>([]);
+  const [availableCategories, setAvailableCategories] = useState<string[]>([]);
 
   async function loadIdeas() {
     setLoading(true); setMessage("");
@@ -36,6 +37,10 @@ export default function IdeasPage() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Unable to load Idea Radar.");
       setIdeas(data.ideas ?? []);
+      if (category === "All" && !savedOnly) {
+        const currentCategories = Array.from(new Set((data.ideas ?? []).filter((idea: Idea) => idea.analysis?.content_type === "current").map((idea: Idea) => idea.category))) as string[];
+        setAvailableCategories(currentCategories);
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to load Idea Radar.");
     } finally { setLoading(false); }
@@ -115,12 +120,12 @@ export default function IdeasPage() {
             </p>
           </div>
           <button onClick={refresh} disabled={refreshing} className="rounded-full bg-neutral-900 px-5 py-3 text-sm font-medium text-white disabled:opacity-50">
-            {refreshing ? "RefreshingÃ¢â‚¬Â¦" : "Refresh Radar"}
+            {refreshing ? "RefreshingÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦" : "Refresh Radar"}
           </button>
         </div>
 
         <div className="flex flex-wrap gap-2 border-b border-neutral-300 py-5">
-          {["Trending", "All", ...IDEA_CATEGORIES].filter((item, index, list) => list.indexOf(item) === index).map((item) => (
+          {["Trending", "All", ...IDEA_CATEGORIES.filter((item) => availableCategories.includes(item))].filter((item, index, list) => list.indexOf(item) === index).map((item) => (
             <button key={item} onClick={() => { setCategory(item); setMessage(""); }}
               className={category === item ? "rounded-full bg-neutral-900 px-3 py-2 text-xs text-white" : "rounded-full border border-neutral-300 px-3 py-2 text-xs text-neutral-600 hover:border-neutral-900"}>
               {item}
@@ -148,7 +153,7 @@ export default function IdeasPage() {
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {qualityChecks.map((check) => (
                     <div key={check.key} className="flex items-start gap-2 text-xs">
-                      <span className={check.passed ? "mt-0.5 text-green-700" : "mt-0.5 text-red-600"}>{check.passed ? "Ã¢Å“â€œ" : "!"}</span>
+                      <span className={check.passed ? "mt-0.5 text-green-700" : "mt-0.5 text-red-600"}>{check.passed ? "ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ" : "!"}</span>
                       <div><div className="font-medium text-neutral-900">{check.label}</div><div className="mt-0.5 text-neutral-500">{check.detail}</div></div>
                     </div>
                   ))}
@@ -168,13 +173,13 @@ export default function IdeasPage() {
                 }));
                 window.location.href = "/postcard?source=idea-radar";
               }} className="rounded-full bg-neutral-900 px-4 py-2 text-xs font-medium text-white">
-                Open in PostCard Studio Ã¢â€ â€™
+                Open in PostCard Studio ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢
               </button>
             </div>
           </section>
         )}
 
-        {loading ? <div className="py-20 text-center text-sm text-neutral-500">Loading ideasÃ¢â‚¬Â¦</div> :
+        {loading ? <div className="py-20 text-center text-sm text-neutral-500">Loading ideasÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦</div> :
         ideas.length === 0 ? (
           <div className="py-20 text-center">
             <h2 className="font-serif text-3xl">No ideas yet.</h2>
@@ -203,12 +208,12 @@ export default function IdeasPage() {
                 <div className="mt-4"><div className="text-[10px] font-medium uppercase tracking-[0.16em] text-neutral-400">Underlying insight</div><p className="mt-2 text-sm leading-6 text-neutral-700">{idea.insight}</p></div>
                 <div className="mt-5 flex items-center justify-between gap-3 border-t border-neutral-200 pt-4">
                   <span className="text-xs text-neutral-500">{idea.source_name}</span>
-                  {idea.source_url ? <Link href={idea.source_url} target="_blank" rel="noreferrer" className="text-xs font-medium underline underline-offset-4">Open source Ã¢â€ â€™</Link> : <span className="text-xs text-neutral-400">Evergreen library</span>}
+                  {idea.source_url ? <Link href={idea.source_url} target="_blank" rel="noreferrer" className="text-xs font-medium underline underline-offset-4">Open source ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢</Link> : <span className="text-xs text-neutral-400">Evergreen library</span>}
                 </div>
                 <div className="mt-5 flex flex-wrap gap-2">
                   <button onClick={() => action(idea.id, "angles")} disabled={busy === idea.id + "angles"}
                     className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium disabled:opacity-50">
-                    {busy === idea.id + "angles" ? "GeneratingÃ¢â‚¬Â¦" : "Show 3 Angles"}
+                    {busy === idea.id + "angles" ? "GeneratingÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦" : "Show 3 Angles"}
                   </button>
                   <button onClick={() => action(idea.id, "save")} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium">{idea.actions.includes("saved") ? "Saved" : "Save"}</button>
                   <button onClick={() => action(idea.id, "hide")} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium">Hide</button>
@@ -229,7 +234,7 @@ export default function IdeasPage() {
                         </div>
                       </label>
                     ))}
-                    {busy === "post:" + idea.id && <div className="text-xs text-neutral-500">Writing your LinkedIn postÃ¢â‚¬Â¦</div>}
+                    {busy === "post:" + idea.id && <div className="text-xs text-neutral-500">Writing your LinkedIn postÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦</div>}
                   </div>
                 )}
               </article>
