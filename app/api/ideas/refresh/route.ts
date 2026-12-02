@@ -5,6 +5,7 @@ import { getBillingAccess } from "@/lib/billing/access";
 import { fetchFeed, normalizeTitle } from "@/lib/idea-radar/feed";
 import { EVERGREEN_IDEAS } from "@/lib/idea-radar/evergreen";
 import { classifyIdea } from "@/lib/idea-radar/category-intelligence";
+import { classifyTopics } from "@/lib/idea-radar/topic-intelligence";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -85,13 +86,16 @@ export async function POST() {
   for (const evergreen of EVERGREEN_IDEAS) {
     if (existingKeys.has(evergreen.key)) continue;
 
+    const categoryIntelligence = classifyIdea({ title: evergreen.title, description: evergreen.description, insight: evergreen.insight });
+    const topicIntelligence = classifyTopics({ title: evergreen.title, description: evergreen.description, insight: evergreen.insight });
+
     const { data: idea, error: ideaError } = await admin.from("idea_radar_ideas").insert({
       feed_item_id: null,
       title: evergreen.title,
       description: evergreen.description,
       why_interesting: evergreen.whyInteresting,
       insight: evergreen.insight,
-      category: classifyIdea({ title: evergreen.title, description: evergreen.description, insight: evergreen.insight }).primaryCategory,
+      category: categoryIntelligence.primaryCategory,
       source_name: "PostCraft Evergreen Library",
       source_url: "",
       published_at: null,
@@ -101,7 +105,8 @@ export async function POST() {
         content_type: "evergreen",
         evergreen_key: evergreen.key,
         original_category: evergreen.category,
-        category_intelligence: classifyIdea({ title: evergreen.title, description: evergreen.description, insight: evergreen.insight }),
+        category_intelligence: categoryIntelligence,
+        topic_intelligence: topicIntelligence,
       },
     }).select("id").single();
 
