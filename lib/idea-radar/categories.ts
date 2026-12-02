@@ -23,13 +23,13 @@ type CategoryRule = {
 
 const CATEGORY_RULES: Record<IdeaCategory, CategoryRule> = {
   Business: {
-    strong: ["business model", "operating model", "market share", "competitive advantage", "industry", "revenue", "profit", "acquisition", "merger", "earnings", "pricing", "supply chain", "economic growth", "company strategy"],
+    strong: ["business model", "operating model", "market share", "competitive advantage", "industry", "revenue", "profit", "acquisition", "merger", "earnings", "pricing", "supply chain", "economic growth", "company strategy", "cash optimization", "cash flow", "financial health", "financial stress", "capital allocation", "capital investment", "industrial companies", "manufacturers", "industry outlook", "consumer demand", "market demand", "cost pressure", "profit margin", "stock price", "shares", "investor", "central bank", "interest rate", "tariff", "regulation", "inflation", "oil price", "fuel price", "automotive", "car launch", "vehicle launch", "new model"],
     weak: ["business", "market", "company", "economy", "strategy", "competition", "operations"],
     exclude: ["job search", "psychological", "therapy", "advertising campaign"],
   },
   Leadership: {
-    strong: ["leadership", "leader", "ceo", "chief executive", "executive", "senior executive", "board", "board member", "boardroom", "director", "governance", "trust", "organizational culture", "decision making", "change management", "succession", "power", "vision", "leadership principles"],
-    weak: ["culture", "decision", "manager", "team"],
+    strong: ["leadership", "leadership team", "executive leadership", "board governance", "boardroom", "governance", "organizational culture", "organizational leadership", "leadership decision", "change management", "succession", "leadership principles", "trust in leaders", "leadership transition"],
+    weak: ["culture", "leadership decision", "decision", "manager", "team"],
     exclude: ["performance review", "project management", "customer acquisition"],
   },
   Entrepreneurship: {
@@ -38,12 +38,12 @@ const CATEGORY_RULES: Record<IdeaCategory, CategoryRule> = {
     exclude: ["job", "employee", "advertising"],
   },
   "AI & Technology": {
-    strong: ["artificial intelligence", "machine learning", "large language model", "generative ai", "ai agent", "robotics", "semiconductor", "chip", "quantum computing", "software architecture", "algorithm", "technical breakthrough", "computer science", "cryptography", "encryption", "cybersecurity", "data center"],
+    strong: ["artificial intelligence", "ai-assisted", "ai assisted", "fact-checking technology", "machine learning", "large language model", "generative ai", "ai agent", "ai model", "ai system", "ai research", "robotics", "semiconductor", "chip", "quantum computing", "software architecture", "algorithm", "technical breakthrough", "computer science", "cryptography", "encryption", "cybersecurity", "data center"],
     weak: ["ai", "software", "technology", "robot", "computing", "algorithm", "chip", "cloud"],
-    exclude: ["ai marketing", "marketing automation", "ai job search", "ai hiring"],
+    exclude: ["ai marketing", "marketing automation", "ai job search", "ai hiring", "fund ai", "funding ai", "ai investment", "ai investments", "ai campaign", "ai advertising", "political campaign"],
   },
   Career: {
-    strong: ["job market", "hiring", "layoffs", "salary", "compensation", "career transition", "career change", "job search", "employment", "professional skills", "workplace mobility", "recruitment"],
+    strong: ["job market", "hiring", "layoffs", "salary", "compensation", "career transition", "career change", "job search", "employment", "professional skills", "workplace mobility", "recruitment", "recruitment exam", "government recruitment", "job notification", "exam notification"],
     weak: ["career", "job", "jobs", "employee", "workplace", "skills", "profession", "promotion"],
     exclude: ["customer", "advertising campaign", "team management"],
   },
@@ -68,7 +68,7 @@ const CATEGORY_RULES: Record<IdeaCategory, CategoryRule> = {
     exclude: ["marketing incentive", "sales incentive", "employee compensation"],
   },
   Marketing: {
-    strong: ["marketing", "advertising", "brand strategy", "branding", "customer acquisition", "content marketing", "demand generation", "go-to-market", "positioning", "campaign", "consumer behavior", "audience growth"],
+    strong: ["marketing", "advertising", "brand strategy", "branding", "customer acquisition", "content marketing", "demand generation", "go-to-market", "positioning", "campaign", "consumer behavior", "audience growth", "supporter engagement", "donor acquisition", "donor engagement", "volunteer engagement", "campaign engagement"],
     weak: ["brand", "content", "advertising", "campaign", "audience", "seo", "customer acquisition", "positioning", "social media", "demand"],
     exclude: ["job market", "market share", "financial market", "labor market"],
   },
@@ -78,8 +78,8 @@ const CATEGORY_RULES: Record<IdeaCategory, CategoryRule> = {
     exclude: ["senior leadership", "ceo", "customer acquisition"],
   },
   Innovation: {
-    strong: ["innovation", "innovative", "invention", "prototype", "new method", "new approach", "scientific breakthrough", "commercial breakthrough", "experimental technology", "novel technology", "discovery"],
-    weak: ["innovation", "breakthrough", "invention", "prototype", "experiment", "discovery", "novel"],
+    strong: ["innovation", "innovative", "invention", "prototype", "new scientific method", "new technical approach", "scientific breakthrough", "commercial breakthrough", "experimental technology", "novel technology"],
+    weak: ["innovation", "breakthrough", "invention", "prototype", "experiment", "novel"],
     exclude: ["routine product launch", "marketing campaign"],
   },
   "Interesting Stories": {
@@ -116,10 +116,10 @@ export function rankCategoryCandidates(input: { title: string; summary: string; 
       const weakTitle = countMatches(title, rule.weak);
       const weakSummary = countMatches(summary, rule.weak);
       const exclusions = countMatches(text, rule.exclude);
-      const sourcePrior = source === category ? 1.5 : 0;
-      const titleSignal = strongTitle * 7 + weakTitle * 2;
-      const summarySignal = strongSummary * 4 + weakSummary;
-      const exclusionPenalty = exclusions * 5;
+      const sourcePrior = source === category ? 0.75 : 0;
+      const titleSignal = strongTitle * 8 + weakTitle * 1;
+      const summarySignal = strongSummary * 5 + weakSummary * 0.75;
+      const exclusionPenalty = exclusions * 7;
       const contentScore = Math.max(0, titleSignal + summarySignal - exclusionPenalty);
       return {
         category,
@@ -132,7 +132,13 @@ export function rankCategoryCandidates(input: { title: string; summary: string; 
     .sort((a, b) => b.score - a.score);
 
   const strongestContent = Math.max(...ranked.map((item) => item.contentScore));
-  if (source === "Interesting Stories" && strongestContent < 5) {
+  if (strongestContent < 3) {
+    const fallbackIndex = ranked.findIndex((item) => item.category === "Interesting Stories");
+    if (fallbackIndex >= 0) {
+      const [fallbackItem] = ranked.splice(fallbackIndex, 1);
+      ranked.unshift({ ...fallbackItem, score: 3, contentScore: 3, sourceFallback: true });
+    }
+  } else if (source === "Interesting Stories" && strongestContent < 5) {
     const sourceIndex = ranked.findIndex((item) => item.category === source);
     if (sourceIndex >= 0) {
       const [sourceItem] = ranked.splice(sourceIndex, 1);

@@ -3,9 +3,10 @@ export type FeedItem = {
   link: string;
   summary: string;
   publishedAt: string | null;
+  sourceName?: string;
 };
 
-function decodeXml(value: string) {
+export function decodeXml(value: string) {
   return value
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
@@ -35,7 +36,7 @@ function truncateSummary(value: string, maxLength = 1400) {
   const boundary = clean.lastIndexOf(". ", maxLength);
   return (boundary > Math.floor(maxLength * 0.65) ? clean.slice(0, boundary + 1) : clean.slice(0, maxLength)).trim();
 }
-function firstTag(xml: string, tag: string) {
+export function firstTag(xml: string, tag: string) {
   const match = new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + ">", "i").exec(xml);
   return match ? decodeXml(match[1]) : "";
 }
