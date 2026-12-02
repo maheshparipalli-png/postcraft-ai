@@ -7,6 +7,7 @@ import { fetchFeed, normalizeTitle } from "@/lib/idea-radar/feed";
 import { analyzeIdea } from "@/lib/idea-radar/ai";
 import { rankTrendSignals } from "@/lib/idea-radar/ranking";
 import { DEFAULT_IDEA_SOURCES } from "@/lib/idea-radar/sources";
+import { rankCategoryCandidates, normalizeIdeaCategory } from "@/lib/idea-radar/categories";
 import { EVERGREEN_IDEAS } from "@/lib/idea-radar/evergreen";
 
 export const dynamic = "force-dynamic";
@@ -128,8 +129,27 @@ async function refreshCurrentIdeas(admin: ReturnType<typeof createAdminClient>) 
   const existingIdeaIds = new Set((existingIdeas ?? []).map((idea) => idea.feed_item_id).filter(Boolean));
   const candidates = items
     .map((item) => ({ ...item, feedItemId: existingByUrl.get(item.link)?.id || null }))
-    .filter((item) => item.feedItemId && !existingIdeaIds.has(item.feedItemId))
-    .slice(0, MAX_NEW_ANALYSES);
+    .filter((item) => item.feedItemId && !existingIdeaIds.has(item.feedItemId));
+  const categoryBuckets = new Map<string, typeof candidates>();
+  for (const item of candidates) {
+    const topCategory = rankCategoryCandidates({ title: item.title, summary: item.summary, sourceCategory: item.sourceCategory })[0]?.category ?? item.sourceCategory;
+    const bucket = categoryBuckets.get(topCategory) ?? [];
+    bucket.push(item);
+    categoryBuckets.set(topCategory, bucket);
+  }
+  for (const bucket of categoryBuckets.values()) {
+    bucket.sort((a,b) => new Date(b.publishedAt || 0).getTime()-new Date(a.publishedAt || 0).getTime());
+  }
+  const diverseCandidates: typeof candidates = [];
+  while (diverseCandidates.length < MAX_NEW_ANALYSES && categoryBuckets.size) {
+    for (const [category, bucket] of [...categoryBuckets.entries()]) {
+      const item = bucket.shift();
+      if (item) diverseCandidates.push(item);
+      if (!bucket.length) categoryBuckets.delete(category);
+      if (diverseCandidates.length >= MAX_NEW_ANALYSES) break;
+    }
+  }
+  const selectedCandidates = diverseCandidates;
 
   const trends = rankTrendSignals(items.map((item) => ({
     title: item.title,
@@ -141,7 +161,7 @@ async function refreshCurrentIdeas(admin: ReturnType<typeof createAdminClient>) 
   let currentIdeasCreated = 0;
   const ideaErrors: { title: string; error: string }[] = [];
 
-  for (const candidate of candidates) {
+  for (const candidate of selectedCandidates) {
     try {
       const analysis = await analyzeIdea({
         title: candidate.title,
@@ -169,7 +189,11 @@ async function refreshCurrentIdeas(admin: ReturnType<typeof createAdminClient>) 
       }
 
       const trend = trendByUrl.get(candidate.link);
-      const category = normalizeCategory(analysis.category, candidate.sourceCategory);
+      const categoryCandidates = rankCategoryCandidates({ title: candidate.title, summary: candidate.summary, sourceCategory: candidate.sourceCategory });
+      const deterministicCategory = categoryCandidates[0]?.category ?? normalizeIdeaCategory(candidate.sourceCategory, "Interesting Stories");
+      const category = analysis.categoryConfidence >= 0.55
+        ? normalizeIdeaCategory(analysis.category, deterministicCategory)
+        : deterministicCategory;
       const { data: idea, error } = await admin.from("idea_radar_ideas").insert({
         feed_item_id: candidate.feedItemId,
         title: analysis.title || candidate.title,
@@ -191,6 +215,8 @@ async function refreshCurrentIdeas(admin: ReturnType<typeof createAdminClient>) 
           trend_source_count: trend?.sourceCount ?? 1,
           trend_related_story_count: trend?.relatedStoryCount ?? 1,
           source_category: candidate.sourceCategory,
+          category_confidence: analysis.categoryConfidence,
+          category_candidates: categoryCandidates,
           analyzed_at: new Date().toISOString(),
         },
       }).select("id").single();
