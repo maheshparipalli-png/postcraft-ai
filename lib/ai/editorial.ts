@@ -197,6 +197,7 @@ function isForbiddenAngle(angle: Angle) {
 
 type RankedAngle = Angle & {
   score: number;
+  sourceLed?: boolean;
   criteria: {
     readerInterest: number;
     discussionPotential: number;
@@ -321,10 +322,28 @@ function angleHasConcreteGrounding(angle: Angle, story: Story) {
   const angleMatches = new Set(angleTerms.filter((term) => storyTerms.has(term)));
   const evidenceMatches = new Set(evidenceTerms.filter((term) => storyTerms.has(term)));
 
-  // The thesis itself must be tied to article-specific language. Evidence alone
-  // cannot rescue a generic angle because the model could otherwise attach a
-  // concrete quote to an abstract thesis.
   return angleMatches.size >= 2 && evidenceMatches.size >= 2;
+}
+
+function angleHasSourceLedGrounding(angle: Angle, story: Story) {
+  const normalize = (value: string) =>
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .split(/\s+/)
+      .filter((word) => word.length >= 5);
+
+  // A feed item can be worth writing about even when the publisher page does
+  // not expose enough detail for a deep evidence-led thesis. In that case the
+  // safe unit of truth is the reported premise: headline + summary. We allow a
+  // source-led angle when both the thesis and its evidence remain anchored to
+  // that premise. The generation prompt then forbids adding facts beyond it.
+  const sourceText = [story.headline, story.summary].join(" ");
+  const sourceTerms = new Set(normalize(sourceText));
+  const angleMatches = new Set(normalize(angle.angle).filter((term) => sourceTerms.has(term)));
+  const evidenceMatches = new Set(normalize(angle.evidence).filter((term) => sourceTerms.has(term)));
+
+  return angleMatches.size >= 1 && evidenceMatches.size >= 1;
 }
 
 function scoreAngle(angle: Angle, story: Story): RankedAngle {
@@ -344,7 +363,14 @@ function scoreAngle(angle: Angle, story: Story): RankedAngle {
 }
 
 function rankAngles(angles: Angle[], story: Story): RankedAngle[] {
-  return angles.filter((angle) => !isWeakAngle(angle, story)).filter((angle) => angleHasConcreteGrounding(angle, story)).map((angle) => scoreAngle(angle, story)).sort((a, b) => b.score - a.score);
+  return angles
+    .filter((angle) => !isWeakAngle(angle, story))
+    .filter((angle) => angleHasConcreteGrounding(angle, story) || angleHasSourceLedGrounding(angle, story))
+    .map((angle) => ({
+      ...scoreAngle(angle, story),
+      sourceLed: !angleHasConcreteGrounding(angle, story),
+    }))
+    .sort((a, b) => b.score - a.score);
 }
 
 function selectSafeAngles(angles: Angle[]) {
@@ -440,8 +466,8 @@ async function buildEditorialPass(story: Story) {
     "For each thesis, provide the exact article-supported evidence that makes the thesis defensible. Evidence should contain concrete wording or facts from the supplied article, not generic statements.",
     "",
     recovery
-      ? "This is a recovery pass because the first planner did not produce a usable grounded thesis. Prefer one strong thesis over three weak ones. Re-read the article body and find a concrete mechanism, tension, constraint, result, or counterintuitive lesson. A practical article is allowed to produce a practical editorial insight."
-      : "Generate THREE meaningfully different theses. Do not repeat the same idea with different wording.",
+      ? "This is a recovery pass because the first planner did not produce a usable deep evidence-led thesis. Prefer one strong thesis over three weak ones. First look for a concrete mechanism, tension, constraint, result, or counterintuitive lesson in the article. If the article body is too thin for that, DO NOT refuse the story: create a SOURCE-LED thesis from the reported premise in the headline and summary. A source-led thesis may explain why the reported development is interesting, what tension it reveals, what practical question it creates, or what a professional reader should notice. Do not add facts that are not in the supplied source."
+      : "Generate THREE meaningfully different theses. Do not repeat the same idea with different wording. If the article is thin, at least one thesis may be source-led: it should remain specific to the reported premise and offer an interesting interpretation without inventing facts.",
     "",
     "Return ONLY valid JSON in exactly this shape:",
     '{"angles":[{"angle":"specific editorial thesis","why":"why this relationship matters","evidence":"concrete article-supported evidence"}]}',
@@ -567,6 +593,24 @@ async function buildEditorialPass(story: Story) {
   }
 
   if (!angles.length) {
+    const headline = story.headline.trim().replace(/[.!?]+$/, "");
+    const summary = story.summary
+      .trim()
+      .replace(/\s+/g, " ")
+      .replace(/[.!?]+$/, "")
+      .slice(0, 260);
+
+    if (headline && summary) {
+      const sourceLedAngle: Angle = {
+        angle: `The interesting part of "${headline}" is not just the reported development, but what the source says about ${summary.toLowerCase()}.`,
+        why: "The source is useful even when detail is limited because the reported premise itself can support a clear interpretation without adding outside facts.",
+        evidence: story.summary,
+      };
+      angles = selectSafeAngles([sourceLedAngle]);
+    }
+  }
+
+  if (!angles.length) {
     const summary = story.summary.trim().replace(/\s+/g, " ").replace(/[.!?]+$/, "");
 
     // Last-resort grounding for feed summaries: use the source's own contrast or
@@ -644,7 +688,7 @@ export async function generateEditorialDraft(
   const ranked = rankAngles(editorial.angles, normalizedStory);
 
   if (!ranked.length) {
-    throw new Error("This story did not contain enough concrete evidence for a genuinely story-specific editorial angle. PostCraft will not manufacture a generic AI post.");
+    throw new Error("PostCraft could not find a source-grounded editorial angle from the publisher's headline, summary, or article content. The story may still be usable, but the available source material was too thin to write from safely.");
   }
 
   // Keep production generation bounded. A remote Ollama model can be slow,
@@ -662,7 +706,9 @@ export async function generateEditorialDraft(
         selected.angle,
         selected.why,
         [
-          "Take a clear, thoughtful professional point of view. Do not manufacture controversy or dilute the thesis into a neutral summary. Do not add outside facts.",
+          selected.sourceLed
+            ? "SOURCE-LED MODE: The publisher story is valid, but the available evidence is limited. Write an interesting, thoughtful post from the reported premise using only the supplied headline, summary, and article content. You may interpret the significance, tension, practical question, or reader takeaway, but do not invent facts, numbers, quotes, examples, motives, outcomes, or outside context. Make the distinction between what the source reports and what you infer clear through natural wording."
+            : "Take a clear, thoughtful professional point of view. Do not manufacture controversy or dilute the thesis into a neutral summary. Do not add outside facts.",
           sourceAccessFallback
             ? "SOURCE ACCESS LIMITATION: The publisher blocked automated verification. Use ONLY the supplied headline, summary, and discovery evidence. Do not infer details from the article title, your general knowledge, or likely article content. Do not add generic business advice to reach the target length. If the supplied evidence cannot support a complete post, fail validation rather than inventing or padding."
             : "",
