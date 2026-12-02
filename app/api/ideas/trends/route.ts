@@ -23,7 +23,7 @@ export async function GET(request: Request) {
 
   const { data: stories, error } = await admin
     .from("idea_radar_feed_items")
-    .select("id,title,description,category,source_name,source_url,published_at,created_at,category_intelligence,topic_intelligence")
+    .select("id,title,description,category,source_name,source_url,published_at,created_at,category_intelligence,topic_intelligence,source_key,source_domain,story_cluster_key,story_cluster_confidence,event_key,event_confidence,event_entities")
     .order("published_at", { ascending: false, nullsFirst: false })
     .limit(1000);
 
@@ -49,8 +49,13 @@ export async function GET(request: Request) {
       storyCount: temporalStories.length,
       trendCount: trends.length,
       generatedAt: new Date().toISOString(),
-      mode: "temporal",
-      note: "Trend intelligence is computed from the shared Discover temporal story layer using dated, source-attributed stories.",
+      mode: "temporal-v3",
+      intelligence: {
+        hierarchy: "article → story cluster → event → topic → category → trend",
+        eventAware: true,
+        crossSourceCorroboration: true,
+      },
+      note: "Trend intelligence is computed from the shared Discover temporal story layer using event-aware, source-attributed stories. Syndicated articles are deduplicated at story-cluster level before event-level trend scoring.",
       generatedFor: user.id,
     },
   });
