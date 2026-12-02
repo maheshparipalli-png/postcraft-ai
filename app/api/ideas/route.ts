@@ -95,7 +95,8 @@ export async function GET(request: Request) {
 
   const filtered = (ideas ?? [])
     .filter((idea) => !actionMap[idea.id]?.includes("hidden"))
-    .filter((idea) => !savedOnly || actionMap[idea.id]?.includes("saved"))\n    .filter((idea) => category === "All" || category === "Trending" || (idea.analysis as { content_type?: string } | null)?.content_type === "current");
+    .filter((idea) => !savedOnly || actionMap[idea.id]?.includes("saved"))
+    .filter((idea) => category === "All" || category === "Trending" || (idea.analysis as { content_type?: string } | null)?.content_type === "current");
 
   return NextResponse.json({
     ideas: filtered.map((idea) => ({
@@ -139,7 +140,8 @@ export async function POST(request: Request) {
       ? fallbackAngles(idea.title, idea.description || idea.insight || "")
       : (await analyzeIdea({
           title: idea.title,
-          summary: idea.description + "\n" + idea.insight,
+          summary: idea.description + "
+" + idea.insight,
           source: idea.source_name,
           url: idea.source_url,
           category: idea.category,
@@ -167,7 +169,8 @@ export async function POST(request: Request) {
 
     try {
       const generated = await generateEditorialPost(
-        { topic: idea.category, headline: idea.title, source: idea.source_name, summary: idea.description + "\n" + idea.insight, url: idea.source_url },
+        { topic: idea.category, headline: idea.title, source: idea.source_name, summary: idea.description + "
+" + idea.insight, url: idea.source_url },
         angle.angle,
         angle.why,
         "Write the strongest natural version of the selected thesis. Use the selected idea as inspiration and keep the wording original.",
