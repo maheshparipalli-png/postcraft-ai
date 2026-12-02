@@ -23,7 +23,7 @@ type CategoryRule = {
 
 const CATEGORY_RULES: Record<IdeaCategory, CategoryRule> = {
   Business: {
-    strong: ["business model", "operating model", "market share", "competitive advantage", "industry", "revenue", "profit", "acquisition", "merger", "earnings", "pricing", "supply chain", "economic growth", "company strategy", "cash optimization", "cash flow", "financial health", "financial stress", "capital allocation", "capital investment", "industrial companies", "manufacturers", "industry outlook", "consumer demand", "market demand", "cost pressure", "profit margin", "stock price", "shares", "investor", "central bank", "interest rate", "tariff", "regulation", "inflation", "oil price", "fuel price", "automotive", "car launch", "vehicle launch", "new model"],
+    strong: ["business model", "operating model", "market share", "competitive advantage", "industry", "revenue", "profit", "acquisition", "merger", "earnings", "pricing", "supply chain", "economic growth", "company strategy", "cash optimization", "cash flow", "financial health", "financial stress", "capital allocation", "capital investment", "industrial companies", "manufacturers", "industry outlook", "consumer demand", "market demand", "cost pressure", "profit margin", "stock price", "shares", "investor", "central bank", "interest rate", "tariff", "regulation", "inflation", "oil price", "fuel price", "automotive", "car launch", "vehicle launch", "new model", "digital payment", "digital payments", "payment adoption", "consumer payments", "fintech", "financial inclusion", "digital economy"],
     weak: ["business", "market", "company", "economy", "strategy", "competition", "operations"],
     exclude: ["job search", "psychological", "therapy", "advertising campaign"],
   },
