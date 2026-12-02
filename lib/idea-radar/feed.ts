@@ -8,18 +8,33 @@ export type FeedItem = {
 function decodeXml(value: string) {
   return value
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+    .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/&nbsp;|&#160;|&#xA0;/gi, " ")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&apos;|&#39;|&#x27;/gi, "'")
+    .replace(/&ndash;|&#8211;/gi, "-")
+    .replace(/&mdash;|&#8212;/gi, "-")
+    .replace(/&hellip;|&#8230;/gi, "...")
+    .replace(/&ldquo;|&#8220;|&rdquo;|&#8221;/gi, '"')
+    .replace(/&lsquo;|&#8216;|&rsquo;|&#8217;/gi, "'")
     .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
     .replace(/&#([0-9]+);/g, (_, dec) => String.fromCodePoint(Number(dec)))
     .replace(/<[^>]+>/g, " ")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
-
+function truncateSummary(value: string, maxLength = 1400) {
+  const clean = decodeXml(value);
+  if (clean.length <= maxLength) return clean;
+  const boundary = clean.lastIndexOf(". ", maxLength);
+  return (boundary > Math.floor(maxLength * 0.65) ? clean.slice(0, boundary + 1) : clean.slice(0, maxLength)).trim();
+}
 function firstTag(xml: string, tag: string) {
   const match = new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + ">", "i").exec(xml);
   return match ? decodeXml(match[1]) : "";
@@ -50,7 +65,7 @@ export function parseFeed(xml: string): FeedItem[] {
     return {
       title: title.slice(0, 240),
       link,
-      summary: summary.slice(0, 3500),
+      summary: truncateSummary(summary),
       publishedAt: date && !Number.isNaN(date.getTime()) ? date.toISOString() : null,
     };
   }).filter((item) => item.title && /^https?:\/\//i.test(item.link));
