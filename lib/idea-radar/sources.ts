@@ -17,5 +17,5 @@ export const DEFAULT_IDEA_SOURCES = [
   { name: "James Clear", url: "https://jamesclear.com/feed", category: "Personal Growth" },
   { name: "HubSpot Marketing", url: "https://blog.hubspot.com/marketing/rss.xml", category: "Marketing" },
   { name: "Fast Company", url: "https://www.fastcompany.com/rss.xml", category: "Interesting Stories" },
-  { name: "Psychology Today", url: "https://www.psychologytoday.com/us/rss", category: "Psychology" },
+  { name: "ScienceDaily Psychology", url: "https://www.sciencedaily.com/rss/mind_brain/psychology.xml", category: "Psychology" },
 ] as const;
