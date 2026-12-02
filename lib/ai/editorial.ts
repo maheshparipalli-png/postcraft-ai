@@ -304,8 +304,25 @@ function getAngleSpecificTerms(angle: Angle, story: Story) {
 }
 
 function angleHasConcreteGrounding(angle: Angle, story: Story) {
-  const terms = getAngleSpecificTerms(angle, story);
-  return terms.length >= 2;
+  const normalize = (value: string) =>
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .split(/\s+/)
+      .filter((word) => word.length >= 5);
+
+  const storyText = [story.headline, story.summary, story.content || ""].join(" ");
+  const storyTerms = new Set(normalize(storyText));
+  const angleTerms = normalize(angle.angle);
+  const evidenceTerms = normalize(angle.evidence);
+
+  const angleMatches = new Set(angleTerms.filter((term) => storyTerms.has(term)));
+  const evidenceMatches = new Set(evidenceTerms.filter((term) => storyTerms.has(term)));
+
+  // The thesis itself must be tied to article-specific language. Evidence alone
+  // cannot rescue a generic angle because the model could otherwise attach a
+  // concrete quote to an abstract thesis.
+  return angleMatches.size >= 2 && evidenceMatches.size >= 2;
 }
 
 function scoreAngle(angle: Angle, story: Story): RankedAngle {

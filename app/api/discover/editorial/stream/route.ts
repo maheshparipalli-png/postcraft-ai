@@ -94,11 +94,18 @@ export async function POST(request: Request) {
       url: verified?.url || url,
     };
 
-    if (!story.headline || story.summary.length < 40) {
+    const availableContent = story.content || story.summary;
+    const availableWords = availableContent.split(/\s+/).filter(Boolean).length;
+
+    if (
+      !story.headline ||
+      story.summary.length < 40 ||
+      (sourceAccessFallback && availableWords < 60)
+    ) {
       return NextResponse.json(
         {
           error: sourceAccessFallback
-            ? "The publisher blocked automated access and the discovery result did not contain enough article detail for a grounded editorial draft."
+            ? `The publisher blocked automated access and only ${availableWords} words of discovery content were available. PostCraft will not manufacture a full LinkedIn post from insufficient source evidence. Open the source in your browser or try another story.`
             : "PostCraft verified the source, but it did not expose enough article detail for a grounded editorial draft.",
         },
         { status: 422 },
@@ -113,9 +120,14 @@ export async function POST(request: Request) {
             message: "Source verified. Building the editorial angle…",
           });
 
-          const editorial = await generateEditorialDraft(story, (token) => {
-            event(controller, encoder, "token", { token });
-          }, preferredAngle);
+          const editorial = await generateEditorialDraft(
+            story,
+            (token) => {
+              event(controller, encoder, "token", { token });
+            },
+            preferredAngle,
+            { sourceAccessFallback },
+          );
           event(controller, encoder, "status", {
             message: "Building a factual PostCard from the verified article…",
           });
