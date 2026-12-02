@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialPost } from "@/lib/ai/editorial";
 import { analyzeIdea } from "@/lib/idea-radar/ai";
+import { rankForDiscovery, buildDiscoveryIntelligence } from "@/lib/idea-radar/discovery-intelligence.mjs";
 
 const AI_ANALYSIS_DISABLED = true;
 
@@ -60,6 +61,8 @@ export async function GET(request: Request) {
   const category = params.get("category");
   const status = params.get("status");
   const savedOnly = params.get("saved") === "true";
+  const discoverySort = params.get("sort") === "discovery";
+  const clusterView = params.get("view") === "clusters";
   const admin = createAdminClient();
 
   // Idea Radar is intentionally evergreen-only. Current news belongs in Discover.
@@ -93,11 +96,27 @@ export async function GET(request: Request) {
     .filter((idea) => !actionMap[idea.id]?.includes("hidden"))
     .filter((idea) => !savedOnly || actionMap[idea.id]?.includes("saved"));
 
+  const ranked = discoverySort ? rankForDiscovery(filtered) : filtered;
+  const discovery = buildDiscoveryIntelligence(filtered);
+
+  if (clusterView) {
+    return NextResponse.json({
+      clusters: discovery.clusters,
+      totalIdeas: filtered.length,
+    });
+  }
+
   return NextResponse.json({
-    ideas: filtered.map((idea) => ({
+    ideas: ranked.map((idea) => ({
       ...idea,
+      discovery: discovery.byId.get(idea.id) ?? null,
       actions: actionMap[idea.id] ?? [],
     })),
+    discovery: {
+      enabled: true,
+      clusterCount: discovery.clusters.length,
+      sortAvailable: "discovery",
+    },
   });
 }
 
