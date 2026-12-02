@@ -242,7 +242,9 @@ function angleHasInterpretation(angle: Angle) {
     "creates", "allows", "prevents", "turns", "moves", "makes",
     "changes how", "matters because", "the real", "the overlooked",
     "the lesson", "the constraint", "the trade-off", "the mechanism",
-    "the surprising", "counterintuitive",
+    "the surprising", "counterintuitive", "replacement", "supplement",
+    "second layer", "works best", "paired with", "in combination",
+    "role of", "used alongside", "adds a layer",
   ];
   const hasRelationship = markers.some((marker) => text.includes(marker));
   const hasMechanism = /\b(?:but|yet|because|by|through|before|after|when|while|instead|rather than|instead of|so that|which lets|which allows|which prevents|to avoid|to reduce|to replace|to shift|to target|to act|to use|to make|to keep|to improve|to catch)\b/i.test(text);
@@ -530,6 +532,27 @@ async function buildEditorialPass(story: Story) {
       articleCharacters: sourceText.length,
     });
     angles = await runPlanner(true);
+  }
+
+  if (!angles.length) {
+    const sourceForFallback = prepareEditorialSource(story);
+    const sentences = sourceForFallback
+      .split(/(?<=[.!?])\s+/)
+      .map((sentence) => sentence.trim())
+      .filter((sentence) => sentence.length >= 90 && sentence.length <= 360);
+
+    const relationshipSentence = sentences.find((sentence) =>
+      /\b(rather than|instead of|but|while|because|although|despite|after|before)\b/i.test(sentence),
+    );
+
+    if (relationshipSentence) {
+      const fallbackAngle: Angle = {
+        angle: `The article's key distinction is ${relationshipSentence.replace(/[.!?]+$/, "")}.`,
+        why: "This uses a concrete relationship stated in the article instead of inventing a broader conclusion.",
+        evidence: relationshipSentence,
+      };
+      angles = selectSafeAngles([fallbackAngle]);
+    }
   }
 
   if (!angles.length) {
