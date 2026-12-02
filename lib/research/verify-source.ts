@@ -348,7 +348,11 @@ export function extractArticleContent(html: string, sourceUrl: string, title: st
   const candidates: Array<{ method: string; text: string }> = [];
 
   try {
-    const dom = new JSDOM(html, { url: sourceUrl });
+    // Strip CSS before constructing JSDOM. Some publishers ship modern nested
+    // CSS/container rules that jsdom cannot parse; those styles are irrelevant
+    // to article extraction and otherwise create noisy parser errors.
+    const extractionHtml = html.replace(/<style\b[\s\S]*?<\/style>/gi, " ");
+    const dom = new JSDOM(extractionHtml, { url: sourceUrl });
 
     for (const selector of [
       "script",
