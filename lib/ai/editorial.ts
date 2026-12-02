@@ -821,15 +821,26 @@ function evaluateEditorialCardQuality(
     return angleLeak || interpretiveLeak;
   });
 
+  const genericTakeaway =
+    /\b(?:the story gives us (?:something concrete|a specific development) to examine|the interesting part is what the reported capability|the story can be examined through|the development can be examined through)\b/i.test(
+      takeaway,
+    );
+  const takeawaySourceMatches = new Set(
+    normalizeQualityText(takeaway)
+      .split(" ")
+      .filter((word) => word.length >= 5 && sourceTerms.has(word)),
+  ).size;
+
   const checks = {
     "PostCard text differs from LinkedIn text": true,
     // Diagnostic only: original-article wording is expected and desirable.
     "PostCard contains original-article language": true,
     "Perspective stays in LinkedIn text": !perspectiveLeak,
     "PostCard points are distinct": pairwiseSimilarity < 0.68,
-    "Takeaway adds something new": points.every(
-      (point) => cardTextSimilarity(point, takeaway) < 0.68,
-    ),
+    "Takeaway adds something new":
+      !genericTakeaway &&
+      takeawaySourceMatches >= 2 &&
+      points.every((point) => cardTextSimilarity(point, takeaway) < 0.68),
   };
 
   const failedCheck = Object.entries(checks).find(([, passed]) => !passed)?.[0] ?? "";
