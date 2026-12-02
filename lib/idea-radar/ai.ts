@@ -45,7 +45,7 @@ If it is promising:
 2. Explain why it is interesting.
 3. Identify the broader insight beneath the story.
 4. Generate 3 genuinely different LinkedIn angles.
-5. Choose exactly one category using this category guide. The publisher category is only a weak prior; classify the actual story. Never choose Motivation merely because a story is inspirational, and never choose AI & Technology merely because AI is mentioned in passing.
+5. Choose exactly one category using this category guide. The publisher category is only a weak prior; classify the actual story. Classify the primary subject and actual development, not the credentials of people mentioned. Ignore incidental words such as founder, CEO, investor, AI, market, or leadership when they only describe a person or company rather than what the story is about. Never choose Motivation merely because a story is inspirational, and never choose AI & Technology merely because AI is mentioned in passing.
 
 CATEGORY GUIDE:
 ${categoryGuide}

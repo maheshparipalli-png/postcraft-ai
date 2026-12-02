@@ -23,12 +23,12 @@ type CategoryRule = {
 
 const CATEGORY_RULES: Record<IdeaCategory, CategoryRule> = {
   Business: {
-    strong: ["business model", "market share", "competitive advantage", "industry", "revenue", "profit", "acquisition", "merger", "earnings", "pricing", "supply chain", "economic growth", "company strategy"],
+    strong: ["business model", "operating model", "market share", "competitive advantage", "industry", "revenue", "profit", "acquisition", "merger", "earnings", "pricing", "supply chain", "economic growth", "company strategy"],
     weak: ["business", "market", "company", "economy", "strategy", "competition", "operations"],
     exclude: ["job search", "psychological", "therapy", "advertising campaign"],
   },
   Leadership: {
-    strong: ["leadership", "leader", "ceo", "executive", "trust", "organizational culture", "decision making", "change management", "succession", "power", "vision"],
+    strong: ["leadership", "leader", "ceo", "chief executive", "executive", "senior executive", "board", "board member", "boardroom", "director", "governance", "trust", "organizational culture", "decision making", "change management", "succession", "power", "vision", "leadership principles"],
     weak: ["culture", "decision", "manager", "team"],
     exclude: ["performance review", "project management", "customer acquisition"],
   },
@@ -38,7 +38,7 @@ const CATEGORY_RULES: Record<IdeaCategory, CategoryRule> = {
     exclude: ["job", "employee", "advertising"],
   },
   "AI & Technology": {
-    strong: ["artificial intelligence", "machine learning", "large language model", "generative ai", "ai agent", "robotics", "semiconductor", "chip", "quantum computing", "software architecture", "algorithm", "technical breakthrough", "computer science"],
+    strong: ["artificial intelligence", "machine learning", "large language model", "generative ai", "ai agent", "robotics", "semiconductor", "chip", "quantum computing", "software architecture", "algorithm", "technical breakthrough", "computer science", "cryptography", "encryption", "cybersecurity", "data center"],
     weak: ["ai", "software", "technology", "robot", "computing", "algorithm", "chip", "cloud"],
     exclude: ["ai marketing", "marketing automation", "ai job search", "ai hiring"],
   },
@@ -108,7 +108,7 @@ export function rankCategoryCandidates(input: { title: string; summary: string; 
   const text = `${title} ${summary}`.trim();
   const source = (input.sourceCategory || "") as IdeaCategory;
 
-  return (Object.keys(IDEA_CATEGORY_DEFINITIONS) as IdeaCategory[])
+  const ranked = (Object.keys(IDEA_CATEGORY_DEFINITIONS) as IdeaCategory[])
     .map((category) => {
       const rule = CATEGORY_RULES[category];
       const strongTitle = countMatches(title, rule.strong);
@@ -120,16 +120,27 @@ export function rankCategoryCandidates(input: { title: string; summary: string; 
       const titleSignal = strongTitle * 7 + weakTitle * 2;
       const summarySignal = strongSummary * 4 + weakSummary;
       const exclusionPenalty = exclusions * 5;
+      const contentScore = Math.max(0, titleSignal + summarySignal - exclusionPenalty);
       return {
         category,
-        score: Math.max(0, titleSignal + summarySignal + sourcePrior - exclusionPenalty),
+        score: contentScore + sourcePrior,
+        contentScore,
         signals: { strongTitle, strongSummary, weakTitle, weakSummary, exclusions },
       };
     })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 6);
-}
+    .sort((a, b) => b.score - a.score);
 
+  const strongestContent = Math.max(...ranked.map((item) => item.contentScore));
+  if (source === "Interesting Stories" && strongestContent < 5) {
+    const sourceIndex = ranked.findIndex((item) => item.category === source);
+    if (sourceIndex >= 0) {
+      const [sourceItem] = ranked.splice(sourceIndex, 1);
+      ranked.unshift({ ...sourceItem, score: Math.max(sourceItem.score, 5) });
+    }
+  }
+
+  return ranked.slice(0, 6);
+}
 export function normalizeIdeaCategory(value: string, fallback: string): IdeaCategory {
   const categories = Object.keys(IDEA_CATEGORY_DEFINITIONS) as IdeaCategory[];
   return categories.includes(value as IdeaCategory)

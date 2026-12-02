@@ -160,6 +160,20 @@ async function refreshCurrentIdeas(admin: ReturnType<typeof createAdminClient>) 
   })));
   const trendByUrl = new Map(items.map((item, index) => [item.link, trends[index].trend]));
 
+  const { data: recentIdeas } = await admin.from("idea_radar_ideas").select("id,title,description,category,source_url,published_at,analysis").gte("published_at", new Date(Date.now() - CURRENT_WINDOW_HOURS * 3_600_000).toISOString()).neq("status", "hidden").limit(100);
+  for (const existing of recentIdeas ?? []) {
+    const existingAnalysis = existing.analysis as { content_type?: string; source_category?: string; [key: string]: unknown } | null;
+    if (existingAnalysis?.content_type !== "current") continue;
+    const existingCandidates = rankCategoryCandidates({ title: existing.title, summary: existing.description || "", sourceCategory: existingAnalysis.source_category || null });
+    const best = existingCandidates[0];
+    const nextCategory = best && best.contentScore >= 5 ? best.category : existing.category;
+    const trend = trendByUrl.get(existing.source_url || "");
+    const nextAnalysis = trend ? { ...(existingAnalysis ?? {}), is_trending: trend.score >= 60, trend_score: trend.score, trend_label: trend.label, trend_reason: trend.reason, trend_source_count: trend.sourceCount, trend_related_story_count: trend.relatedStoryCount, trend_topic: trend.topic } : existingAnalysis;
+    if (nextCategory !== existing.category || trend) {
+      await admin.from("idea_radar_ideas").update({ category: nextCategory, analysis: nextAnalysis }).eq("id", existing.id);
+    }
+  }
+
   let currentIdeasCreated = 0;
   const ideaErrors: { title: string; error: string }[] = [];
 
