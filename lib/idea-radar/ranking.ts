@@ -89,7 +89,7 @@ export function rankTrendSignals(items: Array<{
     const score = Math.round(Math.min(100, freshness + crossSource + velocity + volume));
     const label = score >= 60 ? "Trending" : score >= 40 ? "Rising" : "Fresh";
     const commonTerms = topicTerms(cluster);
-    const topic = commonTerms.length ? commonTerms.join(" Ã‚Â· ") : item.title;
+    const topic = commonTerms.length ? commonTerms.join(" / ") : item.title;
 
     let reason = "Fresh coverage from a monitored publisher.";
     if (sources.size >= 2 && recent24 >= 2) {
