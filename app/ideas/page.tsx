@@ -115,7 +115,7 @@ export default function IdeasPage() {
             </p>
           </div>
           <button onClick={refresh} disabled={refreshing} className="rounded-full bg-neutral-900 px-5 py-3 text-sm font-medium text-white disabled:opacity-50">
-            {refreshing ? "Refreshing…" : "Refresh Radar"}
+            {refreshing ? "RefreshingÃ¢â‚¬Â¦" : "Refresh Radar"}
           </button>
         </div>
 
@@ -148,7 +148,7 @@ export default function IdeasPage() {
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {qualityChecks.map((check) => (
                     <div key={check.key} className="flex items-start gap-2 text-xs">
-                      <span className={check.passed ? "mt-0.5 text-green-700" : "mt-0.5 text-red-600"}>{check.passed ? "✓" : "!"}</span>
+                      <span className={check.passed ? "mt-0.5 text-green-700" : "mt-0.5 text-red-600"}>{check.passed ? "Ã¢Å“â€œ" : "!"}</span>
                       <div><div className="font-medium text-neutral-900">{check.label}</div><div className="mt-0.5 text-neutral-500">{check.detail}</div></div>
                     </div>
                   ))}
@@ -168,13 +168,13 @@ export default function IdeasPage() {
                 }));
                 window.location.href = "/postcard?source=idea-radar";
               }} className="rounded-full bg-neutral-900 px-4 py-2 text-xs font-medium text-white">
-                Open in PostCard Studio →
+                Open in PostCard Studio Ã¢â€ â€™
               </button>
             </div>
           </section>
         )}
 
-        {loading ? <div className="py-20 text-center text-sm text-neutral-500">Loading ideas…</div> :
+        {loading ? <div className="py-20 text-center text-sm text-neutral-500">Loading ideasÃ¢â‚¬Â¦</div> :
         ideas.length === 0 ? (
           <div className="py-20 text-center">
             <h2 className="font-serif text-3xl">No ideas yet.</h2>
@@ -189,26 +189,26 @@ export default function IdeasPage() {
                   <div className="flex flex-wrap gap-2">
                     <span className="rounded-full bg-neutral-100 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-600">{idea.category}</span>
                     <span className="rounded-full border border-neutral-200 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-500">{idea.analysis?.content_type === "current" ? "Current" : "Evergreen"}</span>
-                    {idea.analysis?.is_trending && <span className="rounded-full bg-amber-100 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-amber-800">Trending {idea.analysis.trend_score}</span>}
+                    {idea.analysis?.is_trending && <span className="rounded-full bg-amber-100 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-amber-800">{idea.analysis.trend_label || "Trending"} {idea.analysis.trend_score}</span>}
                   </div>
                   <span className="text-[11px] text-neutral-400">{formatDate(idea.published_at)}</span>
                 </div>
                 <h2 className="mt-5 font-serif text-2xl leading-tight tracking-[-0.025em]">{idea.title}</h2>
                 <p className="mt-3 text-sm leading-6 text-neutral-600">{idea.description}</p>
                 {idea.analysis?.is_trending && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
-                  <span className="font-medium">Why it is trending:</span> {idea.analysis.trend_reason || "Recent cross-source momentum."}
+                  <span className="font-medium">Why it is gaining attention:</span> {idea.analysis.trend_reason || "Recent cross-source momentum."}
                   {idea.analysis.trend_source_count ? " " + idea.analysis.trend_source_count + " sources." : ""}
                 </div>}
                 <div className="mt-5 border-t border-neutral-200 pt-5"><div className="text-[10px] font-medium uppercase tracking-[0.16em] text-neutral-400">Why this is interesting</div><p className="mt-2 text-sm leading-6">{idea.why_interesting}</p></div>
                 <div className="mt-4"><div className="text-[10px] font-medium uppercase tracking-[0.16em] text-neutral-400">Underlying insight</div><p className="mt-2 text-sm leading-6 text-neutral-700">{idea.insight}</p></div>
                 <div className="mt-5 flex items-center justify-between gap-3 border-t border-neutral-200 pt-4">
                   <span className="text-xs text-neutral-500">{idea.source_name}</span>
-                  {idea.source_url ? <Link href={idea.source_url} target="_blank" rel="noreferrer" className="text-xs font-medium underline underline-offset-4">Open source →</Link> : <span className="text-xs text-neutral-400">Evergreen library</span>}
+                  {idea.source_url ? <Link href={idea.source_url} target="_blank" rel="noreferrer" className="text-xs font-medium underline underline-offset-4">Open source Ã¢â€ â€™</Link> : <span className="text-xs text-neutral-400">Evergreen library</span>}
                 </div>
                 <div className="mt-5 flex flex-wrap gap-2">
                   <button onClick={() => action(idea.id, "angles")} disabled={busy === idea.id + "angles"}
                     className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium disabled:opacity-50">
-                    {busy === idea.id + "angles" ? "Generating…" : "Show 3 Angles"}
+                    {busy === idea.id + "angles" ? "GeneratingÃ¢â‚¬Â¦" : "Show 3 Angles"}
                   </button>
                   <button onClick={() => action(idea.id, "save")} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium">{idea.actions.includes("saved") ? "Saved" : "Save"}</button>
                   <button onClick={() => action(idea.id, "hide")} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium">Hide</button>
@@ -229,7 +229,7 @@ export default function IdeasPage() {
                         </div>
                       </label>
                     ))}
-                    {busy === "post:" + idea.id && <div className="text-xs text-neutral-500">Writing your LinkedIn post…</div>}
+                    {busy === "post:" + idea.id && <div className="text-xs text-neutral-500">Writing your LinkedIn postÃ¢â‚¬Â¦</div>}
                   </div>
                 )}
               </article>

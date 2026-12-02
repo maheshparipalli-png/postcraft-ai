@@ -184,7 +184,7 @@ async function refreshCurrentIdeas(admin: ReturnType<typeof createAdminClient>) 
           generated_by: "idea-radar",
           keep: true,
           content_type: "current",
-          is_trending: trend?.label === "Trending",
+          is_trending: (trend?.score ?? 0) >= 50,
           trend_score: trend?.score ?? 0,
           trend_label: trend?.label ?? "Fresh",
           trend_reason: trend?.reason ?? "",
