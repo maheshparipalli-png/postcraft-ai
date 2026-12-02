@@ -183,6 +183,14 @@ function isForbiddenAngle(angle: Angle) {
     "informed decision-making",
     "leaders can navigate",
     "leaders must carefully",
+    "as a new security challenge",
+    "as a security challenge",
+    "the need for ai detection",
+    "the need for ai detection and response",
+    "the need for detection and response",
+    "the need for capabilities",
+    "the need for organizations to",
+    "the need for enterprises to",
   ].some((phrase) => text.includes(phrase));
 }
 
@@ -222,8 +230,7 @@ function angleLooksLikeSummary(angle: Angle, story: Story) {
 }
 
 function angleHasInterpretation(angle: Angle) {
-  const angleText = angle.angle.toLowerCase();
-  const contextText = `${angle.angle} ${angle.why}`.toLowerCase();
+  const text = `${angle.angle} ${angle.why}`.toLowerCase();
   const markers = [
     "but", "yet", "instead", "because", "means", "reveals", "shows",
     "depends", "changes", "shifts", "trade-off", "tradeoff", "boundary",
@@ -237,12 +244,9 @@ function angleHasInterpretation(angle: Angle) {
     "the lesson", "the constraint", "the trade-off", "the mechanism",
     "the surprising", "counterintuitive",
   ];
-  const hasRelationship = markers.some((marker) => angleText.includes(marker));
-  const hasMechanism =
-    /\b(?:by|through|before|after|when|while|instead|rather than|instead of|so that|which lets|which allows|which prevents|to avoid|to reduce|to replace|to shift|to target|to act|to use|to make|to keep|to improve|to catch)\b/i.test(angleText) ||
-    /\bnot\b.*\bbut\b/i.test(angleText);
-  const hasInterpretiveContext = markers.some((marker) => contextText.includes(marker));
-  return (hasRelationship || hasInterpretiveContext) && hasMechanism;
+  const hasRelationship = markers.some((marker) => text.includes(marker));
+  const hasMechanism = /\b(?:but|yet|because|by|through|before|after|when|while|instead|rather than|instead of|so that|which lets|which allows|which prevents|to avoid|to reduce|to replace|to shift|to target|to act|to use|to make|to keep|to improve|to catch)\b/i.test(text);
+  return hasRelationship && hasMechanism;
 }
 
 function isWeakAngle(angle: Angle, story?: Story) {
