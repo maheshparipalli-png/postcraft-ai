@@ -65,6 +65,12 @@ export interface TrendIntelligence {
   discussionPotential: number;
   editorialOpportunity: number;
   lifecycle: typeof TREND_LIFECYCLES[number];
+  momentumDirection: "accelerating" | "building" | "steady" | "cooling" | "quiet";
+  evidenceStrength: "strong" | "moderate" | "early";
+  explanation: string;
+  explanationHeadline: string;
+  evidenceSummary: string;
+  opportunityRationale: string;
   latestStoryAt: string | null;
   storyIds: string[];
   clusterIds: string[];

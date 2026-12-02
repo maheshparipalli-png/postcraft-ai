@@ -23,7 +23,12 @@ type Idea = {
 type Trend = {
   topicId: string; topicName: string; category: string | null; eventCount: number;
   recent7EventCount: number; recent30EventCount: number; independentSourceCount: number;
-  corroborationScore: number; momentum: number; editorialOpportunity: number; lifecycle: string;
+  corroboratedEventCount: number; corroborationScore: number; momentum: number;
+  editorialOpportunity: number; lifecycle: string;
+  momentumDirection: "accelerating" | "building" | "steady" | "cooling" | "quiet";
+  evidenceStrength: "strong" | "moderate" | "early";
+  explanation: string; explanationHeadline: string; evidenceSummary: string;
+  opportunityRationale: string;
 };
 
 export default function IdeasPage() {
@@ -154,7 +159,7 @@ export default function IdeasPage() {
               <div className="text-[10px] font-medium uppercase tracking-[0.18em] text-neutral-400">Trend Intelligence</div>
               <h2 className="mt-2 font-serif text-3xl tracking-[-0.03em]">What is gaining momentum?</h2>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">
-                Trends are calculated from trusted topic assignments only, with story-cluster deduplication, event matching and cross-source corroboration.
+                Trends are calculated from trusted topic assignments only, with story-cluster deduplication, event matching and cross-source corroboration. A topic appears here only when the evidence is strong enough to explain why it is moving.
               </p>
             </div>
             <button onClick={() => void loadTrends()} disabled={trendsLoading}
@@ -172,20 +177,55 @@ export default function IdeasPage() {
               {trends.slice(0, 9).map((trend) => (
                 <div key={trend.topicId} className="rounded-xl border border-neutral-200 p-4">
                   <div className="flex items-start justify-between gap-3">
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-sm font-medium text-neutral-900">{trend.topicName}</div>
                       <div className="mt-1 text-[10px] uppercase tracking-[0.14em] text-neutral-400">{trend.category}</div>
                     </div>
-                    <span className={
-                      trend.lifecycle === "RISING" ? "rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-medium uppercase tracking-[0.12em] text-emerald-700" :
-                      trend.lifecycle === "EMERGING" ? "rounded-full bg-amber-50 px-2 py-1 text-[9px] font-medium uppercase tracking-[0.12em] text-amber-700" :
-                      "rounded-full bg-neutral-100 px-2 py-1 text-[9px] font-medium uppercase tracking-[0.12em] text-neutral-600"
-                    }>{trend.lifecycle}</span>
+                    <span title="Rising means recent activity is increasing; Emerging is an early signal; Trending is sustained momentum; Peak is maximum recent activity; Cooling is declining momentum; Stale has no meaningful recent activity."
+                      className={
+                        trend.lifecycle === "RISING" ? "rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-medium uppercase tracking-[0.12em] text-emerald-700" :
+                        trend.lifecycle === "EMERGING" ? "rounded-full bg-amber-50 px-2 py-1 text-[9px] font-medium uppercase tracking-[0.12em] text-amber-700" :
+                        "rounded-full bg-neutral-100 px-2 py-1 text-[9px] font-medium uppercase tracking-[0.12em] text-neutral-600"
+                      }>{trend.lifecycle}</span>
                   </div>
-                  <div className="mt-4 grid grid-cols-3 gap-2 text-[11px] text-neutral-500">
-                    <div><span className="block text-base font-medium text-neutral-900">{trend.eventCount}</span>events</div>
-                    <div><span className="block text-base font-medium text-neutral-900">{trend.independentSourceCount}</span>sources</div>
-                    <div><span className="block text-base font-medium text-neutral-900">{Math.round(trend.editorialOpportunity * 100)}</span>opportunity</div>
+
+                  <div className="mt-4 rounded-lg bg-neutral-50 p-3">
+                    <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-400">Why now</div>
+                    <div className="mt-1 text-sm font-medium text-neutral-900">{trend.explanationHeadline}</div>
+                    <p className="mt-1.5 text-xs leading-5 text-neutral-600">{trend.explanation}</p>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-4 gap-2 text-[10px] text-neutral-500">
+                    <div>
+                      <span className="block text-sm font-medium text-neutral-900">{trend.eventCount}</span>
+                      events
+                    </div>
+                    <div>
+                      <span className="block text-sm font-medium text-neutral-900">{trend.independentSourceCount}</span>
+                      sources
+                    </div>
+                    <div>
+                      <span className="block text-sm font-medium text-neutral-900">{trend.corroboratedEventCount}</span>
+                      corroborated
+                    </div>
+                    <div>
+                      <span className="block text-sm font-medium text-neutral-900">{Math.round(trend.editorialOpportunity * 100)}</span>
+                      opportunity
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap gap-1.5">
+                    <span className="rounded-full border border-neutral-200 px-2 py-1 text-[9px] uppercase tracking-[0.1em] text-neutral-500">
+                      Momentum · {trend.momentumDirection}
+                    </span>
+                    <span className="rounded-full border border-neutral-200 px-2 py-1 text-[9px] uppercase tracking-[0.1em] text-neutral-500">
+                      Evidence · {trend.evidenceStrength}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 border-t border-neutral-100 pt-3">
+                    <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-400">Editorial opportunity</div>
+                    <p className="mt-1 text-xs leading-5 text-neutral-600">{trend.opportunityRationale}</p>
                   </div>
                 </div>
               ))}
