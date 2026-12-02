@@ -226,7 +226,7 @@ function angleLooksLikeSummary(angle: Angle, story: Story) {
   const shared = angleTerms.filter((word) => storyTerms.has(word)).length;
   const overlap = shared / angleTerms.length;
 
-  return angleTerms.length >= 16 && overlap >= 0.90;
+  return angleTerms.length >= 16 && overlap >= 0.96;
 }
 
 function angleHasInterpretation(angle: Angle) {
@@ -512,11 +512,11 @@ async function buildEditorialPass(story: Story) {
     if (butMatch || whileMatch) {
       const left = (butMatch?.[1] || whileMatch?.[1] || "").trim();
       const right = (butMatch?.[2] || whileMatch?.[2] || "").trim();
-      angles = selectSafeAngles([{
+      angles = [{
         angle: "The story's key tension is that " + left + " but " + right + ".",
         why: "The contrast links two conditions explicitly described by the source.",
         evidence: story.summary,
-      }]);
+      }];
     } else if (useMatch) {
       const action = useMatch[1].trim().replace(/[.!?]+$/, "");
       const lead = summary.split(/\b(?:and\s+)?use\s+/i)[0].trim().replace(/[.!?]+$/, "");
