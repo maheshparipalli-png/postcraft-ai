@@ -23,5 +23,5 @@ jobs:
       - name: Evaluate existing Idea Radar topics
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://zbrooqkufiaqoqtrdqrz.supabase.co
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpicm9vcWt1ZmlhcW9xdHJkcXoiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc4OTA5ODIzOCwiZXhwIjoyMTA0Njc0MjM4fQ.64XdffmOVm0Nv5h2lC_9SLHDiYkOzFjSgsLwIJjpgmA
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_77AYY3vRqDnUb7nDWvBKFg_G-vlgwoH
         run: node scripts/evaluate-idea-radar-topics.mjs
