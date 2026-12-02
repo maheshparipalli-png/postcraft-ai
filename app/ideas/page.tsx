@@ -20,6 +20,7 @@ type Idea = {
   status: string; created_at: string; analysis?: { topic_intelligence?: TopicIntelligence };
   idea_radar_angles: Angle[]; actions: string[];
 };
+type DiscoveryCluster = { id: string; label: string; ideaIds: string[]; clusterSize: number; sourceCount: number; categoryCount: number; categories: string[]; lateralSignal: number; clusterStrength: number; };
 type Trend = {
   topicId: string; topicName: string; category: string | null; eventCount: number;
   recent7EventCount: number; recent30EventCount: number; independentSourceCount: number;
@@ -46,6 +47,9 @@ export default function IdeasPage() {
   const [trends, setTrends] = useState<Trend[]>([]);
   const [trendsLoading, setTrendsLoading] = useState(true);
   const [trendError, setTrendError] = useState("");
+  const [clusters, setClusters] = useState<DiscoveryCluster[]>([]);
+  const [clustersLoading, setClustersLoading] = useState(true);
+  const [clustersError, setClustersError] = useState("");
 
   async function loadIdeas() {
     setLoading(true); setMessage("");
@@ -60,6 +64,21 @@ export default function IdeasPage() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to load Idea Radar.");
     } finally { setLoading(false); }
+  }
+
+  async function loadClusters() {
+    setClustersLoading(true); setClustersError("");
+    try {
+      const params = new URLSearchParams({ view: "clusters" });
+      if (category !== "All") params.set("category", category);
+      if (savedOnly) params.set("saved", "true");
+      const response = await fetch("/api/ideas?" + params.toString(), { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Unable to load idea clusters.");
+      setClusters(data.clusters ?? []);
+    } catch (error) {
+      setClustersError(error instanceof Error ? error.message : "Unable to load idea clusters.");
+    } finally { setClustersLoading(false); }
   }
 
   async function loadTrends() {
@@ -77,6 +96,7 @@ export default function IdeasPage() {
   useEffect(() => {
     void loadIdeas();
     void loadTrends();
+    void loadClusters();
   }, [category, savedOnly]);
 
   async function refresh() {
@@ -227,6 +247,51 @@ export default function IdeasPage() {
                     <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-400">Editorial opportunity</div>
                     <p className="mt-1 text-xs leading-5 text-neutral-600">{trend.opportunityRationale}</p>
                   </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="mt-7 rounded-2xl border border-neutral-300 bg-white p-6 sm:p-7">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <div className="text-[10px] font-medium uppercase tracking-[0.18em] text-neutral-400">Discovery Intelligence</div>
+              <h2 className="mt-2 font-serif text-3xl tracking-[-0.03em]">Ideas that belong together</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">
+                Related ideas are grouped into clusters so repeated signals are easier to recognize and cross-category connections are easier to spot.
+              </p>
+            </div>
+            <button onClick={() => void loadClusters()} disabled={clustersLoading}
+              className="rounded-full border border-neutral-300 px-4 py-2 text-xs font-medium disabled:opacity-50">
+              {clustersLoading ? "Updating..." : "Refresh clusters"}
+            </button>
+          </div>
+          {clustersError && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{clustersError}</div>}
+          {clustersLoading ? (
+            <div className="mt-6 text-sm text-neutral-500">Grouping related ideas...</div>
+          ) : clusters.length === 0 ? (
+            <div className="mt-6 text-sm text-neutral-500">No related idea clusters yet.</div>
+          ) : (
+            <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {clusters.filter((cluster) => cluster.clusterSize > 1).slice(0, 9).map((cluster) => (
+                <div key={cluster.id} className="rounded-xl border border-neutral-200 p-4">
+                  <div className="text-sm font-medium text-neutral-900">{cluster.label}</div>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {cluster.categories.map((item) => (
+                      <span key={item} className="rounded-full border border-neutral-200 px-2 py-1 text-[9px] uppercase tracking-[0.1em] text-neutral-500">{item}</span>
+                    ))}
+                  </div>
+                  <div className="mt-4 grid grid-cols-3 gap-2 text-[10px] text-neutral-500">
+                    <div><span className="block text-sm font-medium text-neutral-900">{cluster.clusterSize}</span>ideas</div>
+                    <div><span className="block text-sm font-medium text-neutral-900">{cluster.sourceCount}</span>sources</div>
+                    <div><span className="block text-sm font-medium text-neutral-900">{Math.round(cluster.lateralSignal * 100)}</span>lateral</div>
+                  </div>
+                  {cluster.categoryCount > 1 && (
+                    <div className="mt-4 rounded-lg bg-neutral-50 p-3 text-xs leading-5 text-neutral-600">
+                      This cluster crosses categories, which can indicate a broader idea rather than a single-topic story.
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
