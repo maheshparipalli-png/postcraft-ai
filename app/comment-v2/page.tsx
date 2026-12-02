@@ -6,7 +6,7 @@ type Result = {
   comment_text: string;
   why_it_works?: string;
   rank_score?: number;
-  opportunity?: { type?: string; target?: string; idea?: string };
+  opportunity?: { type?: string; target?: string; contribution?: string; rationale?: string; confidence?: number };
 };
 
 type V2Response = {
@@ -22,7 +22,7 @@ type V2Response = {
     interestingTensions?: string[];
     questionsLeftOpen?: string[];
   };
-  opportunities?: Array<{ type?: string; target?: string; idea?: string }>;
+  opportunities?: Array<{ type?: string; target?: string; contribution?: string; rationale?: string; confidence?: number }>;
   comments?: Result[];
   requestId?: string;
 };
@@ -195,7 +195,7 @@ export default function CommentV2Page() {
                     <div className="space-y-3">{result.opportunities.map((item, i) => (
                       <div key={i} className="border-l-2 border-neutral-300 pl-3">
                         <div className="text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-400">{label(item.type)}</div>
-                        <p className="mt-1 text-xs leading-5 text-neutral-700">{item.idea}</p>
+                        <p className="mt-1 text-xs leading-5 text-neutral-700">{item.contribution}</p>
                       </div>
                     ))}</div>
                   ) : <p className="text-sm text-neutral-500">{result.message || "No strong response opportunity found."}</p>}
