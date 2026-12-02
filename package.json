@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test supabase/functions/commentcraft-ai/tests/prompt.test.mjs supabase/functions/commentcraft-ai/tests/intelligence-v2.test.mjs"
+    "test": "node --test supabase/functions/commentcraft-ai/tests/prompt.test.mjs supabase/functions/commentcraft-ai/tests/intelligence-v2.test.mjs lib/comment-intelligence-v2/index.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
