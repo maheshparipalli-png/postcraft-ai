@@ -154,6 +154,7 @@ async function refreshCurrentIdeas(admin: ReturnType<typeof createAdminClient>) 
 
   const trends = rankTrendSignals(items.map((item) => ({
     title: item.title,
+    summary: item.summary,
     sourceName: item.sourceName,
     publishedAt: item.publishedAt,
   })));
@@ -192,7 +193,8 @@ async function refreshCurrentIdeas(admin: ReturnType<typeof createAdminClient>) 
       const trend = trendByUrl.get(candidate.link);
       const categoryCandidates = rankCategoryCandidates({ title: candidate.title, summary: candidate.summary, sourceCategory: candidate.sourceCategory });
       const deterministicCategory = categoryCandidates[0]?.category ?? normalizeIdeaCategory(candidate.sourceCategory, "Interesting Stories");
-      const category = analysis.categoryConfidence >= 0.55
+      const aiCategoryRank = categoryCandidates.findIndex((item) => item.category === analysis.category);
+      const category = analysis.categoryConfidence >= 0.8 && aiCategoryRank >= 0 && aiCategoryRank <= 1
         ? normalizeIdeaCategory(analysis.category, deterministicCategory)
         : deterministicCategory;
       const { data: idea, error } = await admin.from("idea_radar_ideas").insert({
@@ -209,12 +211,13 @@ async function refreshCurrentIdeas(admin: ReturnType<typeof createAdminClient>) 
           generated_by: "idea-radar",
           keep: true,
           content_type: "current",
-          is_trending: (trend?.score ?? 0) >= 50,
+          is_trending: (trend?.score ?? 0) >= 60,
           trend_score: trend?.score ?? 0,
           trend_label: trend?.label ?? "Fresh",
           trend_reason: trend?.reason ?? "",
           trend_source_count: trend?.sourceCount ?? 1,
           trend_related_story_count: trend?.relatedStoryCount ?? 1,
+          trend_topic: trend?.topic ?? candidate.title,
           source_category: candidate.sourceCategory,
           category_confidence: analysis.categoryConfidence,
           category_candidates: categoryCandidates,

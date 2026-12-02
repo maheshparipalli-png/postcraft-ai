@@ -10,7 +10,7 @@ type QualityCheck = { key: string; label: string; passed: boolean; detail: strin
 type Idea = {
   id: string; title: string; description: string; why_interesting: string; insight: string;
   category: string; source_name: string; source_url: string; published_at: string | null;
-  status: string; created_at: string; analysis?: { content_type?: string; is_trending?: boolean; trend_score?: number; trend_label?: string; trend_reason?: string; trend_source_count?: number; trend_related_story_count?: number }; idea_radar_angles: Angle[]; actions: string[];
+  status: string; created_at: string; analysis?: { content_type?: string; is_trending?: boolean; trend_score?: number; trend_label?: string; trend_reason?: string; trend_source_count?: number; trend_related_story_count?: number; trend_topic?: string }; idea_radar_angles: Angle[]; actions: string[];
 };
 
 export default function IdeasPage() {
@@ -201,7 +201,7 @@ export default function IdeasPage() {
                 <h2 className="mt-5 font-serif text-2xl leading-tight tracking-[-0.025em]">{idea.title}</h2>
                 <p className="mt-3 text-sm leading-6 text-neutral-600">{idea.description}</p>
                 {idea.analysis?.is_trending && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
-                  <span className="font-medium">Why it is gaining attention:</span> {idea.analysis.trend_reason || "Recent cross-source momentum."}
+                  <span className="font-medium">Topic gaining attention:</span> {idea.analysis.trend_topic || "Related coverage"}. <span className="font-medium">Why:</span> {idea.analysis.trend_reason || "Recent cross-source momentum."}
                   {idea.analysis.trend_source_count ? " " + idea.analysis.trend_source_count + " sources." : ""}
                 </div>}
                 <div className="mt-5 border-t border-neutral-200 pt-5"><div className="text-[10px] font-medium uppercase tracking-[0.16em] text-neutral-400">Why this is interesting</div><p className="mt-2 text-sm leading-6">{idea.why_interesting}</p></div>

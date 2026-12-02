@@ -1,4 +1,4 @@
-﻿export const IDEA_CATEGORY_DEFINITIONS = {
+export const IDEA_CATEGORY_DEFINITIONS = {
   Business: "Company strategy, markets, economics, operations, competitive moves, business models, organizational performance, or major business developments.",
   Leadership: "How leaders make decisions, build trust, set direction, manage change, develop people, or handle responsibility and power.",
   Entrepreneurship: "Starting, building, funding, validating, scaling, or operating startups and founder-led ventures; entrepreneurial risk and opportunity.",
@@ -13,39 +13,118 @@
   Innovation: "New products, new methods, scientific or commercial breakthroughs, experimentation, invention, or meaningful changes to how something is done.",
   "Interesting Stories": "A genuinely unusual, surprising, human, historical, or cultural story where no professional category clearly dominates.",
 } as const;
-
 export type IdeaCategory = keyof typeof IDEA_CATEGORY_DEFINITIONS;
 
-const CATEGORY_KEYWORDS: Record<IdeaCategory, string[]> = {
-  Business: ["market","company","business","revenue","profit","industry","economy","strategy","competition","acquisition"],
-  Leadership: ["leader","leadership","ceo","executive","trust","vision","culture","decision"],
-  Entrepreneurship: ["startup","founder","entrepreneur","venture","funding","seed","investor","scale","launch"],
-  "AI & Technology": ["ai","artificial intelligence","machine learning","software","model","robot","chip","computing","technology","algorithm","cloud","data"],
-  Career: ["career","job","jobs","hiring","employee","employment","salary","promotion","resume","skills","workplace","profession","layoff","remote work","job market"],
-  Psychology: ["psychology","behavior","behaviour","bias","cognitive","emotion","brain","memory","attention","personality","stress","experiment","mental health","social psychology"],
-  Productivity: ["productivity","focus","time management","workflow","prioritize","deep work","meeting","task","efficiency","distraction","automation","workload","organize"],
-  "Personal Growth": ["personal growth","self improvement","self-development","resilience","confidence","discipline","learning","mindset","identity","self awareness","well-being"],
-  Motivation: ["motivation","motivated","engagement","purpose","meaning","intrinsic","extrinsic","drive","persistence","ambition","incentive","goal","goals","reward","effort","determination","burnout","happiness","fulfillment","satisfaction"],
-  Marketing: ["marketing","brand","branding","content","advertising","campaign","audience","seo","customer acquisition","positioning","social media","demand","go-to-market"],
-  Management: ["manager","management","delegation","feedback","performance","team","process","one-on-one","operations","execution","accountability","performance review"],
-  Innovation: ["innovation","innovative","breakthrough","invention","experiment","prototype","new method","discovery","scientific breakthrough","novel"],
-  "Interesting Stories": ["unexpected","unusual","surprising","history","culture","human interest","mystery","quirky","remarkable"],
+type CategoryRule = {
+  strong: string[];
+  weak: string[];
+  exclude: string[];
+};
+
+const CATEGORY_RULES: Record<IdeaCategory, CategoryRule> = {
+  Business: {
+    strong: ["business model", "market share", "competitive advantage", "industry", "revenue", "profit", "acquisition", "merger", "earnings", "pricing", "supply chain", "economic growth", "company strategy"],
+    weak: ["business", "market", "company", "economy", "strategy", "competition", "operations"],
+    exclude: ["job search", "psychological", "therapy", "advertising campaign"],
+  },
+  Leadership: {
+    strong: ["leadership", "leader", "ceo", "executive", "trust", "organizational culture", "decision making", "change management", "succession", "power", "vision"],
+    weak: ["culture", "decision", "manager", "team"],
+    exclude: ["performance review", "project management", "customer acquisition"],
+  },
+  Entrepreneurship: {
+    strong: ["startup", "founder", "entrepreneur", "venture capital", "funding round", "seed round", "series a", "series b", "bootstrapped", "founder led", "startup launch", "scale a startup"],
+    weak: ["venture", "funding", "investor", "launch", "scale"],
+    exclude: ["job", "employee", "advertising"],
+  },
+  "AI & Technology": {
+    strong: ["artificial intelligence", "machine learning", "large language model", "generative ai", "ai agent", "robotics", "semiconductor", "chip", "quantum computing", "software architecture", "algorithm", "technical breakthrough", "computer science"],
+    weak: ["ai", "software", "technology", "robot", "computing", "algorithm", "chip", "cloud"],
+    exclude: ["ai marketing", "marketing automation", "ai job search", "ai hiring"],
+  },
+  Career: {
+    strong: ["job market", "hiring", "layoffs", "salary", "compensation", "career transition", "career change", "job search", "employment", "professional skills", "workplace mobility", "recruitment"],
+    weak: ["career", "job", "jobs", "employee", "workplace", "skills", "profession", "promotion"],
+    exclude: ["customer", "advertising campaign", "team management"],
+  },
+  Psychology: {
+    strong: ["psychology", "psychological study", "cognitive bias", "human behavior", "human behaviour", "behavioral experiment", "behavioral science", "cognitive science", "memory", "attention", "personality", "emotion", "social psychology", "decision making", "mental health"],
+    weak: ["behavior", "behaviour", "bias", "cognitive", "emotion", "brain", "memory", "attention", "personality", "stress", "experiment"],
+    exclude: ["business strategy", "marketing strategy", "performance management"],
+  },
+  Productivity: {
+    strong: ["productivity", "time management", "deep work", "workflow", "workload", "task management", "focus", "prioritization", "meeting overload", "work automation"],
+    weak: ["focus", "workflow", "prioritize", "efficiency", "distraction", "task", "meeting", "automation"],
+    exclude: ["factory automation", "marketing automation", "software automation"],
+  },
+  "Personal Growth": {
+    strong: ["personal growth", "self improvement", "self-development", "self awareness", "resilience", "confidence", "identity", "habit formation", "discipline", "lifelong learning"],
+    weak: ["mindset", "learning", "habits", "discipline", "resilience", "confidence", "identity", "well-being"],
+    exclude: ["employee training", "product training"],
+  },
+  Motivation: {
+    strong: ["motivation", "intrinsic motivation", "extrinsic motivation", "employee engagement", "persistence", "reward system", "goal pursuit", "willingness to act", "effort", "ambition", "meaning and purpose"],
+    weak: ["motivated", "engagement", "purpose", "meaning", "drive", "persistence", "ambition", "incentive", "goal", "reward", "effort", "determination", "fulfillment"],
+    exclude: ["marketing incentive", "sales incentive", "employee compensation"],
+  },
+  Marketing: {
+    strong: ["marketing", "advertising", "brand strategy", "branding", "customer acquisition", "content marketing", "demand generation", "go-to-market", "positioning", "campaign", "consumer behavior", "audience growth"],
+    weak: ["brand", "content", "advertising", "campaign", "audience", "seo", "customer acquisition", "positioning", "social media", "demand"],
+    exclude: ["job market", "market share", "financial market", "labor market"],
+  },
+  Management: {
+    strong: ["management", "people management", "performance management", "delegation", "feedback", "one-on-one", "performance review", "team execution", "accountability", "resource allocation", "project management"],
+    weak: ["manager", "management", "delegation", "feedback", "performance", "team", "process", "execution", "accountability"],
+    exclude: ["senior leadership", "ceo", "customer acquisition"],
+  },
+  Innovation: {
+    strong: ["innovation", "innovative", "invention", "prototype", "new method", "new approach", "scientific breakthrough", "commercial breakthrough", "experimental technology", "novel technology", "discovery"],
+    weak: ["innovation", "breakthrough", "invention", "prototype", "experiment", "discovery", "novel"],
+    exclude: ["routine product launch", "marketing campaign"],
+  },
+  "Interesting Stories": {
+    strong: ["unexpected", "unusual", "surprising", "human interest", "mystery", "quirky", "remarkable", "historical discovery", "cultural phenomenon"],
+    weak: ["unexpected", "unusual", "surprising", "history", "culture", "mystery", "quirky", "remarkable"],
+    exclude: [],
+  },
 };
 
 function normalize(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
+function hasPhrase(text: string, phrase: string) {
+  const normalized = normalize(phrase);
+  return new RegExp(`(?:^| )${normalized.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}(?: |$)`).test(text);
+}
+
+function countMatches(text: string, terms: string[]) {
+  return terms.reduce((score, term) => score + (hasPhrase(text, term) ? 1 : 0), 0);
+}
+
 export function rankCategoryCandidates(input: { title: string; summary: string; sourceCategory?: string | null }) {
-  const text = normalize(`${input.title} ${input.summary}`);
-  const source = input.sourceCategory as IdeaCategory | undefined;
+  const title = normalize(input.title);
+  const summary = normalize(input.summary);
+  const text = `${title} ${summary}`.trim();
+  const source = (input.sourceCategory || "") as IdeaCategory;
+
   return (Object.keys(IDEA_CATEGORY_DEFINITIONS) as IdeaCategory[])
     .map((category) => {
-      let score = source === category ? 0.75 : 0;
-      for (const keyword of CATEGORY_KEYWORDS[category]) {
-        if (text.includes(keyword)) score += keyword.includes(" ") ? 2.2 : 1;
-      }
-      return { category, score };
+      const rule = CATEGORY_RULES[category];
+      const strongTitle = countMatches(title, rule.strong);
+      const strongSummary = countMatches(summary, rule.strong);
+      const weakTitle = countMatches(title, rule.weak);
+      const weakSummary = countMatches(summary, rule.weak);
+      const exclusions = countMatches(text, rule.exclude);
+      const sourcePrior = source === category ? 1.5 : 0;
+      const titleSignal = strongTitle * 7 + weakTitle * 2;
+      const summarySignal = strongSummary * 4 + weakSummary;
+      const exclusionPenalty = exclusions * 5;
+      return {
+        category,
+        score: Math.max(0, titleSignal + summarySignal + sourcePrior - exclusionPenalty),
+        signals: { strongTitle, strongSummary, weakTitle, weakSummary, exclusions },
+      };
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, 6);
@@ -59,3 +138,5 @@ export function normalizeIdeaCategory(value: string, fallback: string): IdeaCate
       ? fallback as IdeaCategory
       : "Interesting Stories";
 }
+
+export const IDEA_CATEGORIES = Object.keys(IDEA_CATEGORY_DEFINITIONS) as IdeaCategory[];
