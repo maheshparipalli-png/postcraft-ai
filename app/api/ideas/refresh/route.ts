@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getBillingAccess } from "@/lib/billing/access";
 import { fetchFeed, normalizeTitle } from "@/lib/idea-radar/feed";
 import { EVERGREEN_IDEAS } from "@/lib/idea-radar/evergreen";
+import { classifyIdea } from "@/lib/idea-radar/category-intelligence";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -90,7 +91,7 @@ export async function POST() {
       description: evergreen.description,
       why_interesting: evergreen.whyInteresting,
       insight: evergreen.insight,
-      category: evergreen.category,
+      category: classifyIdea({ title: evergreen.title, description: evergreen.description, insight: evergreen.insight }).primaryCategory,
       source_name: "PostCraft Evergreen Library",
       source_url: "",
       published_at: null,
@@ -99,6 +100,8 @@ export async function POST() {
         keep: true,
         content_type: "evergreen",
         evergreen_key: evergreen.key,
+        original_category: evergreen.category,
+        category_intelligence: classifyIdea({ title: evergreen.title, description: evergreen.description, insight: evergreen.insight }),
       },
     }).select("id").single();
 
