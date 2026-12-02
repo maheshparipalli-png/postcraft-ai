@@ -65,11 +65,44 @@ export async function POST() {
   const admin = createAdminClient();
   const { data: existingEvergreen, error: existingError } = await admin
     .from("idea_radar_ideas")
-    .select("analysis")
+    .select("id,title,description,insight,category,analysis")
     .is("feed_item_id", null);
 
   if (existingError) {
     return NextResponse.json({ error: "Unable to load existing evergreen ideas." }, { status: 500 });
+  }
+
+  let topicBackfilled = 0;
+  for (const row of existingEvergreen ?? []) {
+    const analysis = row.analysis && typeof row.analysis === "object" ? row.analysis as Record<string, unknown> : {};
+    if (analysis.content_type !== "evergreen" || analysis.topic_intelligence) continue;
+
+    const categoryIntelligence = classifyIdea({
+      title: row.title,
+      description: row.description,
+      insight: row.insight,
+    });
+    const topicIntelligence = classifyTopics({
+      title: row.title,
+      description: row.description,
+      insight: row.insight,
+    });
+
+    const { error: backfillError } = await admin
+      .from("idea_radar_ideas")
+      .update({
+        category: categoryIntelligence.primaryCategory,
+        analysis: {
+          ...analysis,
+          category_intelligence: categoryIntelligence,
+          topic_intelligence: topicIntelligence,
+        },
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", row.id);
+
+    if (!backfillError) topicBackfilled += 1;
+    else console.error("Idea Radar topic backfill failed:", row.id, backfillError);
   }
 
   const existingKeys = new Set(
@@ -127,6 +160,7 @@ export async function POST() {
     evergreenIdeasCreated: evergreenCreated,
     currentIdeasCreated: 0,
     ideasCreated: evergreenCreated,
+    topicBackfilled,
     ideaErrors,
     refreshedBy: user.id,
   });
