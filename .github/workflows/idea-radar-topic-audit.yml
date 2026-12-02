@@ -1,0 +1,27 @@
+name: Idea Radar Topic Audit
+
+on:
+  push:
+    branches: [feat/idea-radar-category-intelligence-v2]
+
+jobs:
+  topic-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Evaluate existing Idea Radar topics
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://zbrooqkufiaqoqtrdqrz.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpicm9vcWt1ZmlhcW9xdHJkcXoiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc4OTA5ODIzOCwiZXhwIjoyMTA0Njc0MjM4fQ.64XdffmOVm0Nv5h2lC_9SLHDiYkOzFjSgsLwIJjpgmA
+        run: node scripts/evaluate-idea-radar-topics.mjs
