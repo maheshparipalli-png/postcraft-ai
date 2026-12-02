@@ -118,7 +118,7 @@ export default function IdeasPage() {
         </div>
 
         <div className="flex flex-wrap gap-2 border-b border-neutral-300 py-5">
-          {["All", ...IDEA_CATEGORIES.filter((item) => item !== "Business" && item !== "AI & Technology")].map((item) => (
+          {["All", ...IDEA_CATEGORIES].map((item) => (
             <button key={item} onClick={() => { setCategory(item); setMessage(""); }}
               className={category === item ? "rounded-full bg-neutral-900 px-3 py-2 text-xs text-white" : "rounded-full border border-neutral-300 px-3 py-2 text-xs text-neutral-600 hover:border-neutral-900"}>
               {item}
