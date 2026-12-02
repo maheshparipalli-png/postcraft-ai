@@ -14,7 +14,7 @@ export const maxDuration = 300;
 
 const MAX_ITEMS_PER_SOURCE = 12;
 const MAX_NEW_ANALYSES = 18;
-const CURRENT_WINDOW_HOURS = 96;
+const CURRENT_WINDOW_HOURS = 24 * 14;
 
 function fallbackAngles(title: string, description: string) {
   return [
@@ -45,8 +45,6 @@ function normalizeCategory(value: string, fallback: string) {
 }
 
 async function ensureDefaultSources(admin: ReturnType<typeof createAdminClient>) {
-  const { data } = await admin.from("idea_radar_sources").select("name,url,category,type,enabled").eq("enabled", true);
-  if ((data ?? []).length) return data ?? [];
   await admin.from("idea_radar_sources").upsert(
     DEFAULT_IDEA_SOURCES.map((source) => ({ ...source, type: "rss", enabled: true })),
     { onConflict: "url" },
