@@ -297,6 +297,9 @@ async function analyzeManualSource() {
 
     setManualSourceLoading(true);
     setError("");
+    // Close the intake modal once analysis starts so the user can see
+    // the live editorial progress in the main Discover flow.
+    setSourcePanelOpen(false);
 
     const hostname = parsed.hostname.replace(/^www\./i, "");
     const manualIdea: Idea = {
