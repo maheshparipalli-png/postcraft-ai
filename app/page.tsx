@@ -9,6 +9,13 @@ import SignOutButton from "./SignOutButton";
 import MarketingHome from "./ui/marketing-home";
 
 type Idea = { title: string; description: string; whyItMatters: string; sourceIndexes: number[]; source: string; url: string; imageUrl?: string | null; publishedAt: string; interest?: string };
+type SourceProvenance = {
+  contentSource: "article" | "youtube_transcript" | "youtube_description" | "youtube_metadata";
+  transcriptStatus?: "available" | "processing" | "unavailable" | "failed" | null;
+  transcriptMethod?: "captions" | "asr" | "provider" | "none" | null;
+  transcriptConfidence?: "high" | "medium" | "low" | null;
+  transcriptLanguage?: string | null;
+};
 type Perspective = "agree" | "disagree" | "mixed" | "curious";
 
 function formatPublishedAtIST(value: string) {
@@ -59,6 +66,9 @@ export default function Home() {
   const [openingSavedPost, setOpeningSavedPost] = useState(false);
   const [postTitle, setPostTitle] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
+  const [manualSourceUrl, setManualSourceUrl] = useState("");
+  const [manualSourceLoading, setManualSourceLoading] = useState(false);
+  const [sourceProvenance, setSourceProvenance] = useState<SourceProvenance | null>(null);
   const [newsTitle, setNewsTitle] = useState("");
   const [newsSource, setNewsSource] = useState("");
   const [verifiedSummary, setVerifiedSummary] = useState("");
@@ -245,7 +255,47 @@ async function discoverIdeas() {
     return <MarketingHome authenticated={Boolean(authUser)} notice={accessNotice} />;
   }
 
-function resetFromStory() {
+async function analyzeManualSource() {
+    const value = manualSourceUrl.trim();
+    if (!value) {
+      setError("Paste a public article or YouTube URL first.");
+      return;
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(value);
+      if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Only HTTP and HTTPS URLs are supported.");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Enter a valid public source URL.");
+      return;
+    }
+
+    setManualSourceLoading(true);
+    setError("");
+
+    const hostname = parsed.hostname.replace(/^www\./i, "");
+    const manualIdea: Idea = {
+      title: "Source URL",
+      description: "",
+      whyItMatters: "Directly supplied source",
+      sourceIndexes: [0],
+      source: hostname,
+      url: parsed.toString(),
+      imageUrl: null,
+      publishedAt: "",
+      interest: topic,
+    };
+
+    try {
+      await selectIdea(manualIdea);
+    } finally {
+      setManualSourceLoading(false);
+    }
+  }
+
+  function resetFromStory() {
+    setSourceProvenance(null);
     setAngle("");
     setEditorialAngles([]);
     setPerspective("mixed");
@@ -355,7 +405,13 @@ function resetFromStory() {
           source?: string;
           url?: string;
           publishedAt?: string;
+          summary?: string;
           content?: string;
+          contentSource?: SourceProvenance["contentSource"];
+          transcriptStatus?: SourceProvenance["transcriptStatus"];
+          transcriptMethod?: SourceProvenance["transcriptMethod"];
+          transcriptConfidence?: SourceProvenance["transcriptConfidence"];
+          transcriptLanguage?: SourceProvenance["transcriptLanguage"];
         };
         post?: string;
         selectedAngle?: { angle?: string; why?: string; evidence?: string };
@@ -390,7 +446,21 @@ function resetFromStory() {
         setNewsTitle(verifiedTitle);
         setNewsSource(verifiedSource);
         setSourceUrl(verifiedUrl);
-        setVerifiedSummary(verifiedContent);
+        setVerifiedSummary(
+          verifiedArticle?.summary?.trim() ||
+          (verifiedArticle?.contentSource === "youtube_transcript" ? "YouTube transcript extracted and used for editorial grounding." : verifiedContent)
+        );
+        setSourceProvenance(
+          verifiedArticle?.contentSource
+            ? {
+                contentSource: verifiedArticle.contentSource,
+                transcriptStatus: verifiedArticle.transcriptStatus,
+                transcriptMethod: verifiedArticle.transcriptMethod,
+                transcriptConfidence: verifiedArticle.transcriptConfidence,
+                transcriptLanguage: verifiedArticle.transcriptLanguage,
+              }
+            : null
+        );
 
         setAngle(selectedText);
         setEditorialAngles(
@@ -436,7 +506,13 @@ function resetFromStory() {
             source?: string;
             url?: string;
             publishedAt?: string;
+            summary?: string;
             content?: string;
+            contentSource?: SourceProvenance["contentSource"];
+            transcriptStatus?: SourceProvenance["transcriptStatus"];
+            transcriptMethod?: SourceProvenance["transcriptMethod"];
+            transcriptConfidence?: SourceProvenance["transcriptConfidence"];
+            transcriptLanguage?: SourceProvenance["transcriptLanguage"];
           };
           post?: string;
           selectedAngle?: { angle?: string; why?: string; evidence?: string };
@@ -713,6 +789,19 @@ function resetFromStory() {
         content: post.trim(),
         topic: topic || null,
         source_url: selectedIdea?.url ?? (sourceUrl.trim() || null),
+        source_data: selectedIdea
+          ? {
+              title: newsTitle || selectedIdea.title,
+              source: newsSource || selectedIdea.source,
+              url: sourceUrl || selectedIdea.url,
+              summary: verifiedSummary || selectedIdea.description || "",
+              contentSource: sourceProvenance?.contentSource || "article",
+              transcriptStatus: sourceProvenance?.transcriptStatus || null,
+              transcriptMethod: sourceProvenance?.transcriptMethod || null,
+              transcriptConfidence: sourceProvenance?.transcriptConfidence || null,
+              transcriptLanguage: sourceProvenance?.transcriptLanguage || null,
+            }
+          : null,
         angle: angle || null,
         tone: perspective || null,
         status: "draft",
@@ -845,7 +934,39 @@ function resetFromStory() {
           <div className="max-w-4xl">
             <div className="text-[11px] font-medium uppercase tracking-[0.2em] text-neutral-500">01 / Find</div>
             <h1 className="mt-5 max-w-4xl font-serif text-5xl leading-[0.98] tracking-[-0.045em] sm:text-7xl">Find something<br className="hidden sm:block" /> worth saying.</h1>
-            <p className="mt-7 max-w-xl text-base leading-7 text-neutral-600">Start with a story. PostCraft thinks through the story and writes the post automatically.</p>
+            <p className="mt-7 max-w-xl text-base leading-7 text-neutral-600">Start with a story. PostCraft thinks through the source, finds the editorial opportunity, and moves it into PostCard when you are ready.</p>
+          </div>
+
+          <div className="mt-10 max-w-4xl border-y border-neutral-300/80 py-7">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">ADD A SOURCE</div>
+            <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+              <input
+                value={manualSourceUrl}
+                onChange={(event) => setManualSourceUrl(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void analyzeManualSource();
+                  }
+                }}
+                type="url"
+                inputMode="url"
+                placeholder="Paste an article or YouTube URL"
+                aria-label="Source URL"
+                className="min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-neutral-900"
+              />
+              <button
+                type="button"
+                onClick={() => void analyzeManualSource()}
+                disabled={manualSourceLoading || !manualSourceUrl.trim()}
+                className="rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {manualSourceLoading ? "Analyzing..." : "Analyze source →"}
+              </button>
+            </div>
+            <p className="mt-3 text-xs leading-5 text-neutral-500">
+              Use the same source intelligence pipeline as Discover: verification, article extraction or YouTube transcript, editorial angle, and PostCard-ready content.
+            </p>
           </div>
         </section>
 
@@ -950,6 +1071,22 @@ function resetFromStory() {
                     <h3 className="mt-2 font-serif text-2xl leading-tight">{newsTitle || selectedIdea?.title}</h3>
                     <p className="mt-2 text-sm text-neutral-500">{newsSource || selectedIdea?.source}</p>
                     {verifiedSummary && <p className="mt-3 max-w-2xl text-sm leading-6 text-neutral-600">{verifiedSummary}</p>}
+                    {sourceProvenance && (
+                      <div className="mt-4 flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-neutral-500">
+                        <span className="rounded-full border border-neutral-300 px-2.5 py-1">
+                          {sourceProvenance.contentSource === "youtube_transcript" ? "YouTube transcript" : sourceProvenance.contentSource === "youtube_description" ? "YouTube description" : sourceProvenance.contentSource === "youtube_metadata" ? "YouTube metadata" : "Article"}
+                        </span>
+                        {sourceProvenance.transcriptMethod && sourceProvenance.transcriptMethod !== "none" && (
+                          <span className="rounded-full border border-neutral-300 px-2.5 py-1">{sourceProvenance.transcriptMethod}</span>
+                        )}
+                        {sourceProvenance.transcriptConfidence && (
+                          <span className="rounded-full border border-neutral-300 px-2.5 py-1">{sourceProvenance.transcriptConfidence} confidence</span>
+                        )}
+                        {sourceProvenance.transcriptLanguage && (
+                          <span className="rounded-full border border-neutral-300 px-2.5 py-1">{sourceProvenance.transcriptLanguage}</span>
+                        )}
+                      </div>
+                    )}
                     {sourceUrl && (
                       <a href={sourceUrl} target="_blank" rel="noreferrer" className="mt-4 inline-flex text-sm font-medium underline underline-offset-4">
                         Read source article ↗
@@ -1010,10 +1147,10 @@ function resetFromStory() {
                         POSTCARD
                       </div>
                       <h3 className="mt-2 font-serif text-2xl">
-                        Content ready for PostCard
+                        Ready to move into PostCard
                       </h3>
                       <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">
-                        Review the content below. This is what will be sent to PostCard.
+                        Discover handles the source intelligence. PostCard handles the visual generation and final refinement.
                       </p>
                     </div>
 
@@ -1023,7 +1160,7 @@ function resetFromStory() {
                       disabled={!post.trim() || angleLoading}
                       className="shrink-0 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Open in PostCard →
+                      Post to PostCard →
                     </button>
                   </div>
 

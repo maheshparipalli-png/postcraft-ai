@@ -130,6 +130,7 @@ export async function POST(request: Request) {
               url: story.url,
               publishedAt: verified?.publishedAt || "",
               content: story.content || story.summary,
+              summary: story.summary,
               sourceVerified: !sourceAccessFallback,
               contentSource: verified?.contentSource || "article",
               transcriptStatus: verified?.transcriptStatus || null,
