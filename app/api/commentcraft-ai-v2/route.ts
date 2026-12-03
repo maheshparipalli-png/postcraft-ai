@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 const MAX_POST_CHARS = 60_000;
+const MAX_IMAGE_DATA_CHARS = 5_000_000;
 
 export async function POST(request: Request) {
   try {
@@ -16,8 +17,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     }
 
-    if (typeof body.post !== "string" || !body.post.trim() || body.post.length > MAX_POST_CHARS) {
-      return NextResponse.json({ error: "Please provide a post between 1 and 60,000 characters." }, { status: 400 });
+    const post = typeof body.post === "string" ? body.post : "";
+    const imageDataUrl = typeof body.imageDataUrl === "string" ? body.imageDataUrl : "";
+    if ((!post.trim() && !imageDataUrl) || post.length > MAX_POST_CHARS) {
+      return NextResponse.json({ error: "Please provide post text, a link, or an image containing the post." }, { status: 400 });
+    }
+    if (imageDataUrl) {
+      if (!/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(imageDataUrl)) {
+        return NextResponse.json({ error: "Unsupported image format. Please use PNG, JPG, JPEG, or WebP." }, { status: 400 });
+      }
+      if (imageDataUrl.length > MAX_IMAGE_DATA_CHARS) {
+        return NextResponse.json({ error: "The image is too large. Please use a smaller image." }, { status: 413 });
+      }
     }
 
     const endpoint = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/commentcraft-ai-v2`;
