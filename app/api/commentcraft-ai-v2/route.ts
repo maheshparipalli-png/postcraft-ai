@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 
 const MAX_POST_CHARS = 60_000;
+const MAX_IMAGE_DATA_CHARS = 3_500_000;
+const MAX_SOURCE_URL_CHARS = 2_000;
 
 export async function POST(request: Request) {
   try {
@@ -16,8 +18,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     }
 
-    if (typeof body.post !== "string" || !body.post.trim() || body.post.length > MAX_POST_CHARS) {
-      return NextResponse.json({ error: "Please provide a post between 1 and 60,000 characters." }, { status: 400 });
+    const post = typeof body.post === "string" ? body.post.trim() : "";
+    const imageDataUrl = typeof body.imageDataUrl === "string" ? body.imageDataUrl : "";
+    const sourceUrl = typeof body.sourceUrl === "string" ? body.sourceUrl.trim() : "";
+    if (!post && !imageDataUrl && !sourceUrl) {
+      return NextResponse.json({ error: "Please provide post text, an image, or a public link." }, { status: 400 });
+    }
+    if (post.length > MAX_POST_CHARS) {
+      return NextResponse.json({ error: "Please keep the post under 60,000 characters." }, { status: 400 });
+    }
+    if (imageDataUrl && (!/^data:image\\/(?:png|jpe?g|webp|gif);base64,/i.test(imageDataUrl) || imageDataUrl.length > MAX_IMAGE_DATA_CHARS)) {
+      return NextResponse.json({ error: "The image is too large or is not a supported image format." }, { status: 413 });
+    }
+    if (sourceUrl.length > MAX_SOURCE_URL_CHARS || (sourceUrl && !/^https?:\\/\\//i.test(sourceUrl))) {
+      return NextResponse.json({ error: "Please provide a valid public http or https link." }, { status: 400 });
     }
 
     const endpoint = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/commentcraft-ai-v2`;
@@ -28,7 +42,7 @@ export async function POST(request: Request) {
         apikey: anonKey,
         Authorization: `Bearer ${anonKey}`,
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, post: post || "Image source", imageDataUrl: imageDataUrl || undefined, sourceUrl: sourceUrl || undefined }),
       cache: "no-store",
     });
 
