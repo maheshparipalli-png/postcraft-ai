@@ -203,7 +203,7 @@ async function discoverIdeas() {
     }, 150);
 
     return () => window.clearTimeout(timer);
-  }, [authReady, authUser?.id, appAccessAllowed]);
+  }, [authReady, authUser?.id, appAccessAllowed, ideas.length]);
 
   useEffect(() => {
     if (!authReady || !authUser || !appAccessAllowed) return;
