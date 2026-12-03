@@ -1,7 +1,7 @@
 import { verifySourceUrl } from "@/lib/research/verify-source";
 
 export type PostCardSource = {
-  type: "url" | "youtube" | "text";
+  type: "url" | "youtube" | "x" | "instagram" | "text";
   title: string;
   source: string;
   url?: string;
@@ -84,9 +84,16 @@ export async function resolvePostCardSource(input: {
     const yt = youtubeId(url);
     if (yt) return youtubeSource(url);
 
+    let hostname = "";
+    try { hostname = new URL(url).hostname.toLowerCase().replace(/^www\\./, ""); } catch {}
+    const socialType = hostname === "x.com" || hostname === "twitter.com" ? "x" : hostname === "instagram.com" ? "instagram" : "url";
+
     const verified = await verifySourceUrl(url);
+    if ((socialType === "x" || socialType === "instagram") && verified.content.trim().length < 80) {
+      throw new Error(`PostCraft could not extract enough public content from this ${socialType === "x" ? "X" : "Instagram"} URL. Paste the post text or upload the media instead.`);
+    }
     return {
-      type: "url",
+      type: socialType,
       title: verified.title || input.title?.trim() || "Source",
       source: verified.source || "Web",
       url: verified.url || url,
