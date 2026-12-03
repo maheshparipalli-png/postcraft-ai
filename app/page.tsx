@@ -8,6 +8,8 @@ import { useRouter } from "next/navigation";
 import SignOutButton from "./SignOutButton";
 import MarketingHome from "./ui/marketing-home";
 
+export const dynamic = "force-dynamic";
+
 type Idea = { title: string; description: string; whyItMatters: string; sourceIndexes: number[]; source: string; url: string; imageUrl?: string | null; publishedAt: string; interest?: string };
 type SourceProvenance = {
   contentSource: "article" | "youtube_transcript" | "youtube_description" | "youtube_metadata";
