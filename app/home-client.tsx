@@ -68,6 +68,7 @@ export default function Home() {
   const [postTitle, setPostTitle] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [manualSourceUrl, setManualSourceUrl] = useState("");
+  const [sourcePanelOpen, setSourcePanelOpen] = useState(false);
   const [manualSourceLoading, setManualSourceLoading] = useState(false);
   const [sourceProvenance, setSourceProvenance] = useState<SourceProvenance | null>(null);
   const [newsTitle, setNewsTitle] = useState("");
@@ -907,12 +908,13 @@ async function analyzeManualSource() {
                 <Link href="/billing" className="text-xs text-neutral-500 transition hover:text-neutral-900">Billing</Link>
               </nav>
 
-              <a
-                href="/?source=1#source-intake"
+              <button
+                type="button"
+                onClick={() => setSourcePanelOpen(true)}
                 className="rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:text-neutral-900"
               >
                 Add source
-              </a>
+              </button>
               {linkedinConnected ? (
                 <details className="relative">
                   <summary className="cursor-pointer list-none rounded-full bg-green-100 px-3 py-1.5 text-xs font-medium text-green-700">
@@ -940,6 +942,49 @@ async function analyzeManualSource() {
             </div>
           </div>
         </header>
+
+        {sourcePanelOpen && (
+          <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/20 px-4 pt-28" onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSourcePanelOpen(false);
+          }}>
+            <div className="w-full max-w-2xl rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">ADD A SOURCE</div>
+                  <h2 className="mt-2 font-serif text-2xl">Paste an article or YouTube URL.</h2>
+                </div>
+                <button type="button" onClick={() => setSourcePanelOpen(false)} className="text-sm text-neutral-500 hover:text-neutral-900">Close</button>
+              </div>
+              <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+                <input
+                  autoFocus
+                  value={manualSourceUrl}
+                  onChange={(event) => setManualSourceUrl(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void analyzeManualSource();
+                    }
+                  }}
+                  type="url"
+                  inputMode="url"
+                  placeholder="https://youtube.com/watch?v=... or an article URL"
+                  aria-label="Source URL"
+                  className="min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-neutral-900"
+                />
+                <button
+                  type="button"
+                  onClick={() => void analyzeManualSource()}
+                  disabled={manualSourceLoading || !manualSourceUrl.trim()}
+                  className="rounded-xl bg-neutral-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {manualSourceLoading ? "Analyzing..." : "Analyze source →"}
+                </button>
+              </div>
+              <p className="mt-3 text-xs leading-5 text-neutral-500">YouTube videos use the same source intelligence pipeline, including transcript extraction when available.</p>
+            </div>
+          </div>
+        )}
 
         <nav className="flex items-center justify-between border-b border-neutral-200/80 py-3 text-[10px] uppercase tracking-[0.18em] text-neutral-400" aria-label="Editorial progress">
           {stageLabels.map((label, index) => {
