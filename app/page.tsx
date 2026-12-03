@@ -789,6 +789,19 @@ async function analyzeManualSource() {
         content: post.trim(),
         topic: topic || null,
         source_url: selectedIdea?.url ?? (sourceUrl.trim() || null),
+        source_data: selectedIdea
+          ? {
+              title: newsTitle || selectedIdea.title,
+              source: newsSource || selectedIdea.source,
+              url: sourceUrl || selectedIdea.url,
+              summary: verifiedSummary || selectedIdea.description || "",
+              contentSource: sourceProvenance?.contentSource || "article",
+              transcriptStatus: sourceProvenance?.transcriptStatus || null,
+              transcriptMethod: sourceProvenance?.transcriptMethod || null,
+              transcriptConfidence: sourceProvenance?.transcriptConfidence || null,
+              transcriptLanguage: sourceProvenance?.transcriptLanguage || null,
+            }
+          : null,
         angle: angle || null,
         tone: perspective || null,
         status: "draft",
