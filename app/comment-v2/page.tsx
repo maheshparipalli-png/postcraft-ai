@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 type Result = {
   comment_text: string;
@@ -45,6 +45,10 @@ function label(value?: string) {
 
 export default function CommentV2Page() {
   const [post, setPost] = useState("");
+  const [imageDataUrl, setImageDataUrl] = useState("");
+  const [imageName, setImageName] = useState("");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [intent, setIntent] = useState("extend");
   const [style, setStyle] = useState("Natural");
   const [length, setLength] = useState("Standard");
@@ -55,11 +59,72 @@ export default function CommentV2Page() {
   const [copied, setCopied] = useState<number | null>(null);
   const [error, setError] = useState("");
 
+  function firstUrl(value: string) {
+    return value.match(/https?:\\/\\/[^\\s<>"{}|\\\\^`\\[\\]]+/i)?.[0]?.replace(/[),.;!?]+$/, "") || "";
+  }
+
+  async function prepareImage(file: File) {
+    if (!file.type.startsWith("image/")) {
+      setError("Please paste or choose an image file.");
+      return;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      setError("That image is too large. Please use an image under 12 MB.");
+      return;
+    }
+    setError("");
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("Could not read the image."));
+        img.src = objectUrl;
+      });
+      const maxSide = 1500;
+      const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Could not prepare the image.");
+      context.drawImage(img, 0, 0, canvas.width, canvas.height);
+      setImageDataUrl(canvas.toDataURL("image/jpeg", 0.78));
+      setImageName(file.name || "Pasted image");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not read the image.");
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  function handlePaste(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const imageItem = Array.from(event.clipboardData.items).find(item => item.type.startsWith("image/"));
+    if (imageItem) {
+      const file = imageItem.getAsFile();
+      if (file) {
+        event.preventDefault();
+        void prepareImage(file);
+        return;
+      }
+    }
+    const pastedText = event.clipboardData.getData("text");
+    if (pastedText) setSourceUrl(firstUrl(pastedText));
+  }
+
+  function clearImage() {
+    setImageDataUrl("");
+    setImageName("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
   async function generate() {
     setError("");
     setResult(null);
-    if (!post.trim()) {
-      setError("Paste a LinkedIn post first.");
+    const detectedUrl = firstUrl(post.trim());
+    if (detectedUrl) setSourceUrl(detectedUrl);
+    if (!post.trim() && !imageDataUrl && !detectedUrl) {
+      setError("Paste a LinkedIn post, paste an image, or add a public link first.");
       return;
     }
 
@@ -69,7 +134,9 @@ export default function CommentV2Page() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          post: post.trim(),
+          post: post.trim() || detectedUrl || sourceUrl || "Image source",
+          imageDataUrl: imageDataUrl || undefined,
+          sourceUrl: detectedUrl || sourceUrl || undefined,
           platform: "linkedin",
           position: intent,
           style,
@@ -118,12 +185,44 @@ export default function CommentV2Page() {
               <div className="text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-400">1 · Source</div>
               <h2 className="mt-1 font-serif text-3xl tracking-[-.04em]">Paste the LinkedIn post</h2>
             </div>
-            <textarea
-              value={post}
-              onChange={e => setPost(e.target.value)}
-              placeholder="Paste the full post here…"
-              className="min-h-[360px] w-full resize-y border border-neutral-200 bg-white p-5 text-sm leading-6 outline-none focus:border-neutral-900"
-            />
+            <div className="border border-neutral-200 bg-white">
+              <textarea
+                value={post}
+                onChange={e => {
+                  setPost(e.target.value);
+                  setSourceUrl(firstUrl(e.target.value));
+                }}
+                onPaste={handlePaste}
+                placeholder="Paste the full post, a LinkedIn link, or paste a screenshot/image here…"
+                className="min-h-[280px] w-full resize-y border-0 bg-white p-5 text-sm leading-6 outline-none focus:ring-0"
+              />
+              <div className="flex flex-wrap items-center gap-2 border-t border-neutral-100 px-4 py-3">
+                <input ref={fileInputRef} type="file" accept="image/*" className="hidden"
+                  onChange={e => {
+                    const file = e.target.files?.[0];
+                    if (file) void prepareImage(file);
+                  }} />
+                <button type="button" onClick={() => fileInputRef.current?.click()}
+                  className="border border-neutral-300 px-3 py-2 text-xs font-semibold hover:border-neutral-900">
+                  Add image
+                </button>
+                <span className="text-[11px] text-neutral-400">You can also paste an image directly into the box.</span>
+              </div>
+              {imageDataUrl && (
+                <div className="border-t border-neutral-100 p-4">
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <span className="text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-400">Image source · {imageName || "Pasted image"}</span>
+                    <button type="button" onClick={clearImage} className="text-xs font-semibold text-neutral-600 underline">Remove</button>
+                  </div>
+                  <img src={imageDataUrl} alt="Pasted source preview" className="max-h-72 max-w-full border border-neutral-200 object-contain" />
+                </div>
+              )}
+              {sourceUrl && (
+                <div className="border-t border-neutral-100 px-4 py-3 text-xs text-neutral-600">
+                  <span className="font-semibold">Link detected:</span> {sourceUrl}
+                </div>
+              )}
+            </div>
 
             <div className="mt-5 border border-neutral-200 bg-white p-5">
               <div className="text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-400">2 · Response intent</div>
