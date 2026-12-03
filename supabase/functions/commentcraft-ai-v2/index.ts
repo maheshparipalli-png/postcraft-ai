@@ -25,8 +25,8 @@ async function getProvider() {
   const url=Deno.env.get('SUPABASE_URL'), serviceRoleKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), secret=Deno.env.get('FREELLMAPI_ENCRYPTION_KEY');
   if (!url || !serviceRoleKey || !secret) return null;
   const client=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
-  const {data,error}=await client.from('ai_provider_configs').select('base_url,model,encrypted_api_key,last_test_status,is_active').eq('provider','freellmapi').maybeSingle();
-  if (error || !data?.encrypted_api_key || data.last_test_status!=='success' || data.is_active!==true) return null;
+  const {data,error}=await client.from('ai_provider_configs').select('base_url,model,encrypted_api_key,is_active').eq('provider','freellmapi').maybeSingle();
+  if (error || !data?.encrypted_api_key || data.is_active!==true) return null;
   const baseUrl=typeof data.base_url==='string' ? data.base_url.replace(/\/$/,'') : FREE_LLM_BASE_URL;
   if (baseUrl!==FREE_LLM_BASE_URL) return null;
   return {baseUrl,model:typeof data.model==='string'&&data.model.trim()?data.model.trim():'auto:smart',apiKey:await decrypt(data.encrypted_api_key,secret)};
