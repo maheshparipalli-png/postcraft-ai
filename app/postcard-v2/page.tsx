@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 type SourceType = "url" | "text" | "image";
@@ -93,7 +94,7 @@ export default function PostCardV2Page() {
             <div className="font-serif text-4xl tracking-[-0.04em]">POSTCARD</div>
             <div className="mt-2 text-[11px] uppercase tracking-[0.22em] text-neutral-500">V2 · source to LinkedIn</div>
           </div>
-          <a href="/postcard" className="text-sm text-neutral-500 underline underline-offset-4">Current PostCard</a>
+          <Link href="/postcard" className="text-sm text-neutral-500 underline underline-offset-4">Current PostCard</Link>
         </header>
 
         <section className="grid gap-10 py-10 lg:grid-cols-[0.85fr_1.15fr]">
