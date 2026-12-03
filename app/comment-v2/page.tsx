@@ -60,7 +60,8 @@ export default function CommentV2Page() {
   const [error, setError] = useState("");
 
   function firstUrl(value: string) {
-    return value.match(/https?:\\/\\/\\S+/i)?.[0]?.replace(/[),.;!?]+$/, "") || "";
+    const match = value.split(/\s+/).find(part => part.startsWith("https://") || part.startsWith("http://"));
+    return match?.replace(/[),.;!?]+$/, "") || "";
   }
 
   async function prepareImage(file: File) {
