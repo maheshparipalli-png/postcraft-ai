@@ -27,10 +27,10 @@ export async function POST(request: Request) {
     if (post.length > MAX_POST_CHARS) {
       return NextResponse.json({ error: "Please keep the post under 60,000 characters." }, { status: 400 });
     }
-    if (imageDataUrl && (!/^data:image\\/(?:png|jpe?g|webp|gif);base64,/i.test(imageDataUrl) || imageDataUrl.length > MAX_IMAGE_DATA_CHARS)) {
+    if (imageDataUrl && (!/^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(imageDataUrl) || imageDataUrl.length > MAX_IMAGE_DATA_CHARS)) {
       return NextResponse.json({ error: "The image is too large or is not a supported image format." }, { status: 413 });
     }
-    if (sourceUrl.length > MAX_SOURCE_URL_CHARS || (sourceUrl && !/^https?:\\/\\//i.test(sourceUrl))) {
+    if (sourceUrl.length > MAX_SOURCE_URL_CHARS || (sourceUrl && !/^https?:\/\//i.test(sourceUrl))) {
       return NextResponse.json({ error: "Please provide a valid public http or https link." }, { status: 400 });
     }
 
