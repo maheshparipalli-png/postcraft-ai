@@ -1,5 +1,3 @@
-import { Buffer } from "node:buffer";
-
 export type YouTubeTranscriptResult = {
   status: "available" | "processing" | "unavailable" | "failed";
   method: "captions" | "asr" | "provider" | "none";
