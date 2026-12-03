@@ -57,13 +57,13 @@ async function callGeminiSource(parts: Array<Record<string, unknown>>, tools?: A
 }
 
 function extractUrls(value: string) {
-  return Array.from(value.matchAll(/https?:\\/\\/[^\\s<>()]+/gi)).map(match=>match[0].replace(/[),.;!?]+$/,'')).filter((url,index,all)=>all.indexOf(url)===index).slice(0,3);
+  return Array.from(value.matchAll(/https?:\/\/[^\\s<>()]+/gi)).map(match=>match[0].replace(/[),.;!?]+$/,'')).filter((url,index,all)=>all.indexOf(url)===index).slice(0,3);
 }
 
 async function resolveExternalSource(post: string, imageDataUrl?: string) {
   let source=post.trim();
   if(imageDataUrl) {
-    const match=imageDataUrl.match(/^data:(image\\/[^;]+);base64,(.+)$/i);
+    const match=imageDataUrl.match(/^data:(image\/[^;]+);base64,(.+)$/i);
     if(!match) throw new Error('The attached image format is not supported.');
     const extracted=await callGeminiSource([
       {text:'Read this image as a source document. Transcribe all visible post text accurately, preserving paragraphs and punctuation. Ignore browser chrome, buttons, profile navigation, and decorative elements. Return only the visible post content.'},
