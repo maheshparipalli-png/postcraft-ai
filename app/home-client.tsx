@@ -910,7 +910,10 @@ async function analyzeManualSource() {
 
               <button
                 type="button"
-                onClick={() => setSourcePanelOpen(true)}
+                onClick={() => {
+                  setError("");
+                  setSourcePanelOpen(true);
+                }}
                 className="rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:text-neutral-900"
               >
                 Add source
@@ -981,6 +984,11 @@ async function analyzeManualSource() {
                   {manualSourceLoading ? "Analyzing..." : "Analyze source →"}
                 </button>
               </div>
+              {error && (
+                <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">
+                  {error}
+                </div>
+              )}
               <p className="mt-3 text-xs leading-5 text-neutral-500">YouTube videos use the same source intelligence pipeline, including transcript extraction when available.</p>
             </div>
           </div>
