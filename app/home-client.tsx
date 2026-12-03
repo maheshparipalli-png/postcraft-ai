@@ -191,6 +191,22 @@ async function discoverIdeas() {
 
   useEffect(() => {
     if (!authReady || !authUser || !appAccessAllowed) return;
+    if (window.location.hash !== "#source-intake") return;
+
+    const timer = window.setTimeout(() => {
+      const target = document.getElementById("source-intake");
+      const input = document.getElementById("source-url-input") as HTMLInputElement | null;
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      window.setTimeout(() => input?.focus(), 350);
+    }, 150);
+
+    return () => window.clearTimeout(timer);
+  }, [authReady, authUser?.id, appAccessAllowed]);
+
+  useEffect(() => {
+    if (!authReady || !authUser || !appAccessAllowed) return;
     const params = new URLSearchParams(window.location.search);
     const connectedMessage = params.get("linkedinConnected") === "1" ? "LinkedIn connected. You can publish your post now." : "";
     const errorMessage = params.get("linkedinError") || "";
