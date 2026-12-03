@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import CommentCard from "./components/CommentCard";
 import MyWordsRefiner from "./components/MyWordsRefiner";
 import { refineComment } from "./lib/api";
@@ -72,10 +72,10 @@ export default function CommentPage() {
   const [refinedMyWords, setRefinedMyWords] = useState("");
   const [refiningMyWords, setRefiningMyWords] = useState(false);
 
-  useState(() => {
+  useEffect(() => {
     setFavorites(Object.values(getFavorites()).reverse());
     setHistory(getHistory());
-  });
+  }, []);
 
   async function prepareImage(file: File) {
     if (!file.type.startsWith("image/")) {
@@ -477,7 +477,7 @@ export default function CommentPage() {
 }
 
 function SectionTitle({ eyebrow, title }: { eyebrow: string; title: string }) {
-  return <div className="mb-4"><p className="text-xs font-medium uppercase tracking-[0.18em] text-white/45 text-neutral-400">{eyebrow}</p><h2 className="mt-1 text-xl font-semibold text-neutral-950">{title}</h2></div>;
+  return <div className="mb-4"><p className="text-xs font-medium uppercase tracking-[0.18em] text-neutral-400">{eyebrow}</p><h2 className="mt-1 text-xl font-semibold text-neutral-950">{title}</h2></div>;
 }
 
 function Empty({ text }: { text: string }) {
