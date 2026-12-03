@@ -7,7 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test supabase/functions/commentcraft-ai/tests/prompt.test.mjs"
+    "test": "node --test supabase/functions/commentcraft-ai/tests/prompt.test.mjs supabase/functions/commentcraft-ai/tests/intelligence-v2.test.mjs lib/comment-intelligence-v2/index.test.mjs lib/idea-radar/category-intelligence.test.mjs lib/idea-radar/category-golden-set.test.mjs lib/idea-radar/topic-intelligence.test.mjs lib/idea-radar/topic-golden-set.test.mjs lib/idea-radar/trend-intelligence.test.mjs lib/idea-radar/discovery-intelligence.test.mjs",
+    "evaluate:idea-radar": "node scripts/evaluate-idea-radar-categories.mjs",
+    "evaluate:idea-radar:topics": "node scripts/evaluate-idea-radar-topics.mjs",
+    "backfill:idea-radar:topics": "node scripts/backfill-idea-radar-topics.mjs",
+    "backfill:idea-radar:temporal-events": "node scripts/backfill-temporal-events.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
