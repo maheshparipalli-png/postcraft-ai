@@ -917,23 +917,12 @@ async function analyzeManualSource() {
                  </div>
                </details>
               {linkedinConnected ? (
-                <details className="relative">
-                  <summary className="cursor-pointer list-none rounded-full bg-green-100 px-3 py-1.5 text-xs font-medium text-green-700">
-                    LinkedIn connected
-                  </summary>
-                  <div className="absolute right-0 z-20 mt-2 w-64 rounded-xl border border-neutral-200 bg-white p-3 text-sm shadow-lg">
-                    <div className="font-medium text-neutral-900">LinkedIn account connected</div>
-                    <p className="mt-1 text-xs leading-5 text-neutral-500">PostCraft can publish posts to your LinkedIn profile.</p>
-                    <button
-                      type="button"
-                      onClick={disconnectLinkedIn}
-                      disabled={linkedinDisconnecting}
-                      className="mt-3 w-full rounded-lg border border-red-200 px-3 py-2 text-left text-xs font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {linkedinDisconnecting ? "Disconnecting..." : "Disconnect LinkedIn"}
-                    </button>
-                  </div>
-                </details>
+                <Link
+                  href="/?source=1#source-intake"
+                  className="rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:text-neutral-900"
+                >
+                  Add source
+                </Link>
               ) : (
                 <button type="button" onClick={connectLinkedIn} className="rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700">
                   Connect LinkedIn -
