@@ -885,12 +885,12 @@ async function analyzeManualSource() {
                 <Link href="/billing" className="text-xs text-neutral-500 transition hover:text-neutral-900">Billing</Link>
               </nav>
 
-              <Link
+              <a
                 href="/?source=1#source-intake"
                 className="rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:text-neutral-900"
               >
                 Add source
-              </Link>
+              </a>
               {linkedinConnected ? (
                 <details className="relative">
                   <summary className="cursor-pointer list-none rounded-full bg-green-100 px-3 py-1.5 text-xs font-medium text-green-700">
