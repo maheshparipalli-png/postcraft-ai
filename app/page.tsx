@@ -894,21 +894,39 @@ async function analyzeManualSource() {
                 <Link href="/workspace" className="text-xs text-neutral-500 transition hover:text-neutral-900">Workspace</Link>
                 <Link href="/billing" className="text-xs text-neutral-500 transition hover:text-neutral-900">Billing</Link>
               </nav>
-               <button
-                 type="button"
-                 onClick={() => {
-                   const target = document.getElementById("source-intake");
-                   const input = document.getElementById("source-url-input") as HTMLInputElement | null;
-                   if (target) {
-                     const top = target.getBoundingClientRect().top + window.scrollY - 120;
-                     window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
-                   }
-                   window.setTimeout(() => input?.focus(), 450);
-                 }}
-                 className="rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:text-neutral-900"
-               >
-                 Add source
-               </button>
+               <details className="relative">
+                 <summary className="cursor-pointer list-none rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:text-neutral-900">
+                   Add source
+                 </summary>
+                 <div className="absolute right-0 z-30 mt-2 w-[min(420px,calc(100vw-2rem))] rounded-2xl border border-neutral-200 bg-white p-3 shadow-xl">
+                   <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">ADD A SOURCE</div>
+                   <div className="mt-2 flex gap-2">
+                     <input
+                       value={manualSourceUrl}
+                       onChange={(event) => setManualSourceUrl(event.target.value)}
+                       onKeyDown={(event) => {
+                         if (event.key === "Enter") {
+                           event.preventDefault();
+                           void analyzeManualSource();
+                         }
+                       }}
+                       type="url"
+                       inputMode="url"
+                       placeholder="Paste an article or YouTube URL"
+                       aria-label="Source URL"
+                       className="min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-neutral-900"
+                     />
+                     <button
+                       type="button"
+                       onClick={() => void analyzeManualSource()}
+                       disabled={manualSourceLoading || !manualSourceUrl.trim()}
+                       className="rounded-xl bg-neutral-900 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
+                     >
+                       Analyze
+                     </button>
+                   </div>
+                 </div>
+               </details>
               {linkedinConnected ? (
                 <details className="relative">
                   <summary className="cursor-pointer list-none rounded-full bg-green-100 px-3 py-1.5 text-xs font-medium text-green-700">
