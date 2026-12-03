@@ -313,7 +313,7 @@ export default function CommentPage() {
           {(["generate", "favorites", "history"] as const).map(item => (
             <button key={item} type="button" onClick={() => setView(item)}
               className={view === item ? "rounded-full bg-neutral-900 px-4 py-2 text-xs font-semibold text-white" : "rounded-full border border-neutral-300 bg-white px-4 py-2 text-xs font-medium text-neutral-600"}>
-              {item === "generate" ? "Comment" : item === "favorites" ? \`Favorites (\${favorites.length})\` : \`History (\${history.length})\`}
+              {item === "generate" ? "Comment" : item === "favorites" ? `Favorites (${favorites.length})` : `History (${history.length})`}
             </button>
           ))}
         </nav>
