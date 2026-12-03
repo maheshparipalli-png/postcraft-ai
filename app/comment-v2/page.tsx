@@ -45,6 +45,8 @@ function label(value?: string) {
 
 export default function CommentV2Page() {
   const [post, setPost] = useState("");
+  const [imageDataUrl, setImageDataUrl] = useState("");
+  const [imageName, setImageName] = useState("");
   const [intent, setIntent] = useState("extend");
   const [style, setStyle] = useState("Natural");
   const [length, setLength] = useState("Standard");
@@ -55,11 +57,40 @@ export default function CommentV2Page() {
   const [copied, setCopied] = useState<number | null>(null);
   const [error, setError] = useState("");
 
+  function readImage(file: File) {
+    if (!file.type.startsWith("image/")) {
+      setError("Please paste or choose an image file.");
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setError("That image is too large. Please use an image under 8 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const value = typeof reader.result === "string" ? reader.result : "";
+      setImageDataUrl(value);
+      setImageName(file.name || "Pasted image");
+      setError("");
+    };
+    reader.onerror = () => setError("Could not read that image. Please try again.");
+    reader.readAsDataURL(file);
+  }
+
+  function handlePaste(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const image = Array.from(event.clipboardData.items).find(item => item.type.startsWith("image/"));
+    if (image) {
+      event.preventDefault();
+      const file = image.getAsFile();
+      if (file) readImage(file);
+    }
+  }
+
   async function generate() {
     setError("");
     setResult(null);
-    if (!post.trim()) {
-      setError("Paste a LinkedIn post first.");
+    if (!post.trim() && !imageDataUrl) {
+      setError("Paste the LinkedIn post, a public link, or an image containing the post.");
       return;
     }
 
@@ -75,6 +106,7 @@ export default function CommentV2Page() {
           style,
           length,
           voice: useVoice ? voice.trim() : "",
+          imageDataUrl: imageDataUrl || undefined,
         }),
       });
 
@@ -121,9 +153,33 @@ export default function CommentV2Page() {
             <textarea
               value={post}
               onChange={e => setPost(e.target.value)}
-              placeholder="Paste the full post here…"
-              className="min-h-[360px] w-full resize-y border border-neutral-200 bg-white p-5 text-sm leading-6 outline-none focus:border-neutral-900"
+              onPaste={handlePaste}
+              placeholder="Paste the full post, a LinkedIn URL, or paste an image here…"
+              className="min-h-[300px] w-full resize-y border border-neutral-200 bg-white p-5 text-sm leading-6 outline-none focus:border-neutral-900"
             />
+
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
+              <label className="cursor-pointer border border-neutral-300 bg-white px-3 py-2 font-semibold hover:border-neutral-900">
+                Add image
+                <input type="file" accept="image/*" className="hidden" onChange={e => { const file = e.target.files?.[0]; if (file) readImage(file); e.currentTarget.value = ""; }} />
+              </label>
+              <span>or paste an image directly into the box</span>
+            </div>
+
+            {imageDataUrl && (
+              <div className="mt-3 border border-neutral-200 bg-white p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <img src={imageDataUrl} alt="Attached post" className="h-20 w-20 object-cover" />
+                    <div>
+                      <div className="text-xs font-semibold text-neutral-800">Image attached</div>
+                      <div className="mt-1 text-[11px] text-neutral-500">{imageName || "Pasted image"} · V2 will read the text from it.</div>
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => { setImageDataUrl(""); setImageName(""); }} className="text-xs font-semibold text-neutral-500 hover:text-neutral-900">Remove</button>
+                </div>
+              </div>
+            )}
 
             <div className="mt-5 border border-neutral-200 bg-white p-5">
               <div className="text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-400">2 · Response intent</div>
