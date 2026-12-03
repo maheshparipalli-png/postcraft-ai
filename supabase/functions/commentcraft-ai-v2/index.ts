@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { runCommentIntelligenceV2 } from '../commentcraft-ai/intelligence-v2.mjs';
+import { runCommentIntelligenceV2 } from '../_shared/comment-intelligence-v2-runtime.mjs';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
