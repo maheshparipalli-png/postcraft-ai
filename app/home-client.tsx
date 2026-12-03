@@ -193,16 +193,22 @@ async function discoverIdeas() {
     if (!authReady || !authUser || !appAccessAllowed) return;
     if (window.location.hash !== "#source-intake") return;
 
-    const timer = window.setTimeout(() => {
+    const scrollToSource = () => {
       const target = document.getElementById("source-intake");
       const input = document.getElementById("source-url-input") as HTMLInputElement | null;
-      if (target) {
-        target.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
-      window.setTimeout(() => input?.focus(), 350);
-    }, 150);
+      if (!target) return;
+      const top = target.getBoundingClientRect().top + window.scrollY - 120;
+      window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+      window.setTimeout(() => input?.focus(), 150);
+    };
 
-    return () => window.clearTimeout(timer);
+    const first = window.setTimeout(scrollToSource, 800);
+    const second = window.setTimeout(scrollToSource, 2500);
+
+    return () => {
+      window.clearTimeout(first);
+      window.clearTimeout(second);
+    };
   }, [authReady, authUser?.id, appAccessAllowed, ideas.length]);
 
   useEffect(() => {
