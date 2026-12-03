@@ -75,8 +75,8 @@ function allowedSourceUrl(value:string) {
     if(!['http:','https:'].includes(url.protocol)) return false;
     const host=url.hostname.toLowerCase();
     if(host==='localhost' || host==='::1' || host==='0.0.0.0' || host.endsWith('.localhost')) return false;
-    if(/^127\\./.test(host) || /^10\\./.test(host) || /^192\\.168\\./.test(host)) return false;
-    const private172=host.match(/^172\\.(\\d+)\\./);
+    if(/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host)) return false;
+    const private172=host.match(/^172\.(\d+)\./);
     if(private172 && Number(private172[1])>=16 && Number(private172[1])<=31) return false;
     return true;
   } catch { return false; }
@@ -95,10 +95,10 @@ function decodeHtml(value:string) {
 function htmlToSource(html:string) {
   const meta=[];
   for(const match of html.matchAll(/<meta[^>]+(?:property|name)=["'](?:og:description|twitter:description|description)["'][^>]+content=["']([^"']+)["'][^>]*>/gi)) meta.push(decodeHtml(match[1]));
-  const title=html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]||'';
-  const body=html.replace(/<script[\\s\\S]*?<\\/script>/gi,' ').replace(/<style[\\s\\S]*?<\\/style>/gi,' ').replace(/<noscript[\\s\\S]*?<\\/noscript>/gi,' ').replace(/<[^>]+>/g,' ');
-  const cleaned=decodeHtml(body).replace(/\\s+/g,' ').trim();
-  const candidates=[...meta,title,cleaned].map(v=>v.replace(/\\s+/g,' ').trim()).filter(v=>v.length>40);
+  const title=html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||'';
+  const body=html.replace(/<script[\s\S]*?<\/script>/gi,' ').replace(/<style[\s\S]*?<\/style>/gi,' ').replace(/<noscript[\s\S]*?<\/noscript>/gi,' ').replace(/<[^>]+>/g,' ');
+  const cleaned=decodeHtml(body).replace(/\s+/g,' ').trim();
+  const candidates=[...meta,title,cleaned].map(v=>v.replace(/\s+/g,' ').trim()).filter(v=>v.length>40);
   return candidates.sort((a,b)=>b.length-a.length)[0]?.slice(0,30000)||'';
 }
 
@@ -144,7 +144,7 @@ Deno.serve(async request => {
     if(body.sourceUrl) {
       try {
         const linked=await fetchSourceUrl(body.sourceUrl);
-        source=source && source!=='Image source' ? source+'\\n\\nSource link content:\\n'+linked : linked;
+        source=source && source!=='Image source' ? source+'\n\nSource link content:\n'+linked : linked;
       } catch(error) {
         if(!source || source==='Image source') throw error;
         console.error('Source link fetch failed; using pasted text instead:',error instanceof Error?error.message:error);
@@ -152,7 +152,7 @@ Deno.serve(async request => {
     }
     if(body.imageDataUrl) {
       const extracted=await extractImageText(body.imageDataUrl);
-      source=source && source!=='Image source' ? source+'\\n\\nImage source text:\\n'+extracted : extracted;
+      source=source && source!=='Image source' ? source+'\n\nImage source text:\n'+extracted : extracted;
     }
     if(!source) return new Response(JSON.stringify({error:'A post, image, or public link is required.',request_id:requestId}),{status:400,headers:{...corsHeaders,'Content-Type':'application/json'}});
     if(source.length>60000) source=source.slice(0,60000);
