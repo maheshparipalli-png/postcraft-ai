@@ -894,12 +894,21 @@ async function analyzeManualSource() {
                 <Link href="/workspace" className="text-xs text-neutral-500 transition hover:text-neutral-900">Workspace</Link>
                 <Link href="/billing" className="text-xs text-neutral-500 transition hover:text-neutral-900">Billing</Link>
               </nav>
-               <a
-                 href="#source-intake"
+               <button
+                 type="button"
+                 onClick={() => {
+                   const target = document.getElementById("source-intake");
+                   const input = document.getElementById("source-url-input") as HTMLInputElement | null;
+                   if (target) {
+                     const top = target.getBoundingClientRect().top + window.scrollY - 120;
+                     window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+                   }
+                   window.setTimeout(() => input?.focus(), 450);
+                 }}
                  className="rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:text-neutral-900"
                >
                  Add source
-               </a>
+               </button>
               {linkedinConnected ? (
                 <details className="relative">
                   <summary className="cursor-pointer list-none rounded-full bg-green-100 px-3 py-1.5 text-xs font-medium text-green-700">
