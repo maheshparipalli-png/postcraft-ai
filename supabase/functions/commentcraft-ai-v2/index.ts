@@ -57,7 +57,7 @@ async function callGeminiSource(parts: Array<Record<string, unknown>>, tools?: A
 }
 
 function extractUrls(value: string) {
-  return Array.from(value.matchAll(/https?:\/\/[^\\s<>()]+/gi)).map(match=>match[0].replace(/[),.;!?]+$/,'')).filter((url,index,all)=>all.indexOf(url)===index).slice(0,3);
+  return Array.from(value.matchAll(/https?:\/\/[^\s<>()]+/gi)).map(match=>match[0].replace(/[),.;!?]+$/,'')).filter((url,index,all)=>all.indexOf(url)===index).slice(0,3);
 }
 
 async function resolveExternalSource(post: string, imageDataUrl?: string) {
