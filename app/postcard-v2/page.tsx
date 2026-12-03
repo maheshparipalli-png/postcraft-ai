@@ -103,7 +103,7 @@ export default function PostCardV2Page() {
               Turn anything interesting into a LinkedIn post.
             </h1>
             <p className="mt-5 max-w-xl text-base leading-7 text-neutral-600">
-              Paste an article, YouTube link, or text. PostCraft extracts the source, finds the strongest angle, and creates a concise LinkedIn-ready draft.
+              Paste an article, YouTube, X, or Instagram URL, or paste the source text. PostCraft extracts what is accessible, finds the strongest angle, and creates a concise LinkedIn-ready draft.
             </p>
 
             <div className="mt-8 flex flex-wrap gap-2">
@@ -116,7 +116,7 @@ export default function PostCardV2Page() {
 
             <div className="mt-5">
               {sourceType === "url" && (
-                <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste an article or YouTube URL…" className="w-full rounded-xl border border-neutral-300 bg-white px-4 py-4 text-sm outline-none focus:border-neutral-900" />
+                <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste an article, YouTube, X, or Instagram URL…" className="w-full rounded-xl border border-neutral-300 bg-white px-4 py-4 text-sm outline-none focus:border-neutral-900" />
               )}
               {sourceType === "text" && (
                 <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the content here…" className="min-h-[300px] w-full resize-y rounded-xl border border-neutral-300 bg-white px-4 py-4 text-sm leading-6 outline-none focus:border-neutral-900" />
