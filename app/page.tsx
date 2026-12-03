@@ -737,16 +737,6 @@ async function analyzeManualSource() {
                 <div className="flex items-center gap-5">
                   <button onClick={copyPost} disabled={!post.trim()} className="border-b border-neutral-900 pb-1 text-sm font-medium hover:pr-2 disabled:cursor-not-allowed disabled:border-neutral-300 disabled:text-neutral-400">{copied ? "Copied" : "Copy post -"}</button>
                   <button onClick={savePost} disabled={saveLoading || !post.trim()} className="border-b border-neutral-900 pb-1 text-sm font-medium hover:pr-2 disabled:cursor-not-allowed disabled:border-neutral-300 disabled:text-neutral-400">{saveLoading ? "Updating..." : "Update post -"}</button>
-                  <button
-                 type="button"
-                 onClick={() => {
-                   document.getElementById("source-intake")?.scrollIntoView({ behavior: "smooth", block: "center" });
-                   window.setTimeout(() => document.getElementById("source-url-input")?.focus(), 350);
-                 }}
-                 className="rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:text-neutral-900"
-               >
-                 Add source
-               </button>
                {linkedinConnected ? (
                     <button onClick={publishToLinkedIn} disabled={linkedinLoading || !post.trim()} className="border-b border-neutral-900 pb-1 text-sm font-medium hover:pr-2 disabled:cursor-not-allowed disabled:border-neutral-300 disabled:text-neutral-400">{linkedinLoading ? "Publishing..." : "Publish to LinkedIn -"}</button>
                   ) : (
@@ -904,6 +894,16 @@ async function analyzeManualSource() {
                 <Link href="/workspace" className="text-xs text-neutral-500 transition hover:text-neutral-900">Workspace</Link>
                 <Link href="/billing" className="text-xs text-neutral-500 transition hover:text-neutral-900">Billing</Link>
               </nav>
+               <button
+                 type="button"
+                 onClick={() => {
+                   document.getElementById("source-intake")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                   window.setTimeout(() => document.getElementById("source-url-input")?.focus(), 350);
+                 }}
+                 className="rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 transition hover:border-neutral-900 hover:text-neutral-900"
+               >
+                 Add source
+               </button>
               {linkedinConnected ? (
                 <details className="relative">
                   <summary className="cursor-pointer list-none rounded-full bg-green-100 px-3 py-1.5 text-xs font-medium text-green-700">
@@ -947,7 +947,7 @@ async function analyzeManualSource() {
             <p className="mt-7 max-w-xl text-base leading-7 text-neutral-600">Start with a story. PostCraft thinks through the source, finds the editorial opportunity, and moves it into PostCard when you are ready.</p>
           </div>
 
-          <div className="mt-10 max-w-4xl border-y border-neutral-300/80 py-7">
+          <div id="source-intake" className="mt-10 max-w-4xl border-y border-neutral-300/80 py-7">
             <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">ADD A SOURCE</div>
             <div className="mt-3 flex flex-col gap-3 sm:flex-row">
               <input
@@ -962,6 +962,7 @@ async function analyzeManualSource() {
                 type="url"
                 inputMode="url"
                 placeholder="Paste an article or YouTube URL"
+                id="source-url-input"
                 aria-label="Source URL"
                 className="min-w-0 flex-1 rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-neutral-900"
               />
