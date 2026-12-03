@@ -49,7 +49,7 @@ async function callGemini(prompt:string) {
 
 async function extractImageText(imageDataUrl:string) {
   const apiKey=Deno.env.get('GEMINI_API_KEY'); if(!apiKey) throw new Error('AI service is not configured.');
-  const match=imageDataUrl.match(/^data:(image\\/[a-z0-9.+-]+);base64,(.+)$/i);
+  const match=imageDataUrl.match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
   if(!match) throw new Error('The pasted image could not be read.');
   const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+MODEL+':generateContent?key='+apiKey,{
     method:'POST',
