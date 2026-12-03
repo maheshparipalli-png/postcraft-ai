@@ -64,7 +64,10 @@ async function extractImageText(imageDataUrl:string) {
   });
   const data=await response.json().catch(()=>({}));
   if(!response.ok) throw new Error(data?.error?.message||'Image text extraction failed.');
-  const text=data?.candidates?.[0]?.content?.parts?.map((part:any)=>part?.text||'').join(' ').trim();
+  const text=data?.candidates?.[0]?.content?.parts?.map((part: unknown) => {
+    if (typeof part !== 'object' || part === null || !('text' in part)) return '';
+    return typeof part.text === 'string' ? part.text : '';
+  }).join(' ').trim();
   if(!text) throw new Error('No readable post text was found in the image.');
   return text;
 }
