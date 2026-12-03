@@ -1,186 +1,202 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { ClipboardEvent } from "react";
+import { useRef, useState } from "react";
 import CommentCard from "./components/CommentCard";
-import CommentControls from "./components/CommentControls";
-import CommentInput from "./components/CommentInput";
 import MyWordsRefiner from "./components/MyWordsRefiner";
-import { generateComments, refineComment, summarizeSource } from "./lib/api";
+import { refineComment } from "./lib/api";
+import { generateCommentIntelligenceV2, type CommentV2Response } from "./lib/v2-api";
 import { addHistory, getFavorites, getHistory, removeFavorite, saveFavorite } from "./lib/storage";
-import type { Attachment, Comment, Depth, HistoryItem, Platform, Position, Style } from "./lib/types";
+import type { Comment, HistoryItem, Position, Style } from "./lib/types";
 
+const intents: Array<[Position, string]> = [
+  ["Agree", "Build on the strongest point"],
+  ["Partially Agree", "Add a useful nuance"],
+  ["Disagree", "Challenge respectfully"],
+  ["Add a Different Perspective", "Bring another angle"],
+  ["Challenge the Assumption", "Test the underlying idea"],
+  ["Ask a Question", "Move the conversation forward"],
+];
+
+const styles: Style[] = ["Natural", "Thought-Provoking", "Bold", "Witty", "Storytelling", "Crunchy"];
+const lengths = ["Quick", "Standard", "Thoughtful"] as const;
+
+function firstUrl(value: string) {
+  const match = value.split(/\s+/).find(part => part.startsWith("https://") || part.startsWith("http://"));
+  return match?.replace(/[),.;!?]+$/, "") || "";
+}
 
 function readFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Unable to read file."));
-    reader.onerror = () => reject(new Error("Unable to read file."));
+    reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Unable to read the image."));
+    reader.onerror = () => reject(new Error("Unable to read the image."));
     reader.readAsDataURL(file);
   });
 }
 
-function SectionTitle({
-  eyebrow,
-  title,
-}: {
-  eyebrow: string;
-  title: string;
-}) {
-  return (
-    <div className="mb-4">
-      <p className="text-xs font-medium uppercase tracking-[0.18em] text-white/45">
-        {eyebrow}
-      </p>
-      <h2 className="mt-1 text-xl font-semibold text-white">{title}</h2>
-    </div>
-  );
+function label(value?: string) {
+  return (value || "").replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase());
 }
 
-function Empty({ text }: { text: string }) {
-  return (
-    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-sm text-white/50">
-      {text}
-    </div>
-  );
+function mapV2Comment(item: NonNullable<CommentV2Response["comments"]>[number], index: number): Comment {
+  return {
+    id: crypto.randomUUID(),
+    comment_text: item.comment_text,
+    quality_score: Math.round((item.rank_score ?? 0) * 10),
+    why_it_works: item.why_it_works || null,
+    is_favorite: false,
+  };
 }
+
 export default function CommentPage() {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [platform, setPlatform] = useState<Platform>("LinkedIn");
-  const [position, setPosition] = useState<Position>("Agree");
-  const [selectedStyles, setSelectedStyles] = useState<Style[]>(["Natural"]);
-  const [depth, setDepth] = useState<Depth>("Easy to Understand");
-  const [myWords, setMyWords] = useState("");
-  const [refinedMyWords, setRefinedMyWords] = useState("");
-  const [refiningMyWords, setRefiningMyWords] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [post, setPost] = useState("");
-  const [url, setUrl] = useState("");
-  const [showUrl, setShowUrl] = useState(false);
-  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [imageDataUrl, setImageDataUrl] = useState("");
+  const [imageName, setImageName] = useState("");
+  const [position, setPosition] = useState<Position>("Agree");
+  const [style, setStyle] = useState<Style>("Natural");
+  const [length, setLength] = useState<(typeof lengths)[number]>("Standard");
+  const [voice, setVoice] = useState("");
+  const [useVoice, setUseVoice] = useState(false);
+  const [result, setResult] = useState<CommentV2Response | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(false);
-  const [summaryLoading, setSummaryLoading] = useState(false);
-  const [summary, setSummary] = useState("");
   const [refining, setRefining] = useState<string | null>(null);
-  const [error, setError] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
+  const [error, setError] = useState("");
   const [view, setView] = useState<"generate" | "favorites" | "history">("generate");
   const [favorites, setFavorites] = useState<Comment[]>([]);
   const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [myWords, setMyWords] = useState("");
+  const [refinedMyWords, setRefinedMyWords] = useState("");
+  const [refiningMyWords, setRefiningMyWords] = useState(false);
 
-  useEffect(() => {
+  useState(() => {
     setFavorites(Object.values(getFavorites()).reverse());
     setHistory(getHistory());
-  }, []);
+  });
 
-  function toggleStyle(style: Style) {
-    setSelectedStyles(current =>
-      current.includes(style)
-        ? current.length === 1 ? current : current.filter(item => item !== style)
-        : [...current, style]
-    );
-  }
-
-  async function pasteImageFromClipboard() {
+  async function prepareImage(file: File) {
+    if (!file.type.startsWith("image/")) {
+      setError("Please choose an image file.");
+      return;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      setError("That image is too large. Please use an image under 12 MB.");
+      return;
+    }
     setError("");
-
     try {
-      if (!navigator.clipboard?.read) {
-        setError("Use Ctrl+V inside the post box to paste an image from your clipboard.");
-        return;
-      }
-
-      const items = await navigator.clipboard.read();
-      for (const item of items) {
-        const imageType = item.types.find(type => type.startsWith("image/"));
-        if (!imageType) continue;
-
-        const blob = await item.getType(imageType);
-        await chooseFile(new File([blob], "pasted-image.png", { type: imageType }));
-        return;
-      }
-
-      const text = await navigator.clipboard.readText().catch(() => "");
-      if (text.startsWith("data:image/")) {
-        const response = await fetch(text);
-        const blob = await response.blob();
-        await chooseFile(new File([blob], "pasted-image.png", { type: blob.type || "image/png" }));
-        return;
-      }
-
-      setError("No image found in your clipboard. Copy an image first, then click Paste image.");
-    } catch {
-      setError("Clipboard access was blocked. Click inside the post box and press Ctrl+V after copying the image.");
+      const dataUrl = await readFile(file);
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("Could not read the image."));
+        img.src = objectUrl;
+      });
+      const maxSide = 1500;
+      const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Could not prepare the image.");
+      context.drawImage(img, 0, 0, canvas.width, canvas.height);
+      setImageDataUrl(canvas.toDataURL("image/jpeg", 0.78) || dataUrl);
+      setImageName(file.name || "Pasted image");
+      URL.revokeObjectURL(objectUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not read the image.");
     }
   }
 
-  async function chooseFile(file: File) {
+  function handlePaste(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const imageItem = Array.from(event.clipboardData.items).find(item => item.type.startsWith("image/"));
+    if (imageItem) {
+      const file = imageItem.getAsFile();
+      if (file) {
+        event.preventDefault();
+        void prepareImage(file);
+        return;
+      }
+    }
+    const pastedText = event.clipboardData.getData("text");
+    if (pastedText) {
+      const url = firstUrl(pastedText);
+      if (url) setSourceUrl(url);
+    }
+  }
+
+  function clearImage() {
+    setImageDataUrl("");
+    setImageName("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function resetComposer() {
+    setPost("");
+    setSourceUrl("");
+    clearImage();
+    setPosition("Agree");
+    setStyle("Natural");
+    setLength("Standard");
+    setVoice("");
+    setUseVoice(false);
+    setResult(null);
+    setComments([]);
     setError("");
-    if (file.size > 10 * 1024 * 1024) {
-      setError("File size must be 10 MB or less.");
-      return;
-    }
-    if (!file.type.startsWith("image/") && file.type !== "application/pdf" && file.type !== "text/plain") {
-      setError("Please upload an image, PDF, or TXT file.");
-      return;
-    }
-    try {
-      setAttachment({ name: file.name, type: file.type, data: await readFile(file) });
-    } catch {
-      setError("Unable to read the selected file.");
-    }
+    setCopied(null);
+    setRefining(null);
   }
 
   async function generate() {
     setError("");
-    setSummary("");
-    if (!post.trim() && !url.trim() && !attachment) {
-      setError("Add a post, URL, image, or file before generating comments.");
-      return;
-    }
-    setView("generate");
-    setLoading(true);
+    setResult(null);
     setComments([]);
 
-    try {
-      const generated = await generateComments({ post, url, attachment, platform, position, styles: selectedStyles, depth });
-      setComments(generated);
-      if (!generated.length) {
-        setError("The AI service returned no comments. Please try again.");
-        return;
-      }
-      const item: HistoryItem = {
-        id: crypto.randomUUID(),
-        created_at: new Date().toISOString(),
-        post: post.trim(),
-        url: url.trim(),
-        platform,
-        position,
-        comments: generated,
-      };
-      addHistory(item);
-      setHistory(getHistory());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-    } finally {
-      setLoading(false);
-    }
-  }
+    const detectedUrl = firstUrl(post.trim());
+    const effectiveUrl = detectedUrl || sourceUrl.trim();
 
-  async function summarize() {
-    setError("");
-    if (!post.trim() && !url.trim() && !attachment) {
-      setError("Add a post, URL, image, or file before summarizing.");
+    if (!post.trim() && !imageDataUrl && !effectiveUrl) {
+      setError("Paste a LinkedIn post, paste an image, or add a public LinkedIn link first.");
       return;
     }
-    setSummaryLoading(true);
+
+    setLoading(true);
     try {
-      const result = await summarizeSource({ post, url, attachment, platform, position, styles: selectedStyles, depth });
-      setSummary(result || "No summary was returned.");
+      const response = await generateCommentIntelligenceV2({
+        post: post.trim() || effectiveUrl || "Image source",
+        imageDataUrl,
+        sourceUrl: effectiveUrl,
+        position,
+        style,
+        length,
+        voice: useVoice ? voice : "",
+      });
+
+      const mapped = (response.comments ?? []).map((item, index) => mapV2Comment(item, index));
+      setResult(response);
+      setComments(mapped);
+
+      if (mapped.length) {
+        const item: HistoryItem = {
+          id: crypto.randomUUID(),
+          created_at: new Date().toISOString(),
+          post: post.trim(),
+          url: effectiveUrl,
+          platform: "LinkedIn",
+          position,
+          comments: mapped,
+        };
+        addHistory(item);
+        setHistory(getHistory());
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to summarize the source.");
+      setError(err instanceof Error ? err.message : "Comment Intelligence could not complete the analysis.");
     } finally {
-      setSummaryLoading(false);
+      setLoading(false);
     }
   }
 
@@ -196,8 +212,9 @@ export default function CommentPage() {
 
   function favorite(comment: Comment) {
     const next = !comment.is_favorite;
-    setComments(current => current.map(item => item.id === comment.id ? { ...item, is_favorite: next } : item));
-    if (next) saveFavorite({ ...comment, is_favorite: true });
+    const updated = { ...comment, is_favorite: next };
+    setComments(current => current.map(item => item.id === comment.id ? updated : item));
+    if (next) saveFavorite(updated);
     else removeFavorite(comment.id);
     setFavorites(Object.values(getFavorites()).reverse());
   }
@@ -206,14 +223,15 @@ export default function CommentPage() {
     setError("");
     setRefining(comment.id);
     try {
-      const refined = await refineComment(comment, instruction, platform, { position, styles: selectedStyles, depth });
+      const refined = await refineComment(comment, instruction, "LinkedIn", { position, styles: [style], depth: length === "Thoughtful" ? "High" : length === "Quick" ? "Easy to Understand" : "Medium" });
       if (!refined.comment_text) throw new Error("Refine returned no comment.");
-      setComments(current => current.map(item => item.id === comment.id ? {
-        ...item,
-        comment_text: refined.comment_text || item.comment_text,
-        quality_score: refined.quality_score ?? item.quality_score,
-        why_it_works: refined.why_it_works ?? item.why_it_works,
-      } : item));
+      const updated = {
+        ...comment,
+        comment_text: refined.comment_text,
+        quality_score: refined.quality_score ?? comment.quality_score,
+        why_it_works: refined.why_it_works ?? comment.why_it_works,
+      };
+      setComments(current => current.map(item => item.id === comment.id ? updated : item));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Refine failed.");
     } finally {
@@ -232,108 +250,21 @@ export default function CommentPage() {
     })();
   }
 
-  function resetComposer() {
-    setPlatform("LinkedIn");
-    setPosition("Agree");
-    setSelectedStyles(["Natural"]);
-    setDepth("Easy to Understand");
-    setMyWords("");
-    setRefinedMyWords("");
-    setPost("");
-    setUrl("");
-    setShowUrl(false);
-    setAttachment(null);
-    setComments([]);
-    setSummary("");
-    setError("");
-    setCopied(null);
-    setRefining(null);
-    setRefiningMyWords(false);
-    setSummaryLoading(false);
-    setLoading(false);
-    if (inputRef.current) inputRef.current.value = "";
-  }
-
-  function resetForPastedPost() {
-    setPlatform("LinkedIn");
-    setPosition("Agree");
-    setSelectedStyles(["Natural"]);
-    setDepth("Easy to Understand");
-
-    // A newly pasted post becomes the new source. Remove any previous
-    // URL, uploaded file/image, summary, and generated comments.
-    setUrl("");
-    setShowUrl(false);
-    setAttachment(null);
-    setSummary("");
-    setComments([]);
-    if (inputRef.current) inputRef.current.value = "";
-  }
-
-  async function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    resetForPastedPost();
-
-    const clipboard = event.clipboardData;
-    const directFile = Array.from(clipboard.files).find(file => file.type.startsWith("image/"));
-    if (directFile) {
-      event.preventDefault();
-      await chooseFile(new File([directFile], "pasted-image.png", { type: directFile.type }));
-      return;
-    }
-
-    const imageItem = Array.from(clipboard.items).find(item => item.type.startsWith("image/"));
-    if (imageItem) {
-      const file = imageItem.getAsFile();
-      if (file) {
-        event.preventDefault();
-        await chooseFile(new File([file], "pasted-image.png", { type: file.type }));
-        return;
-      }
-    }
-
-    // Some browsers/apps put copied images into HTML as a data URL instead
-    // of exposing an image clipboard item.
-    const htmlItem = Array.from(clipboard.items).find(item => item.type === "text/html");
-    if (htmlItem) {
-      const html = await new Promise<string>(resolve => htmlItem.getAsString(resolve));
-      const match = html.match(/<img[^>]+src=["'](data:image\/[^"']+)["']/i);
-      if (match?.[1]) {
-        event.preventDefault();
-        try {
-          const response = await fetch(match[1]);
-          const blob = await response.blob();
-          await chooseFile(new File([blob], "pasted-image.png", { type: blob.type || "image/png" }));
-        } catch {
-          setError("The copied image could not be read. Please try Ctrl+V again or use Paste image.");
-        }
-      }
-    }
-  }
-
   async function refineMyWords() {
     const draft = myWords.trim();
     if (!draft) {
       setError("Write your comment first.");
       return;
     }
-
     setError("");
     setRefiningMyWords(true);
-
     try {
       const refined = await refineComment(
-        {
-          id: "my-words",
-          comment_text: draft,
-          quality_score: 0,
-          why_it_works: null,
-          is_favorite: false,
-        },
+        { id: "my-words", comment_text: draft, quality_score: 0, why_it_works: null, is_favorite: false },
         "Refine this comment while preserving my exact meaning, point of view, and personal voice. Do not introduce new ideas or arguments. Make it natural, clear, concise, and easy to understand.",
-        platform,
-        { position, styles: selectedStyles, depth }
+        "LinkedIn",
+        { position, styles: [style], depth: length === "Thoughtful" ? "High" : length === "Quick" ? "Easy to Understand" : "Medium" }
       );
-
       if (!refined.comment_text) throw new Error("AI returned no refined comment.");
       setRefinedMyWords(refined.comment_text);
     } catch (err) {
@@ -356,52 +287,45 @@ export default function CommentPage() {
 
   function loadHistoryItem(item: HistoryItem) {
     setPost(item.post);
-    setUrl(item.url);
-    setPlatform(item.platform);
+    setSourceUrl(item.url);
     setPosition(item.position);
     setComments(item.comments);
+    setResult(null);
     setView("generate");
     setError("");
   }
 
-  const visibleComments = view === "favorites" ? favorites : comments;
-
   return (
     <main className="min-h-screen bg-[#f7f6f2] text-neutral-950">
-      <div className="mx-auto max-w-5xl px-4 pb-16 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">
         <header className="border-b border-neutral-300/80 py-8">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-start justify-between gap-4">
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-[.22em] text-neutral-500">Ninety6 AI</div>
+              <div className="text-[10px] font-semibold uppercase tracking-[.22em] text-neutral-500">Ninety6 AI · LinkedIn</div>
               <h1 className="mt-1 font-serif text-3xl font-semibold tracking-[-.04em]">COMMENT</h1>
-              <p className="mt-1 text-sm text-neutral-500">Make your point count.</p>
+              <p className="mt-2 text-sm text-neutral-500">Understand the post first. Find a real reason to respond. Then write.</p>
             </div>
-            <div className="rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-500">Guest Mode</div>
+            <div className="rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-500">Comment Intelligence V2</div>
           </div>
         </header>
 
-        <section className="py-10">
-          <h2 className="font-serif text-4xl tracking-[-.045em] sm:text-5xl">Say what you mean. Better.</h2>
-          <p className="mt-4 max-w-2xl text-sm leading-6 text-neutral-600">Paste a post to get five thoughtful angles, or write your own comment and let AI refine it without changing your point of view.</p>
-        </section>
-
-        <nav className="mb-6 flex flex-wrap gap-2 border-b border-neutral-200 pb-3">
+        <nav className="mb-8 flex flex-wrap gap-2 border-b border-neutral-200 py-4">
           {(["generate", "favorites", "history"] as const).map(item => (
             <button key={item} type="button" onClick={() => setView(item)}
               className={view === item ? "rounded-full bg-neutral-900 px-4 py-2 text-xs font-semibold text-white" : "rounded-full border border-neutral-300 bg-white px-4 py-2 text-xs font-medium text-neutral-600"}>
-              {item === "generate" ? "Generate" : item === "favorites" ? `Favorites (${favorites.length})` : `History (${history.length})`}
+              {item === "generate" ? "Comment" : item === "favorites" ? \`Favorites (\${favorites.length})\` : \`History (\${history.length})\`}
             </button>
           ))}
         </nav>
 
         {view === "history" ? (
           <section className="space-y-3">
-            <SectionTitle eyebrow="Recent" title="Generation history" />
-            {history.length === 0 ? <Empty text="Your recent generations will appear here." /> : history.map(item => (
+            <SectionTitle eyebrow="Recent" title="Comment history" />
+            {history.length === 0 ? <Empty text="Your recent LinkedIn comment generations will appear here." /> : history.map(item => (
               <button key={item.id} type="button" onClick={() => loadHistoryItem(item)}
                 className="block w-full border border-neutral-200 bg-white p-5 text-left hover:border-neutral-900">
                 <div className="flex items-center justify-between gap-4">
-                  <div className="text-xs font-semibold">{item.platform} · {item.position}</div>
+                  <div className="text-xs font-semibold">LinkedIn · {item.position}</div>
                   <div className="text-[10px] text-neutral-400">{new Date(item.created_at).toLocaleString()}</div>
                 </div>
                 <p className="mt-2 line-clamp-2 text-sm text-neutral-700">{item.post || item.url || "Attached source"}</p>
@@ -412,7 +336,7 @@ export default function CommentPage() {
         ) : view === "favorites" ? (
           <section className="space-y-4">
             <SectionTitle eyebrow="Saved" title="Favorite comments" />
-            {favorites.length === 0 ? <Empty text="Save a comment and it will stay here in Guest Mode." /> : favorites.map(comment => (
+            {favorites.length === 0 ? <Empty text="Save a comment and it will stay here." /> : favorites.map(comment => (
               <CommentCard key={comment.id} comment={comment} copied={copied === comment.id} refining={refining === comment.id}
                 onCopy={() => void copyComment(comment)} onFavorite={() => favorite(comment)}
                 onRefine={instruction => void refine(comment, instruction)} onShare={() => share(comment)} />
@@ -420,54 +344,128 @@ export default function CommentPage() {
           </section>
         ) : (
           <>
-            <CommentControls platform={platform} position={position} selectedStyles={selectedStyles} depth={depth}
-              setPlatform={setPlatform} setPosition={setPosition} toggleStyle={toggleStyle} setDepth={setDepth} />
+            <section className="grid gap-8 py-6 lg:grid-cols-[1.05fr_.95fr]">
+              <div>
+                <SectionTitle eyebrow="1 · Source" title="Paste the LinkedIn post" />
+                <div className="border border-neutral-200 bg-white">
+                  <textarea value={post}
+                    onChange={e => { setPost(e.target.value); setSourceUrl(firstUrl(e.target.value)); }}
+                    onPaste={handlePaste}
+                    placeholder="Paste the full LinkedIn post, a public LinkedIn link, or paste a screenshot/image here…"
+                    className="min-h-[300px] w-full resize-y border-0 bg-white p-5 text-sm leading-6 outline-none focus:ring-0" />
+                  <div className="flex flex-wrap items-center gap-2 border-t border-neutral-100 px-4 py-3">
+                    <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const file = e.target.files?.[0]; if (file) void prepareImage(file); }} />
+                    <button type="button" onClick={() => fileInputRef.current?.click()} className="border border-neutral-300 px-3 py-2 text-xs font-semibold hover:border-neutral-900">Add image</button>
+                    <span className="text-[11px] text-neutral-400">You can also paste a screenshot directly into the box.</span>
+                    {sourceUrl && <span className="w-full truncate text-xs text-neutral-500"><strong>Link detected:</strong> {sourceUrl}</span>}
+                  </div>
+                  {imageDataUrl && (
+                    <div className="border-t border-neutral-100 p-4">
+                      <div className="mb-2 flex items-center justify-between gap-3">
+                        <span className="text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-400">Image source · {imageName || "Pasted image"}</span>
+                        <button type="button" onClick={clearImage} className="text-xs font-semibold text-neutral-600 underline">Remove</button>
+                      </div>
+                      <img src={imageDataUrl} alt="LinkedIn source preview" className="max-h-72 max-w-full border border-neutral-200 object-contain" />
+                    </div>
+                  )}
+                </div>
+              </div>
 
-            <CommentInput
-              post={post}
-              url={url}
-              showUrl={showUrl}
-              attachment={attachment}
-              inputRef={inputRef}
-              loading={loading}
-              summaryLoading={summaryLoading}
-              summary={summary}
-              onPostChange={setPost}
-              onPaste={handlePaste}
-              onPasteImage={() => void pasteImageFromClipboard()}
-              onReset={resetComposer}
-              onToggleUrl={() => setShowUrl(v => !v)}
-              onUrlChange={setUrl}
-              onChooseFile={file => void chooseFile(file)}
-              onRemoveAttachment={() => { setAttachment(null); if (inputRef.current) inputRef.current.value = ""; }}
-              onSummarize={() => void summarize()}
-              onGenerate={() => void generate()}
-            />
+              <div>
+                <SectionTitle eyebrow="2 · Response" title="Choose how you want to contribute" />
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {intents.map(([value, text]) => (
+                    <button key={value} type="button" onClick={() => setPosition(value)}
+                      className={position === value ? "border border-neutral-900 bg-neutral-900 px-3 py-3 text-left text-xs font-semibold text-white" : "border border-neutral-200 bg-white px-3 py-3 text-left text-xs text-neutral-600 hover:border-neutral-900"}>
+                      {text}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="mt-4 border border-neutral-200 bg-white p-5">
+                  <div className="text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-400">Style</div>
+                  <div className="mt-3 flex flex-wrap gap-2">{styles.map(item => <Chip key={item} active={style === item} onClick={() => setStyle(item)}>{item}</Chip>)}</div>
+                </div>
+
+                <div className="mt-4 border border-neutral-200 bg-white p-5">
+                  <div className="text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-400">Length</div>
+                  <div className="mt-3 flex flex-wrap gap-2">{lengths.map(item => <Chip key={item} active={length === item} onClick={() => setLength(item)}>{item}</Chip>)}</div>
+                </div>
+
+                <div className="mt-4 border border-neutral-200 bg-white p-5">
+                  <label className="flex items-center gap-2 text-xs text-neutral-700">
+                    <input type="checkbox" checked={useVoice} onChange={e => setUseVoice(e.target.checked)} />
+                    Use my writing voice
+                  </label>
+                  {useVoice && <textarea value={voice} onChange={e => setVoice(e.target.value)} placeholder="Paste 2–3 examples of comments you would actually write. V2 will not invent personal experience." className="mt-3 min-h-28 w-full border border-neutral-200 bg-neutral-50 p-3 text-xs leading-5 outline-none focus:border-neutral-900" />}
+                </div>
+
+                <div className="mt-4 flex gap-2">
+                  <button type="button" onClick={resetComposer} disabled={loading} className="border border-neutral-300 bg-white px-4 py-3 text-xs font-semibold hover:border-neutral-900 disabled:opacity-50">Reset</button>
+                  <button type="button" disabled={loading} onClick={() => void generate()} className="flex-1 bg-neutral-900 px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                    {loading ? "Understanding the post and finding real response opportunities…" : "Generate comments"}
+                  </button>
+                </div>
+              </div>
+            </section>
 
             <MyWordsRefiner
               draft={myWords}
               refined={refinedMyWords}
               loading={refiningMyWords}
-              onDraftChange={value => {
-                setMyWords(value);
-                setRefinedMyWords("");
-              }}
+              onDraftChange={value => { setMyWords(value); setRefinedMyWords(""); }}
               onRefine={() => void refineMyWords()}
               onCopy={() => void copyRefinedMyWords()}
             />
 
             {error && <div className="mt-6 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
 
-            {visibleComments.length > 0 && (
-              <section className="mt-10">
-                <div className="mb-4 flex items-end justify-between">
-                  <div><div className="text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-400">Generated</div><h2 className="mt-1 font-serif text-3xl">Your comments</h2></div>
-                  <span className="text-xs text-neutral-500">{visibleComments.length} options</span>
-                </div>
-                <div className="space-y-4">
-                  {visibleComments.map(comment => <CommentCard key={comment.id} comment={comment} copied={copied === comment.id} refining={refining === comment.id}
-                    onCopy={() => void copyComment(comment)} onFavorite={() => favorite(comment)}
-                    onRefine={instruction => void refine(comment, instruction)} onShare={() => share(comment)} />)}
+            {result && (
+              <section className="border-t border-neutral-300 pt-10">
+                <div className="grid gap-8 lg:grid-cols-[.8fr_1.2fr]">
+                  <aside className="space-y-4">
+                    <Panel title="Post intelligence">
+                      <div className="text-xs font-semibold uppercase tracking-[.12em] text-neutral-400">{label(result.analysis?.postType)}</div>
+                      <p className="mt-3 text-sm leading-6 text-neutral-700">{result.analysis?.coreMessage || "No core message returned."}</p>
+                      <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
+                        <div><span className="text-neutral-400">Tone</span><div className="mt-1 font-medium">{result.analysis?.emotionalTone || "—"}</div></div>
+                        <div><span className="text-neutral-400">Author intent</span><div className="mt-1 font-medium">{result.analysis?.authorIntent || "—"}</div></div>
+                      </div>
+                    </Panel>
+                    <Panel title="Why respond?">
+                      {result.opportunities?.length ? <div className="space-y-3">{result.opportunities.map((item, i) => (
+                        <div key={i} className="border-l-2 border-neutral-300 pl-3">
+                          <div className="text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-400">{label(item.type)}</div>
+                          <p className="mt-1 text-xs leading-5 text-neutral-700">{item.contribution}</p>
+                        </div>
+                      ))}</div> : <p className="text-sm text-neutral-500">{result.message || "No strong response opportunity found."}</p>}
+                    </Panel>
+                  </aside>
+
+                  <div>
+                    <div className="mb-4 flex items-end justify-between">
+                      <div><div className="text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-400">3 · Human review</div><h2 className="mt-1 font-serif text-3xl">Best responses</h2></div>
+                      <span className="text-xs text-neutral-500">{comments.length} options</span>
+                    </div>
+
+                    {result.noStrongOpportunity ? (
+                      <div className="border border-neutral-200 bg-white p-8">
+                        <div className="text-sm font-semibold">No strong comment opportunity.</div>
+                        <p className="mt-2 text-sm leading-6 text-neutral-500">{result.message || "Comment Intelligence chose not to manufacture a response."}</p>
+                      </div>
+                    ) : comments.length === 0 ? (
+                      <div className="border border-neutral-200 bg-white p-8">
+                        <div className="text-sm font-semibold">No response passed the quality gate.</div>
+                        <p className="mt-2 text-sm leading-6 text-neutral-500">That is intentional. Try a different response angle or a clearer source.</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        {comments.map(comment => <CommentCard key={comment.id} comment={comment} copied={copied === comment.id} refining={refining === comment.id}
+                          onCopy={() => void copyComment(comment)} onFavorite={() => favorite(comment)}
+                          onRefine={instruction => void refine(comment, instruction)} onShare={() => share(comment)} />)}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </section>
             )}
@@ -478,3 +476,18 @@ export default function CommentPage() {
   );
 }
 
+function SectionTitle({ eyebrow, title }: { eyebrow: string; title: string }) {
+  return <div className="mb-4"><p className="text-xs font-medium uppercase tracking-[0.18em] text-white/45 text-neutral-400">{eyebrow}</p><h2 className="mt-1 text-xl font-semibold text-neutral-950">{title}</h2></div>;
+}
+
+function Empty({ text }: { text: string }) {
+  return <div className="rounded-2xl border border-neutral-200 bg-white p-6 text-sm text-neutral-500">{text}</div>;
+}
+
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return <button type="button" onClick={onClick} className={active ? "rounded-full bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-white" : "rounded-full border border-neutral-300 bg-white px-3.5 py-2 text-xs text-neutral-600 hover:border-neutral-900"}>{children}</button>;
+}
+
+function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+  return <div className="border border-neutral-200 bg-white p-5"><div className="mb-3 text-[10px] font-semibold uppercase tracking-[.16em] text-neutral-400">{title}</div>{children}</div>;
+}
