@@ -141,8 +141,8 @@ export default function PostCardV2Page() {
               <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-neutral-400">02 · Format</div>
               <div className="mt-4 flex flex-wrap gap-2">
                 {formats.map((item) => (
-                  <button key={item.id} onClick={() => setFormat(item.id)} className={`rounded-full border px-3 py-2 text-xs ${format === item.id ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white"}`}>
-                    {item.label}
+                  <button key={item.id} disabled={item.id !== "auto"} onClick={() => setFormat(item.id)} className={`rounded-full border px-3 py-2 text-xs ${item.id !== "auto" ? "cursor-not-allowed border-neutral-200 bg-neutral-50 text-neutral-400" : format === item.id ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white"}`}>
+                    {item.label}{item.id !== "auto" ? " · soon" : ""}
                   </button>
                 ))}
               </div>
