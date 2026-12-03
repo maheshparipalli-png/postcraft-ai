@@ -38,7 +38,7 @@ async function youtubeSource(url: string): Promise<PostCardSource> {
 
   const html = await page.text();
   const titleMatch = html.match(/<title>([\s\S]*?)<\/title>/i);
-  const title = decode(titleMatch?.[1] || "YouTube video").replace(/\s*-s*YouTube\s*$/i, "").trim();
+  const title = decode(titleMatch?.[1] || "YouTube video").replace(/\s*-\s*YouTube\s*$/i, "").trim();
 
   const captionMatch = html.match(/"captionTracks":(\[[\s\S]*?\])[,}]/);
   if (!captionMatch) {
@@ -85,7 +85,7 @@ export async function resolvePostCardSource(input: {
     if (yt) return youtubeSource(url);
 
     let hostname = "";
-    try { hostname = new URL(url).hostname.toLowerCase().replace(/^www\\./, ""); } catch {}
+    try { hostname = new URL(url).hostname.toLowerCase().replace(/^www\./, ""); } catch {}
     const socialType = hostname === "x.com" || hostname === "twitter.com" ? "x" : hostname === "instagram.com" ? "instagram" : "url";
 
     const verified = await verifySourceUrl(url);
