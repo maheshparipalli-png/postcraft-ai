@@ -32,6 +32,14 @@ async function getProvider() {
   return {baseUrl,model:typeof data.model==='string'&&data.model.trim()?data.model.trim():'auto:smart',apiKey:await decrypt(data.encrypted_api_key,secret)};
 }
 
+function normalizeCommentPunctuation(value: string) {
+  return value
+    .replace(/\\u2014/g, '-')
+    .replace(/\\u2013/g, '-')
+    .replace(/—/g, ',')
+    .replace(/–/g, '-');
+}
+
 function parseJson(text: string) {
   const cleaned=text.replace(/^\s*\`\`\`(?:json)?\s*/i,'').replace(/\s*\`\`\`\s*$/i,'').trim();
   const start=cleaned.search(/[\[{]/); if(start<0) throw new Error('AI response did not contain JSON.');
@@ -157,6 +165,9 @@ Deno.serve(async request => {
     if(!source) return new Response(JSON.stringify({error:'A post, image, or public link is required.',request_id:requestId}),{status:400,headers:{...corsHeaders,'Content-Type':'application/json'}});
     if(source.length>60000) source=source.slice(0,60000);
     const result=await runCommentIntelligenceV2({source,llmJson,voice:body.voice??null,position:body.position??'best',style:body.style??'Natural',length:body.length??'Standard',maxCandidates:8});
+    if (Array.isArray(result?.comments)) {
+      result.comments = result.comments.map((comment:any) => ({...comment, comment_text: typeof comment?.comment_text === 'string' ? normalizeCommentPunctuation(comment.comment_text) : comment?.comment_text}));
+    }
     return new Response(JSON.stringify(result),{status:200,headers:{...corsHeaders,'Content-Type':'application/json','X-Request-ID':requestId}});
   } catch(error) {
     console.error('Comment Intelligence V2 failed',{requestId,error:error instanceof Error?error.message:String(error)});
