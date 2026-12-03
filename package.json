@@ -1,34 +1,34 @@
 {
-  "name": "postcraft-ai",
-  "version": "0.1.0",
-  "private": true,
-  "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint",
-    "test": "node --test supabase/functions/commentcraft-ai/tests/prompt.test.mjs lib/idea-radar/category-intelligence.test.mjs lib/idea-radar/category-golden-set.test.mjs lib/idea-radar/topic-intelligence.test.mjs lib/idea-radar/topic-golden-set.test.mjs lib/idea-radar/trend-intelligence.test.mjs lib/idea-radar/discovery-intelligence.test.mjs",
-    "evaluate:idea-radar": "node scripts/evaluate-idea-radar-categories.mjs",
-    "evaluate:idea-radar:topics": "node scripts/evaluate-idea-radar-topics.mjs",
-    "backfill:idea-radar:topics": "node scripts/backfill-idea-radar-topics.mjs",
-    "backfill:idea-radar:temporal-events": "node scripts/backfill-temporal-events.mjs"
-  },
-  "dependencies": {
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.116.0",
-    "next": "16.3.4",
-    "sharp": "^0.35.4",
-    "react": "19.2.8",
-    "react-dom": "19.2.8"
-  },
-  "devDependencies": {
-    "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^9",
-    "eslint-config-next": "16.3.4",
-    "tailwindcss": "^4",
-    "typescript": "^5"
-  }
+    "name":  "postcraft-ai",
+    "version":  "0.1.0",
+    "private":  true,
+    "scripts":  {
+                    "dev":  "next dev",
+                    "build":  "next build",
+                    "start":  "next start",
+                    "lint":  "eslint",
+                    "test":  "node --test supabase/functions/commentcraft-ai/tests/prompt.test.mjs supabase/functions/commentcraft-ai/tests/intelligence-v2.test.mjs lib/comment-intelligence-v2/index.test.mjs lib/idea-radar/category-intelligence.test.mjs lib/idea-radar/category-golden-set.test.mjs lib/idea-radar/topic-intelligence.test.mjs lib/idea-radar/topic-golden-set.test.mjs lib/idea-radar/trend-intelligence.test.mjs lib/idea-radar/discovery-intelligence.test.mjs",
+                    "evaluate:idea-radar":  "node scripts/evaluate-idea-radar-categories.mjs",
+                    "evaluate:idea-radar:topics":  "node scripts/evaluate-idea-radar-topics.mjs",
+                    "backfill:idea-radar:topics":  "node scripts/backfill-idea-radar-topics.mjs",
+                    "backfill:idea-radar:temporal-events":  "node scripts/backfill-temporal-events.mjs"
+                },
+    "dependencies":  {
+                         "@supabase/ssr":  "^0.12.7",
+                         "@supabase/supabase-js":  "^2.116.0",
+                         "next":  "16.3.4",
+                         "sharp":  "^0.35.4",
+                         "react":  "19.2.8",
+                         "react-dom":  "19.2.8"
+                     },
+    "devDependencies":  {
+                            "@tailwindcss/postcss":  "^4",
+                            "@types/node":  "^20",
+                            "@types/react":  "^19",
+                            "@types/react-dom":  "^19",
+                            "eslint":  "^9",
+                            "eslint-config-next":  "16.3.4",
+                            "tailwindcss":  "^4",
+                            "typescript":  "^5"
+                        }
 }
