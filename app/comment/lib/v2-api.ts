@@ -1,0 +1,57 @@
+export type CommentV2Result = {
+  comment_text: string;
+  why_it_works?: string;
+  rank_score?: number;
+  opportunity?: { type?: string; target?: string; contribution?: string; rationale?: string; confidence?: number };
+};
+
+export type CommentV2Response = {
+  version?: string;
+  noStrongOpportunity?: boolean;
+  message?: string;
+  analysis?: {
+    postType?: string;
+    coreMessage?: string;
+    emotionalTone?: string;
+    authorIntent?: string;
+    keyClaims?: string[];
+    tensions?: string[];
+    openQuestions?: string[];
+  };
+  opportunities?: Array<{ type?: string; target?: string; contribution?: string; rationale?: string; confidence?: number }>;
+  comments?: CommentV2Result[];
+  requestId?: string;
+};
+
+export async function generateCommentIntelligenceV2(input: {
+  post: string;
+  imageDataUrl?: string;
+  sourceUrl?: string;
+  position: string;
+  style: string;
+  length: string;
+  voice?: string;
+}): Promise<CommentV2Response> {
+  const response = await fetch("/api/commentcraft-ai-v2", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      post: input.post.trim(),
+      imageDataUrl: input.imageDataUrl || undefined,
+      sourceUrl: input.sourceUrl || undefined,
+      platform: "linkedin",
+      position: input.position,
+      style: input.style,
+      length: input.length,
+      voice: input.voice?.trim() || "",
+    }),
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 429) throw new Error("AI usage limit reached. Please try again later.");
+    if (response.status === 503) throw new Error("The AI service is temporarily busy. Please try again.");
+    throw new Error(data?.error || "Unable to complete Comment Intelligence.");
+  }
+  return data as CommentV2Response;
+}

@@ -206,7 +206,7 @@ export async function getYouTubeTranscript(
     const tracks = playerResponse?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
     if (Array.isArray(tracks) && tracks.length) {
       const preferred =
-        tracks.find((track: any) => String(track?.languageCode || "").toLowerCase() === "en") ||
+        tracks.find((track: { languageCode?: string }) => String(track?.languageCode || "").toLowerCase() === "en") ||
         tracks[0];
       if (typeof preferred?.baseUrl === "string") {
         try {
