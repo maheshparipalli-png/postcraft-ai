@@ -274,7 +274,7 @@ async function analyzeManualSource() {
     setManualSourceLoading(true);
     setError("");
 
-    const hostname = parsed.hostname.replace(/^www\\./i, "");
+    const hostname = parsed.hostname.replace(/^www\./i, "");
     const manualIdea: Idea = {
       title: "Source URL",
       description: "",
@@ -289,7 +289,6 @@ async function analyzeManualSource() {
 
     try {
       await selectIdea(manualIdea);
-      setManualSourceUrl("");
     } finally {
       setManualSourceLoading(false);
     }
@@ -406,7 +405,13 @@ async function analyzeManualSource() {
           source?: string;
           url?: string;
           publishedAt?: string;
+          summary?: string;
           content?: string;
+          contentSource?: SourceProvenance["contentSource"];
+          transcriptStatus?: SourceProvenance["transcriptStatus"];
+          transcriptMethod?: SourceProvenance["transcriptMethod"];
+          transcriptConfidence?: SourceProvenance["transcriptConfidence"];
+          transcriptLanguage?: SourceProvenance["transcriptLanguage"];
         };
         post?: string;
         selectedAngle?: { angle?: string; why?: string; evidence?: string };
@@ -501,7 +506,13 @@ async function analyzeManualSource() {
             source?: string;
             url?: string;
             publishedAt?: string;
+            summary?: string;
             content?: string;
+            contentSource?: SourceProvenance["contentSource"];
+            transcriptStatus?: SourceProvenance["transcriptStatus"];
+            transcriptMethod?: SourceProvenance["transcriptMethod"];
+            transcriptConfidence?: SourceProvenance["transcriptConfidence"];
+            transcriptLanguage?: SourceProvenance["transcriptLanguage"];
           };
           post?: string;
           selectedAngle?: { angle?: string; why?: string; evidence?: string };
