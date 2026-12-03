@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { runCommentIntelligenceV2 } from '../_shared/comment-intelligence-v2/runtime.mjs';
+import { runCommentIntelligenceV2 } from '../../_shared/comment-intelligence-v2/runtime.mjs';
 
 function fakeLLM(responses) {
   let index = 0;
