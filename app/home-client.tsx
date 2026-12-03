@@ -360,6 +360,9 @@ async function analyzeManualSource() {
         template: "story",
         source: newsSource || selectedIdea.source || "PostCraft Discover",
         sourceUrl: sourceUrl || selectedIdea.url || "",
+        sourceTitle: newsTitle || selectedIdea.title || "",
+        sourceSummary: verifiedSummary || "",
+        sourceProvenance: sourceProvenance || null,
         origin: "discover",
       }),
     );
