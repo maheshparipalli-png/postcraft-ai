@@ -367,7 +367,7 @@ export async function verifySourceUrl(url: string): Promise<VerifiedSource> {
       verified: true,
       url: isYouTubeUrl(trimmedUrl) ? trimmedUrl : finalUrl,
       title,
-      source: source || "YouTube",
+      source: "YouTube",
       publishedAt: extractDate(html),
       summary,
       content: usableTranscript ? transcript.text! : summary || title,

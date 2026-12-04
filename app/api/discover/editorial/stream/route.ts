@@ -3,6 +3,7 @@ import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialDraft, generateEditorialCardPoints } from "@/lib/ai/editorial";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
 import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
+import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -77,6 +78,14 @@ export async function POST(request: Request) {
         url,
         error: error instanceof Error ? error.message : String(error),
       });
+    }
+
+    if (isYouTubeUrl(url) && verified?.contentSource !== "youtube_transcript") {
+      return NextResponse.json({
+        error: "PostCraft could not retrieve a usable transcript for this YouTube video. Please retry transcript extraction before generating a LinkedIn post.",
+        transcriptStatus: verified?.transcriptStatus || "unavailable",
+        transcriptMethod: verified?.transcriptMethod || "none",
+      }, { status: 422 });
     }
 
     const story = {

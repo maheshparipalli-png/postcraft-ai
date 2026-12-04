@@ -187,7 +187,7 @@ type RankedAngle = Angle & {
 
 function angleLooksLikeSummary(angle: Angle, story: Story) {
   const storyTerms = new Set(
-    normalizeAngleText(story.headline + " " + story.summary)
+    normalizeAngleText(story.headline + " " + story.summary + " " + (story.content || ""))
       .split(" ")
       .filter((word) => word.length >= 5),
   );
@@ -315,13 +315,13 @@ ${story.content || story.summary}
 
 Generate THREE different editorial perspectives. Each must connect two concrete story details and explain why their relationship matters. The three should feel meaningfully different, not like three rewrites of the same idea. Where the story supports it, vary the lens across: business or market impact; broader social or world change; and an overlooked question, constraint, opportunity, or consequence. Do not force a lens that the story does not support. Express a distinct professional interpretation, not a summary or invented controversy.
 
-Use at least two concrete details from the headline or summary.
+For video sources, use the transcript in ARTICLE CONTENT as the primary evidence. Use at least two concrete details from ARTICLE CONTENT; do not rely on the title or description when a transcript is available. For non-video articles, use the article content first, then the headline and summary only as supporting metadata.
 Identify the most important relationship between those details: a contrast, tension, consequence, trade-off, mechanism, or condition.
 Prefer an insight that explains WHY the details matter together, rather than simply restating them.
 A descriptive story is valid. Do not require a dramatic controversy.
 
 Avoid generic advice or abstract conclusions such as strategic planning, preparedness, risk management, balanced approaches, mitigating risks, maintaining stability, the need to adapt, or policy action.
-Do not invent facts, motives, statistics, quotes, examples, or outside context.
+Never treat a platform name, hostname, channel label, upload description, or generic platform boilerplate as a story fact or editorial angle. Do not mention youtube.com or YouTube uploads unless the video itself is specifically about that platform. Do not invent facts, motives, statistics, quotes, examples, or outside context.
 Do not use phrases such as "highlighting the need", "balanced approach", "mitigate risks", or "maintain stability".
 
 For this kind of story, "India is resilient but that resilience is being tested by geopolitical and weather risks" is a useful interpretation; "India remains resilient despite risks" is only a summary.
