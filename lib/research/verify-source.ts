@@ -359,13 +359,13 @@ export async function verifySourceUrl(url: string): Promise<VerifiedSource> {
   const summary = extractSummary(html);
   const articleContent = extractArticleContent(html);
 
-  if (isYouTubeUrl(finalUrl)) {
-    const transcript = await getYouTubeTranscript(finalUrl, html);
+  if (isYouTubeUrl(trimmedUrl) || isYouTubeUrl(finalUrl)) {
+    const transcript = await getYouTubeTranscript(trimmedUrl, html);
     const usableTranscript = transcript.status === "available" && Boolean(transcript.text);
 
     return {
       verified: true,
-      url: finalUrl,
+      url: isYouTubeUrl(trimmedUrl) ? trimmedUrl : finalUrl,
       title,
       source: source || "YouTube",
       publishedAt: extractDate(html),

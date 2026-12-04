@@ -1,6 +1,7 @@
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
 import { normalizeGeneratedText } from "@/lib/text/normalize-generated";
 import { getAIProvider } from "@/lib/ai/provider";
+import { angleHasConcreteGrounding, getAngleSpecificTerms, editorialEvidenceExcerpt } from "@/lib/ai/editorial-evidence";
 
 type Story = { topic: string; headline: string; source: string; summary: string; content?: string; url?: string };
 export type Evidence = { claim: string; support: string; type: "fact" | "interpretation" | "uncertainty" };
@@ -243,35 +244,11 @@ function isWeakAngle(angle: Angle, story?: Story) {
     !angleHasInterpretation(angle);
 }
 
-function getAngleSpecificTerms(angle: Angle, story: Story) {
-  const stopWords = new Set([
-    "about", "after", "again", "also", "among", "been", "being", "could",
-    "does", "from", "have", "into", "just", "more", "most", "only", "over",
-    "said", "same", "some", "than", "that", "their", "them", "then", "there",
-    "these", "they", "this", "those", "through", "under", "very", "what",
-    "when", "where", "which", "while", "with", "would", "your", "story",
-    "report", "reports", "according", "because", "should", "technology",
-    "business", "people", "future", "question", "need", "important",
-    "specific", "change", "changing", "thing", "things",
-  ]);
-  const normalize = (value: string) =>
-    value.toLowerCase().replace(/[^a-z0-9]+/g, " ").split(/\s+/)
-      .filter((word) => word.length >= 5 && !stopWords.has(word));
-  const storyTerms = new Set(normalize(story.headline + " " + story.summary));
-  const angleTerms = new Set(normalize(angle.angle + " " + angle.evidence));
-  return Array.from(angleTerms).filter((term) => storyTerms.has(term));
-}
-function angleHasConcreteGrounding(angle: Angle, story: Story) {
-  const terms = getAngleSpecificTerms(
-    { ...angle, evidence: "" },
-    story,
-  );
-  return terms.length >= 2;
-}
+
 
 function scoreAngle(angle: Angle, story: Story): RankedAngle {
   const angleText = (angle.angle + " " + angle.why + " " + angle.evidence).toLowerCase();
-  const summary = story.summary.toLowerCase();
+  const summary = (story.summary + " " + (story.content || "")).toLowerCase();
   const readerInterest = Math.min(10, 5 + (/why|how|instead|rather|but|yet|first|last|shift|trade|tension/.test(angleText) ? 2 : 0) + (angle.angle.length >= 70 ? 2 : 0));
   const discussionPotential = Math.min(10, 5 + (/trade|tension|whether|instead|but|yet|should|choice|debate|cost|risk/.test(angleText) ? 3 : 0) + (angle.why.length >= 60 ? 1 : 0));
   const relevance = Math.min(10, 5 + (/(work|worker|workers|career|job|jobs|business|leader|leadership|professional|company|skill|skills|education|manager|customer|market)/.test(angleText) ? 3 : 0) + (story.topic ? 1 : 0));
@@ -367,7 +344,7 @@ Return ONLY valid JSON:
     .map((value) => ({
       angle: normalizeGeneratedText(value, { plainPunctuation: true }),
       why: "This connects concrete details from the selected story.",
-      evidence: story.summary,
+      evidence: editorialEvidenceExcerpt(story),
     }))
     .filter((angle) => !looksInstructionLike(angle.angle)));
 
@@ -398,7 +375,7 @@ Return ONLY valid JSON:
         {
           angle: fallbackAngle,
           why: fallbackWhy,
-          evidence: story.summary,
+          evidence: editorialEvidenceExcerpt(story),
         },
       ]);
     }
@@ -408,7 +385,7 @@ Return ONLY valid JSON:
     ? [
         {
           claim: angles[0].angle,
-          support: angles[0].evidence.trim(),
+          support: editorialEvidenceExcerpt(story),
           type: "interpretation" as const,
         },
       ]
@@ -1290,7 +1267,7 @@ export function evaluatePostQuality(post: string, story: Story, angle: string): 
     /(?:^|\n)\s*(?:#{1,6}\s|[-*•]\s|\d+[.)]\s)|\*\*|__|[\x60]|https?:\/\/|[\u{1F300}-\u{1FAFF}]|[^\x09\x0A\x0D\x20-\x7E]/u.test(post);
 
   const sourceText = normalizeQualityText(
-    story.topic + " " + story.headline + " " + story.summary + " " + angle,
+    story.topic + " " + story.headline + " " + story.summary + " " + (story.content || "") + " " + angle,
   );
   const sourceTerms = new Set(sourceText.split(" ").filter((word) => word.length >= 5));
   const postTerms = new Set(normalizeQualityText(post).split(" ").filter((word) => word.length >= 5));
@@ -1403,7 +1380,7 @@ export async function generateEditorialPost(
     ? evidence
         .map((e, i) => `${i}. ${e.claim} [${e.type}] — ${e.support}`)
         .join("\n")
-    : "No separate evidence ledger was supplied. Use only the story headline and summary.";
+    : "No separate evidence ledger was supplied. Use only the story headline, summary, and available source content.";
 
   function normalizeGeneratedPost(rawResult: string) {
     const strictPost = parseStrictPost(rawResult);

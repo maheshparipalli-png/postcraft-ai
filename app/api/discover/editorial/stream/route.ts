@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialDraft, generateEditorialCardPoints } from "@/lib/ai/editorial";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
+import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -91,7 +92,7 @@ export async function POST(request: Request) {
       url: verified?.url || url,
     };
 
-    if (!story.headline || story.summary.length < 40) {
+    if (!story.headline || !hasSufficientSourceEvidence(story)) {
       return NextResponse.json(
         {
           error: sourceAccessFallback
