@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test supabase/functions/commentcraft-ai/tests/prompt.test.mjs"
+    "test": "node --experimental-strip-types --test supabase/functions/commentcraft-ai/tests/prompt.test.mjs lib/research/youtube-transcript.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
