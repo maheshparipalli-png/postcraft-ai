@@ -41,7 +41,7 @@ export async function GET(request: Request) {
     }),
   }));
 
-  const trends = buildTrendIntelligence(temporalStories, { minStories: 1 }).slice(0, limit);
+  const trends = buildTrendIntelligence(temporalStories, { minStories: 2 }).slice(0, limit);
 
   return NextResponse.json({
     trends,
