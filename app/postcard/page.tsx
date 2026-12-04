@@ -6,6 +6,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type Template = "quote" | "story" | "success" | "person" | "history" | "thought";
+type ImportedSourceProvenance = {
+  contentSource?: "article" | "youtube_transcript" | "youtube_description" | "youtube_metadata";
+  transcriptStatus?: "available" | "processing" | "unavailable" | "failed" | null;
+  transcriptMethod?: "captions" | "asr" | "provider" | "none" | null;
+  transcriptConfidence?: "high" | "medium" | "low" | null;
+  transcriptLanguage?: string | null;
+};
 type BackgroundId = "gradient" | "dark" | "photo" | "minimal" | "abstract" | "ink" | "nature";
 
 const templates: { id: Template; name: string; description: string }[] = [
@@ -138,6 +145,8 @@ export default function PostCardPage() {
   const [storySourceTitle, setStorySourceTitle] = useState("");
   const [storySourceUrl, setStorySourceUrl] = useState("");
   const [storyCategory, setStoryCategory] = useState("");
+  const [sourceSummary, setSourceSummary] = useState("");
+  const [sourceProvenance, setSourceProvenance] = useState<ImportedSourceProvenance | null>(null);
   const [source, setSource] = useState("Source: PostCard");
   const [photo, setPhoto] = useState<string | null>(null);
   const [background, setBackground] = useState<BackgroundId>("gradient");
@@ -291,6 +300,9 @@ export default function PostCardPage() {
           template?: Template;
           source?: string;
           sourceUrl?: string;
+          sourceTitle?: string;
+          sourceSummary?: string;
+          sourceProvenance?: ImportedSourceProvenance | null;
           origin?: string;
         };
 
@@ -310,6 +322,11 @@ export default function PostCardPage() {
         }
         if (imported.closing) setClosing(imported.closing);
         if (imported.source) setSource(imported.source.startsWith("Source:") ? imported.source : `Source: ${imported.source}`);
+        if (imported.sourceTitle) setStorySourceTitle(imported.sourceTitle);
+        if (imported.sourceUrl) setStorySourceUrl(imported.sourceUrl);
+        if (imported.source) setStorySourceName(imported.source);
+        if (imported.sourceSummary) setSourceSummary(imported.sourceSummary);
+        if (imported.sourceProvenance) setSourceProvenance(imported.sourceProvenance);
 
         if (imported.headline || imported.body || imported.closing) {
           setGenerateMessage(
@@ -1045,11 +1062,24 @@ export default function PostCardPage() {
                         : "PostCard reads current RSS feed items, then creates an original short story from the source material. The same source story is excluded for you for 90 days after saving."}
                   </p>
                   {storySourceName && (
-                    <p className="text-[11px] leading-5 text-neutral-500">
-                      Source material: <span className="font-medium text-neutral-700">{storySourceName}</span>
-                      {storySourceTitle ? <> · {storySourceTitle}</> : null}
-                      {storySourceUrl ? <> · <a href={storySourceUrl} target="_blank" rel="noreferrer" className="underline">open source</a></> : null}
-                    </p>
+                    <div className="space-y-2 text-[11px] leading-5 text-neutral-500">
+                      <p>
+                        Source material: <span className="font-medium text-neutral-700">{storySourceName}</span>
+                        {storySourceTitle ? <> · {storySourceTitle}</> : null}
+                        {storySourceUrl ? <> · <a href={storySourceUrl} target="_blank" rel="noreferrer" className="underline">open source</a></> : null}
+                      </p>
+                      {sourceProvenance && (
+                        <div className="flex flex-wrap gap-2 uppercase tracking-[0.08em]">
+                          <span className="rounded-full border border-neutral-300 px-2 py-0.5">
+                            {sourceProvenance.contentSource === "youtube_transcript" ? "Verified YouTube transcript" : sourceProvenance.contentSource === "youtube_description" ? "YouTube description" : sourceProvenance.contentSource === "youtube_metadata" ? "YouTube metadata" : "Verified article"}
+                          </span>
+                          {sourceProvenance.transcriptMethod && sourceProvenance.transcriptMethod !== "none" && <span className="rounded-full border border-neutral-300 px-2 py-0.5">{sourceProvenance.transcriptMethod}</span>}
+                          {sourceProvenance.transcriptConfidence && <span className="rounded-full border border-neutral-300 px-2 py-0.5">{sourceProvenance.transcriptConfidence} confidence</span>}
+                          {sourceProvenance.transcriptLanguage && <span className="rounded-full border border-neutral-300 px-2 py-0.5">{sourceProvenance.transcriptLanguage}</span>}
+                        </div>
+                      )}
+                      {sourceSummary && <p className="max-w-2xl">{sourceSummary}</p>}
+                    </div>
                   )}
                 </div>
               ) : (

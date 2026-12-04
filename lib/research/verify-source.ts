@@ -1,5 +1,6 @@
 import dns from "node:dns/promises";
 import net from "node:net";
+import { getYouTubeTranscript, isYouTubeUrl } from "@/lib/research/youtube-transcript";
 
 export type VerifiedSource = {
   verified: true;
@@ -9,6 +10,12 @@ export type VerifiedSource = {
   publishedAt: string;
   summary: string;
   content: string;
+  contentSource: "article" | "youtube_transcript" | "youtube_description" | "youtube_metadata";
+  transcriptStatus?: "available" | "processing" | "unavailable" | "failed";
+  transcriptMethod?: "captions" | "asr" | "provider" | "none";
+  transcriptConfidence?: "high" | "medium" | "low";
+  transcriptLanguage?: string;
+  transcriptJobId?: string;
 };
 
 function decodeHtml(value: string) {
@@ -350,7 +357,34 @@ export async function verifySourceUrl(url: string): Promise<VerifiedSource> {
 
   const source = extractPublication(html, finalUrl);
   const summary = extractSummary(html);
-  const content = extractArticleContent(html);
+  const articleContent = extractArticleContent(html);
+
+  if (isYouTubeUrl(trimmedUrl) || isYouTubeUrl(finalUrl)) {
+    const transcript = await getYouTubeTranscript(trimmedUrl, html);
+    const usableTranscript = transcript.status === "available" && Boolean(transcript.text);
+
+    return {
+      verified: true,
+      url: isYouTubeUrl(trimmedUrl) ? trimmedUrl : finalUrl,
+      title,
+      source: "YouTube",
+      publishedAt: extractDate(html),
+      summary,
+      content: usableTranscript ? transcript.text! : summary || title,
+      contentSource: usableTranscript
+        ? "youtube_transcript"
+        : summary
+          ? "youtube_description"
+          : "youtube_metadata",
+      transcriptStatus: transcript.status,
+      transcriptMethod: transcript.method,
+      transcriptConfidence: transcript.confidence,
+      transcriptLanguage: transcript.language,
+      transcriptJobId: transcript.jobId,
+    };
+  }
+
+  const content = articleContent;
 
   const isAggregator =
     isAggregatorUrl(finalUrl) ||
@@ -370,5 +404,6 @@ export async function verifySourceUrl(url: string): Promise<VerifiedSource> {
     publishedAt: extractDate(html),
     summary,
     content: content || summary,
+    contentSource: "article",
   };
 }

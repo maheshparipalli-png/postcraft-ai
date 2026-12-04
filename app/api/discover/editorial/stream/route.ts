@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialDraft, generateEditorialCardPoints } from "@/lib/ai/editorial";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
+import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
+import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -78,6 +80,14 @@ export async function POST(request: Request) {
       });
     }
 
+    if (isYouTubeUrl(url) && verified?.contentSource !== "youtube_transcript") {
+      return NextResponse.json({
+        error: "PostCraft could not retrieve a usable transcript for this YouTube video. Please retry transcript extraction before generating a LinkedIn post.",
+        transcriptStatus: verified?.transcriptStatus || "unavailable",
+        transcriptMethod: verified?.transcriptMethod || "none",
+      }, { status: 422 });
+    }
+
     const story = {
       topic: interest || "PostCraft",
       headline: decodeHtmlEntities(
@@ -91,7 +101,7 @@ export async function POST(request: Request) {
       url: verified?.url || url,
     };
 
-    if (!story.headline || story.summary.length < 40) {
+    if (!story.headline || !hasSufficientSourceEvidence(story)) {
       return NextResponse.json(
         {
           error: sourceAccessFallback
@@ -130,7 +140,14 @@ export async function POST(request: Request) {
               url: story.url,
               publishedAt: verified?.publishedAt || "",
               content: story.content || story.summary,
+              summary: story.summary,
               sourceVerified: !sourceAccessFallback,
+              contentSource: verified?.contentSource || "article",
+              transcriptStatus: verified?.transcriptStatus || null,
+              transcriptMethod: verified?.transcriptMethod || null,
+              transcriptConfidence: verified?.transcriptConfidence || null,
+              transcriptLanguage: verified?.transcriptLanguage || null,
+              transcriptJobId: verified?.transcriptJobId || null,
             },
             angle: editorial.selectedAngle,
             angles: editorial.angles,

@@ -1,0 +1,51 @@
+export type EditorialEvidenceStory = {
+  headline: string;
+  summary: string;
+  content?: string;
+};
+
+export type EditorialEvidenceAngle = {
+  angle: string;
+  evidence?: string;
+  why?: string;
+};
+
+const STOP_WORDS = new Set([
+  "about", "after", "again", "also", "among", "been", "being", "could",
+  "does", "from", "have", "into", "just", "more", "most", "only", "over",
+  "said", "same", "some", "than", "that", "their", "them", "then", "there",
+  "these", "they", "this", "those", "through", "under", "very", "what",
+  "when", "where", "which", "while", "with", "would", "your", "story",
+  "report", "reports", "according", "because", "should", "technology",
+  "business", "people", "future", "question", "need", "important",
+  "specific", "change", "changing", "thing", "things",
+]);
+
+function normalizeTerms(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").split(/\s+/)
+    .filter((word) => word.length >= 5 && !STOP_WORDS.has(word));
+}
+
+export function getAngleSpecificTerms(angle: EditorialEvidenceAngle, story: EditorialEvidenceStory) {
+  const sourceText = [story.headline, story.summary, story.content || ""].join(" ");
+  const storyTerms = new Set(normalizeTerms(sourceText));
+  const angleTerms = new Set(normalizeTerms(`${angle.angle} ${angle.evidence || ""}`));
+  return Array.from(angleTerms).filter((term) => storyTerms.has(term));
+}
+
+export function angleHasConcreteGrounding(angle: EditorialEvidenceAngle, story: EditorialEvidenceStory) {
+  return getAngleSpecificTerms({ ...angle, evidence: "" }, story).length >= 2;
+}
+
+export function editorialEvidenceExcerpt(story: EditorialEvidenceStory, maxLength = 2400) {
+  const source = (story.content || story.summary || "").trim();
+  if (source.length <= maxLength) return source;
+  const excerpt = source.slice(0, maxLength);
+  const sentenceBoundary = Math.max(excerpt.lastIndexOf(". "), excerpt.lastIndexOf("? "), excerpt.lastIndexOf("! "));
+  return (sentenceBoundary >= maxLength * 0.6 ? excerpt.slice(0, sentenceBoundary + 1) : excerpt).trim();
+}
+
+export function hasSufficientSourceEvidence(story: EditorialEvidenceStory, minimumLength = 40) {
+  const source = (story.content || story.summary || "").trim();
+  return source.length >= minimumLength;
+}
