@@ -6,39 +6,6 @@ import { generateEditorialPost } from "@/lib/ai/editorial";
 import { analyzeIdea } from "@/lib/idea-radar/ai";
 import { rankForDiscovery, buildDiscoveryIntelligence } from "@/lib/idea-radar/discovery-intelligence.mjs";
 
-const AI_ANALYSIS_DISABLED = true;
-
-function fallbackAngles(title: string, description: string) {
-  return [
-    {
-      angle: `What people usually miss about: ${title}`,
-      why: "Look past the obvious interpretation and identify the less visible idea underneath the story.",
-      evidence: description || title,
-    },
-    {
-      angle: `The practical lesson from: ${title}`,
-      why: "Turn the story into a specific lesson a professional can apply.",
-      evidence: description || title,
-    },
-    {
-      angle: `Why this matters more than it seems: ${title}`,
-      why: "Explore the second-order effect or consequence that is easy to overlook.",
-      evidence: description || title,
-    },
-    {
-      angle: `A different way to think about: ${title}`,
-      why: "Reframe the story so the reader sees it from a less obvious perspective.",
-      evidence: description || title,
-    },
-    {
-      angle: `The question behind: ${title}`,
-      why: "Turn the story into a useful question that challenges the reader's current assumptions.",
-      evidence: description || title,
-    },
-  ];
-}
-
-
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
@@ -150,21 +117,59 @@ export async function POST(request: Request) {
     const { data: idea } = await admin.from("idea_radar_ideas").select("*").eq("id", ideaId).single();
     if (!idea) return NextResponse.json({ error: "Idea not found." }, { status: 404 });
 
-    const angles = AI_ANALYSIS_DISABLED
-      ? fallbackAngles(idea.title, idea.description || idea.insight || "")
-      : (await analyzeIdea({
-          title: idea.title,
-          summary: idea.description + "\n" + idea.insight,
-          source: idea.source_name,
-          url: idea.source_url,
-          category: idea.category,
-        })).angles;
+    let angles: Array<{ angle: string; why: string; evidence: string }>;
+    try {
+      const analysis = await analyzeIdea({
+        title: idea.title,
+        summary: [idea.description, idea.insight, idea.why_interesting].filter(Boolean).join("\n"),
+        source: idea.source_name,
+        url: idea.source_url,
+        category: idea.category,
+      });
+      if (!analysis.keep) {
+        return NextResponse.json(
+          { error: "This idea did not pass the editorial suitability check, so no angles were generated." },
+          { status: 422 },
+        );
+      }
+      angles = analysis.angles;
+      if (angles.length < 3) {
+        return NextResponse.json(
+          { error: "The AI could not identify three sufficiently distinct, evidence-based angles for this idea. Try another idea or refresh the source." },
+          { status: 422 },
+        );
+      }
+      const uniqueAngles = new Set(angles.map((item) => item.angle.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()));
+      if (uniqueAngles.size < 3 || angles.some((item) => !item.evidence.trim())) {
+        return NextResponse.json(
+          { error: "The generated angles were repetitive or lacked supporting evidence. Please try again." },
+          { status: 422 },
+        );
+      }
+    } catch (error) {
+      console.error("[PostCraft] Idea Radar angle analysis failed", {
+        ideaId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return NextResponse.json(
+        { error: "AI angle analysis is temporarily unavailable. Your idea is safe; please retry shortly." },
+        { status: 503 },
+      );
+    }
 
-    await admin.from("idea_radar_angles").delete().eq("idea_id", ideaId);
+    const { error: deleteError } = await admin.from("idea_radar_angles").delete().eq("idea_id", ideaId);
+    if (deleteError) {
+      console.error("Idea Radar previous angles could not be cleared", deleteError);
+      return NextResponse.json({ error: "Unable to update idea angles. Please retry." }, { status: 500 });
+    }
     if (angles.length) {
-      await admin.from("idea_radar_angles").insert(
+      const { error: insertError } = await admin.from("idea_radar_angles").insert(
         angles.map((a) => ({ idea_id: ideaId, angle: a.angle, why: a.why, evidence: a.evidence })),
       );
+      if (insertError) {
+        console.error("Idea Radar generated angles could not be saved", insertError);
+        return NextResponse.json({ error: "The angles were generated but could not be saved. Please retry." }, { status: 500 });
+      }
     }
     return NextResponse.json({ angles });
   }
