@@ -3,6 +3,8 @@ import { discoverAcrossInterests, selectInterestAwareCandidates } from "@/lib/re
 import { createClient } from "@/lib/supabase/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { normalizeInterests } from "@/lib/content-interests";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { ingestTemporalStories } from "@/lib/idea-radar/temporal-story-layer";
 
 function isAggregatorStory(source: string | null | undefined, url: string | null | undefined) {
   if (typeof source === "string" && /^(google news|bing news|yahoo news)$/i.test(source.trim())) return true;
@@ -168,6 +170,14 @@ export async function POST(request: Request) {
       );
     }
 
+    const temporalIngestion = await ingestTemporalStories(createAdminClient(), usableResearch.map((item) => ({
+      title: item.title,
+      snippet: item.snippet,
+      source: item.source,
+      url: item.url,
+      publishedAt: item.publishedAt,
+    })));
+
     const ideas = usableResearch.slice(0, Math.min(8, usableResearch.length)).map((item, index) => ({
       title: item.title,
       description: item.snippet,
@@ -180,7 +190,7 @@ export async function POST(request: Request) {
       publishedAt: item.publishedAt,
     }));
 
-    return NextResponse.json({ count: usableResearch.length, ideas, interests, failedInterests, selectedBy: "interest coverage + editorial quality ranking" });
+    return NextResponse.json({ count: usableResearch.length, ideas, interests, failedInterests, temporalIngestion: { ingested: temporalIngestion.ingested }, selectedBy: "interest coverage + editorial quality ranking" });
   } catch (error) {
     console.error("Discover API error:", error);
     const message =

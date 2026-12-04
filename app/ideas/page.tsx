@@ -7,10 +7,29 @@ import { IDEA_CATEGORIES } from "@/lib/idea-radar/sources";
 type Angle = { id: string; angle: string; why: string; evidence: string };
 type GeneratedContext = { ideaId: string; ideaTitle: string; angleId: string; angle: string };
 type QualityCheck = { key: string; label: string; passed: boolean; detail: string };
+type TopicIntelligence = {
+  primaryTopic: string | null;
+  primaryTopicName: string | null;
+  confidence: number;
+  confidenceBand: "high" | "medium" | "low";
+  decision?: { decision: "ASSIGNED" | "REVIEW" | "GENERAL_INTEREST" | "UNKNOWN"; label: string };
+};
 type Idea = {
   id: string; title: string; description: string; why_interesting: string; insight: string;
   category: string; source_name: string; source_url: string; published_at: string | null;
-  status: string; created_at: string; idea_radar_angles: Angle[]; actions: string[];
+  status: string; created_at: string; analysis?: { topic_intelligence?: TopicIntelligence };
+  idea_radar_angles: Angle[]; actions: string[];
+};
+type DiscoveryCluster = { id: string; label: string; ideaIds: string[]; clusterSize: number; sourceCount: number; categoryCount: number; categories: string[]; lateralSignal: number; clusterStrength: number; };
+type Trend = {
+  topicId: string; topicName: string; category: string | null; eventCount: number;
+  recent7EventCount: number; recent30EventCount: number; independentSourceCount: number;
+  corroboratedEventCount: number; corroborationScore: number; momentum: number;
+  editorialOpportunity: number; lifecycle: string;
+  momentumDirection: "accelerating" | "building" | "steady" | "cooling" | "quiet";
+  evidenceStrength: "strong" | "moderate" | "early";
+  explanation: string; explanationHeadline: string; evidenceSummary: string;
+  opportunityRationale: string;
 };
 
 export default function IdeasPage() {
@@ -25,6 +44,12 @@ export default function IdeasPage() {
   const [generatedPost, setGeneratedPost] = useState("");
   const [generatedContext, setGeneratedContext] = useState<GeneratedContext | null>(null);
   const [qualityChecks, setQualityChecks] = useState<QualityCheck[]>([]);
+  const [trends, setTrends] = useState<Trend[]>([]);
+  const [trendsLoading, setTrendsLoading] = useState(true);
+  const [trendError, setTrendError] = useState("");
+  const [clusters, setClusters] = useState<DiscoveryCluster[]>([]);
+  const [clustersLoading, setClustersLoading] = useState(true);
+  const [clustersError, setClustersError] = useState("");
 
   async function loadIdeas() {
     setLoading(true); setMessage("");
@@ -41,7 +66,38 @@ export default function IdeasPage() {
     } finally { setLoading(false); }
   }
 
-  useEffect(() => { void loadIdeas(); }, [category, savedOnly]);
+  async function loadClusters() {
+    setClustersLoading(true); setClustersError("");
+    try {
+      const params = new URLSearchParams({ view: "clusters" });
+      if (category !== "All") params.set("category", category);
+      if (savedOnly) params.set("saved", "true");
+      const response = await fetch("/api/ideas?" + params.toString(), { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Unable to load idea clusters.");
+      setClusters(data.clusters ?? []);
+    } catch (error) {
+      setClustersError(error instanceof Error ? error.message : "Unable to load idea clusters.");
+    } finally { setClustersLoading(false); }
+  }
+
+  async function loadTrends() {
+    setTrendsLoading(true); setTrendError("");
+    try {
+      const response = await fetch("/api/ideas/trends?limit=12", { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Unable to load trend intelligence.");
+      setTrends(data.trends ?? []);
+    } catch (error) {
+      setTrendError(error instanceof Error ? error.message : "Unable to load trend intelligence.");
+    } finally { setTrendsLoading(false); }
+  }
+
+  useEffect(() => {
+    void loadIdeas();
+    void loadTrends();
+    void loadClusters();
+  }, [category, savedOnly]);
 
   async function refresh() {
     setRefreshing(true); setMessage("");
@@ -117,8 +173,133 @@ export default function IdeasPage() {
           </button>
         </div>
 
+        <section className="mt-7 rounded-2xl border border-neutral-300 bg-white p-6 sm:p-7">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <div className="text-[10px] font-medium uppercase tracking-[0.18em] text-neutral-400">Trend Intelligence</div>
+              <h2 className="mt-2 font-serif text-3xl tracking-[-0.03em]">What is gaining momentum?</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">
+                Trends are calculated from trusted topic assignments only, with story-cluster deduplication, event matching and cross-source corroboration. A topic appears here only when the evidence is strong enough to explain why it is moving.
+              </p>
+            </div>
+            <button onClick={() => void loadTrends()} disabled={trendsLoading}
+              className="rounded-full border border-neutral-300 px-4 py-2 text-xs font-medium disabled:opacity-50">
+              {trendsLoading ? "Updating..." : "Refresh trends"}
+            </button>
+          </div>
+          {trendError && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{trendError}</div>}
+          {trendsLoading ? (
+            <div className="mt-6 text-sm text-neutral-500">Calculating current momentum...</div>
+          ) : trends.length === 0 ? (
+            <div className="mt-6 text-sm text-neutral-500">No sufficiently supported trends yet.</div>
+          ) : (
+            <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {trends.slice(0, 9).map((trend) => (
+                <div key={trend.topicId} className="rounded-xl border border-neutral-200 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-neutral-900">{trend.topicName}</div>
+                      <div className="mt-1 text-[10px] uppercase tracking-[0.14em] text-neutral-400">{trend.category}</div>
+                    </div>
+                    <span title="Rising means recent activity is increasing; Emerging is an early signal; Trending is sustained momentum; Peak is maximum recent activity; Cooling is declining momentum; Stale has no meaningful recent activity."
+                      className={
+                        trend.lifecycle === "RISING" ? "rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-medium uppercase tracking-[0.12em] text-emerald-700" :
+                        trend.lifecycle === "EMERGING" ? "rounded-full bg-amber-50 px-2 py-1 text-[9px] font-medium uppercase tracking-[0.12em] text-amber-700" :
+                        "rounded-full bg-neutral-100 px-2 py-1 text-[9px] font-medium uppercase tracking-[0.12em] text-neutral-600"
+                      }>{trend.lifecycle}</span>
+                  </div>
+
+                  <div className="mt-4 rounded-lg bg-neutral-50 p-3">
+                    <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-400">Why now</div>
+                    <div className="mt-1 text-sm font-medium text-neutral-900">{trend.explanationHeadline}</div>
+                    <p className="mt-1.5 text-xs leading-5 text-neutral-600">{trend.explanation}</p>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-4 gap-2 text-[10px] text-neutral-500">
+                    <div>
+                      <span className="block text-sm font-medium text-neutral-900">{trend.eventCount}</span>
+                      events
+                    </div>
+                    <div>
+                      <span className="block text-sm font-medium text-neutral-900">{trend.independentSourceCount}</span>
+                      sources
+                    </div>
+                    <div>
+                      <span className="block text-sm font-medium text-neutral-900">{trend.corroboratedEventCount}</span>
+                      corroborated
+                    </div>
+                    <div>
+                      <span className="block text-sm font-medium text-neutral-900">{Math.round(trend.editorialOpportunity * 100)}</span>
+                      opportunity
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap gap-1.5">
+                    <span className="rounded-full border border-neutral-200 px-2 py-1 text-[9px] uppercase tracking-[0.1em] text-neutral-500">
+                      Momentum · {trend.momentumDirection}
+                    </span>
+                    <span className="rounded-full border border-neutral-200 px-2 py-1 text-[9px] uppercase tracking-[0.1em] text-neutral-500">
+                      Evidence · {trend.evidenceStrength}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 border-t border-neutral-100 pt-3">
+                    <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-400">Editorial opportunity</div>
+                    <p className="mt-1 text-xs leading-5 text-neutral-600">{trend.opportunityRationale}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="mt-7 rounded-2xl border border-neutral-300 bg-white p-6 sm:p-7">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <div className="text-[10px] font-medium uppercase tracking-[0.18em] text-neutral-400">Discovery Intelligence</div>
+              <h2 className="mt-2 font-serif text-3xl tracking-[-0.03em]">Ideas that belong together</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">
+                Related ideas are grouped into clusters so repeated signals are easier to recognize and cross-category connections are easier to spot.
+              </p>
+            </div>
+            <button onClick={() => void loadClusters()} disabled={clustersLoading}
+              className="rounded-full border border-neutral-300 px-4 py-2 text-xs font-medium disabled:opacity-50">
+              {clustersLoading ? "Updating..." : "Refresh clusters"}
+            </button>
+          </div>
+          {clustersError && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{clustersError}</div>}
+          {clustersLoading ? (
+            <div className="mt-6 text-sm text-neutral-500">Grouping related ideas...</div>
+          ) : clusters.length === 0 ? (
+            <div className="mt-6 text-sm text-neutral-500">No related idea clusters yet.</div>
+          ) : (
+            <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {clusters.filter((cluster) => cluster.clusterSize > 1).slice(0, 9).map((cluster) => (
+                <div key={cluster.id} className="rounded-xl border border-neutral-200 p-4">
+                  <div className="text-sm font-medium text-neutral-900">{cluster.label}</div>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {cluster.categories.map((item) => (
+                      <span key={item} className="rounded-full border border-neutral-200 px-2 py-1 text-[9px] uppercase tracking-[0.1em] text-neutral-500">{item}</span>
+                    ))}
+                  </div>
+                  <div className="mt-4 grid grid-cols-3 gap-2 text-[10px] text-neutral-500">
+                    <div><span className="block text-sm font-medium text-neutral-900">{cluster.clusterSize}</span>ideas</div>
+                    <div><span className="block text-sm font-medium text-neutral-900">{cluster.sourceCount}</span>sources</div>
+                    <div><span className="block text-sm font-medium text-neutral-900">{Math.round(cluster.lateralSignal * 100)}</span>lateral</div>
+                  </div>
+                  {cluster.categoryCount > 1 && (
+                    <div className="mt-4 rounded-lg bg-neutral-50 p-3 text-xs leading-5 text-neutral-600">
+                      This cluster crosses categories, which can indicate a broader idea rather than a single-topic story.
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         <div className="flex flex-wrap gap-2 border-b border-neutral-300 py-5">
-          {["All", ...IDEA_CATEGORIES.filter((item) => item !== "Business" && item !== "AI & Technology")].map((item) => (
+          {["All", ...IDEA_CATEGORIES].map((item) => (
             <button key={item} onClick={() => { setCategory(item); setMessage(""); }}
               className={category === item ? "rounded-full bg-neutral-900 px-3 py-2 text-xs text-white" : "rounded-full border border-neutral-300 px-3 py-2 text-xs text-neutral-600 hover:border-neutral-900"}>
               {item}
@@ -181,11 +362,21 @@ export default function IdeasPage() {
           </div>
         ) : (
           <div className="grid gap-5 pt-7 lg:grid-cols-2">
-            {ideas.filter((idea) => idea.category !== "Business" && idea.category !== "AI & Technology").map((idea) => (
+            {ideas.map((idea) => (
               <article key={idea.id} className="rounded-2xl border border-neutral-300 bg-white p-6 sm:p-7">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex flex-wrap gap-2">
                     <span className="rounded-full bg-neutral-100 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-600">{idea.category}</span>
+                    {idea.analysis?.topic_intelligence?.primaryTopicName && (
+                      <span className="rounded-full border border-neutral-200 px-3 py-1 text-[10px] font-medium tracking-[0.06em] text-neutral-600">
+                        {idea.analysis.topic_intelligence.primaryTopicName}
+                      </span>
+                    )}
+                    {idea.analysis?.topic_intelligence?.decision?.decision === "ASSIGNED" && (
+                      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-[9px] font-medium uppercase tracking-[0.12em] text-emerald-700">
+                        {Math.round((idea.analysis.topic_intelligence.confidence || 0) * 100)}% topic confidence
+                      </span>
+                    )}
                     <span className="rounded-full border border-neutral-200 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-500">{idea.source_url ? "Current" : "Evergreen"}</span>
                   </div>
                   <span className="text-[11px] text-neutral-400">{formatDate(idea.published_at)}</span>
