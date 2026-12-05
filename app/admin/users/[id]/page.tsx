@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import AdminNav from "../../admin-nav";
 
 type Data = {
+  isSuperAdmin: boolean;
   profile: { user_id: string; display_name: string | null; role: string; account_status: "active" | "suspended"; created_at: string; updated_at: string } | null;
   email: string;
   emailConfirmedAt: string | null;
@@ -120,16 +121,16 @@ export default function AdminUserPage() {
       <div className="mx-auto max-w-6xl px-5 py-10 sm:px-8">
         <Link href="/admin/users" className="text-xs text-neutral-500 underline underline-offset-4">← Users</Link>
         <div className="mt-5 flex flex-col gap-3 border-b border-neutral-300 pb-7 sm:flex-row sm:items-end sm:justify-between">
-          <div><h1 className="font-serif text-5xl tracking-[-0.04em]">{data.profile.display_name || "User"}</h1><p className="mt-2 text-sm text-neutral-500">{data.email || "No email"} · <span className="font-mono text-xs">{params.id}</span></p></div>
+          <div><h1 className="font-serif text-5xl tracking-[-0.04em]">{data.profile.display_name || "User"}</h1><p className="mt-2 text-sm text-neutral-500">{data.isSuperAdmin ? (data.email || "No email") : "Personal details are restricted to super admins"} · <span className="font-mono text-xs">{params.id}</span></p></div>
           <span className="rounded-full border border-neutral-400 px-3 py-1 text-xs">{data.profile.role}</span>
         </div>
 
         {message && <div className="mt-6 border border-neutral-300 bg-white px-4 py-3 text-sm">{message}</div>}
 
         <section className="mt-8 grid gap-5 md:grid-cols-3">
-          <div className="border border-neutral-300 bg-white/60 p-6"><div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Account</div><dl className="mt-5 space-y-3 text-sm"><div><dt className="text-neutral-500">Email</dt><dd>{data.email || "—"}</dd></div><div><dt className="text-neutral-500">Email confirmed</dt><dd>{date(data.emailConfirmedAt, true)}</dd></div><div><dt className="text-neutral-500">Last sign-in</dt><dd>{date(data.lastSignInAt, true)}</dd></div><div><dt className="text-neutral-500">Created</dt><dd>{date(data.profile.created_at)}</dd></div></dl></div>
+          <div className="border border-neutral-300 bg-white/60 p-6"><div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Account</div><dl className="mt-5 space-y-3 text-sm">{data.isSuperAdmin && <><div><dt className="text-neutral-500">Email</dt><dd>{data.email || "—"}</dd></div><div><dt className="text-neutral-500">Email confirmed</dt><dd>{date(data.emailConfirmedAt, true)}</dd></div><div><dt className="text-neutral-500">Last sign-in</dt><dd>{date(data.lastSignInAt, true)}</dd></div></>}<div><dt className="text-neutral-500">Created</dt><dd>{date(data.profile.created_at)}</dd></div></dl></div>
           <div className="border border-neutral-300 bg-white/60 p-6"><div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Billing</div><dl className="mt-5 space-y-3 text-sm"><div><dt className="text-neutral-500">Status</dt><dd className="font-medium">{s?.status ?? "not started"}</dd></div><div><dt className="text-neutral-500">Plan</dt><dd>{s?.plan_key ?? "—"}</dd></div><div><dt className="text-neutral-500">Trial ends</dt><dd>{date(s?.trial_ends_at)}</dd></div><div><dt className="text-neutral-500">Paid period</dt><dd>{date(s?.current_period_start)} → {date(s?.current_period_end)}</dd></div></dl></div>
-          <div className="border border-neutral-300 bg-white/60 p-6"><div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Automation</div><dl className="mt-5 space-y-3 text-sm"><div><dt className="text-neutral-500">Schedule</dt><dd>{data.schedule?.enabled ? "Enabled" : "Disabled"}</dd></div><div><dt className="text-neutral-500">Publish time</dt><dd>{data.schedule ? `${data.schedule.publish_time} · ${data.schedule.timezone}` : "—"}</dd></div><div><dt className="text-neutral-500">Mode</dt><dd>{data.schedule?.mode ?? "—"}</dd></div><div><dt className="text-neutral-500">Publications</dt><dd>{data.publications.length}</dd></div></dl></div>
+          {data.isSuperAdmin && <div className="border border-neutral-300 bg-white/60 p-6"><div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Automation</div><dl className="mt-5 space-y-3 text-sm"><div><dt className="text-neutral-500">Schedule</dt><dd>{data.schedule?.enabled ? "Enabled" : "Disabled"}</dd></div><div><dt className="text-neutral-500">Publish time</dt><dd>{data.schedule ? `${data.schedule.publish_time} · ${data.schedule.timezone}` : "—"}</dd></div><div><dt className="text-neutral-500">Mode</dt><dd>{data.schedule?.mode ?? "—"}</dd></div><div><dt className="text-neutral-500">Publications</dt><dd>{data.publications.length}</dd></div></dl></div>}
         </section>
 
         <section className="mt-8 border border-neutral-300 bg-white/60 p-6">
@@ -142,7 +143,7 @@ export default function AdminUserPage() {
           </div>
         </section>
 
-        <section className="mt-8 border border-neutral-300 bg-white/60 p-6">
+        {data.isSuperAdmin && <section className="mt-8 border border-neutral-300 bg-white/60 p-6">
           <div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Super admin action</div>
           <h2 className="mt-2 font-serif text-2xl">Change role</h2>
           <p className="mt-2 text-sm leading-6 text-neutral-600">Role changes require super admin authorization and are recorded in the audit trail.</p>
@@ -151,9 +152,9 @@ export default function AdminUserPage() {
             <label className="text-sm">Reason<input value={roleReason} onChange={(e) => setRoleReason(e.target.value)} placeholder="e.g. Promote support operator" className="mt-2 w-full border border-neutral-300 bg-transparent px-3 py-2" /></label>
             <button type="button" onClick={changeRole} disabled={roleSaving || !role || !roleReason.trim()} className="self-end border border-neutral-900 bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{roleSaving ? "Saving…" : "Change role"}</button>
           </div>
-        </section>
+        </section>}
 
-        <section className="mt-8 border border-neutral-300 bg-white/60 p-6">
+        {data.isSuperAdmin && <section className="mt-8 border border-neutral-300 bg-white/60 p-6">
           <div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Razorpay</div>
           <div className="mt-5 grid gap-4 text-sm sm:grid-cols-2">
             <div><div className="text-neutral-500">Customer ID</div><div className="mt-1 break-all font-mono text-xs">{s?.razorpay_customer_id ?? "—"}</div></div>
@@ -161,25 +162,25 @@ export default function AdminUserPage() {
             <div><div className="text-neutral-500">Payment ID</div><div className="mt-1 break-all font-mono text-xs">{s?.razorpay_payment_id ?? "—"}</div></div>
             <div><div className="text-neutral-500">Payment verified</div><div className="mt-1">{date(s?.payment_verified_at, true)}</div></div>
           </div>
-        </section>
+        </section>}
 
-        <section className="mt-8 border border-neutral-300 bg-white/60 p-6">
-          <div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Admin action</div>
+        {data.isSuperAdmin && <section className="mt-8 border border-neutral-300 bg-white/60 p-6">
+          <div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Super admin action</div>
           <h2 className="mt-2 font-serif text-2xl">Reset or extend trial</h2>
-          <p className="mt-2 text-sm leading-6 text-neutral-600">Starts a fresh trial window and records the action in the audit log.</p>
+          <p className="mt-2 text-sm leading-6 text-neutral-600">Super admins can start a fresh trial window for another user. The action is recorded in the audit log.</p>
           <div className="mt-6 grid gap-4 sm:grid-cols-[140px_1fr_auto]">
             <label className="text-sm">Days<input value={days} onChange={(e) => setDays(e.target.value)} type="number" min={1} max={365} className="mt-2 w-full border border-neutral-300 bg-transparent px-3 py-2" /></label>
             <label className="text-sm">Reason<input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Customer support extension" className="mt-2 w-full border border-neutral-300 bg-transparent px-3 py-2" /></label>
             <button type="button" onClick={resetTrial} disabled={saving || !reason.trim()} className="self-end border border-neutral-900 bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{saving ? "Saving…" : "Apply trial"}</button>
           </div>
-        </section>
+        </section>}
 
-        <section className="mt-8 grid gap-8 md:grid-cols-2">
+        {data.isSuperAdmin && <section className="mt-8 grid gap-8 md:grid-cols-2">
           <div className="border-y border-neutral-300"><div className="py-5"><div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Recent publications</div></div><div className="divide-y divide-neutral-300">{data.publications.length ? data.publications.slice(0, 10).map((item) => <div key={item.id} className="py-4 text-sm"><div className="font-medium">{item.source_title || "LinkedIn publication"}</div><div className="mt-1 text-xs text-neutral-500">{date(item.published_at, true)} · {item.linkedin_post_id || "No post ID"}</div></div>) : <div className="py-8 text-sm text-neutral-500">No publications recorded.</div>}</div></div>
           <div className="border-y border-neutral-300"><div className="py-5"><div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Recent drafts</div></div><div className="divide-y divide-neutral-300">{data.drafts.length ? data.drafts.slice(0, 10).map((item) => <div key={item.id} className="py-4 text-sm"><div className="font-medium">{item.source_title || "Untitled draft"}</div><div className="mt-1 text-xs text-neutral-500">{item.draft_date} · {item.status} · {item.verification_status || "unverified"}</div></div>) : <div className="py-8 text-sm text-neutral-500">No drafts recorded.</div>}</div></div>
-        </section>
+        </section>}
 
-        <section className="mt-8 border-y border-neutral-300"><div className="py-5"><div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Audit trail</div></div><div className="divide-y divide-neutral-300">{data.audit.length ? data.audit.map((item) => <div key={item.id} className="py-4 text-sm"><div className="font-medium">{item.action}</div><div className="mt-1 text-xs text-neutral-500">{item.reason || "No reason recorded"} · {date(item.created_at, true)}</div></div>) : <div className="py-8 text-sm text-neutral-500">No admin actions recorded.</div>}</div></section>
+        {data.isSuperAdmin && <section className="mt-8 border-y border-neutral-300"><div className="py-5"><div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Audit trail</div></div><div className="divide-y divide-neutral-300">{data.audit.length ? data.audit.map((item) => <div key={item.id} className="py-4 text-sm"><div className="font-medium">{item.action}</div><div className="mt-1 text-xs text-neutral-500">{item.reason || "No reason recorded"} · {date(item.created_at, true)}</div></div>) : <div className="py-8 text-sm text-neutral-500">No admin actions recorded.</div>}</div></section>}
       </div>
     </main>
   );

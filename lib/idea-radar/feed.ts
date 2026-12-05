@@ -21,20 +21,21 @@ function decodeXml(value: string) {
 }
 
 function firstTag(xml: string, tag: string) {
-  const match = new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + ">", "i").exec(xml);
+  const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp("<(?:[\\w.-]+:)?" + escaped + "(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w.-]+:)?" + escaped + "\\s*>", "i").exec(xml);
   return match ? decodeXml(match[1]) : "";
 }
 
-export function parseFeed(xml: string): FeedItem[] {
+export function parseFeed(xml: string, baseUrl?: string): FeedItem[] {
   const blocks = [
-    ...Array.from(xml.matchAll(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)).map((m) => m[0]),
-    ...Array.from(xml.matchAll(/<entry(?:\s[^>]*)?>[\s\S]*?<\/entry>/gi)).map((m) => m[0]),
+    ...Array.from(xml.matchAll(/<(?:[\w.-]+:)?item(?:\s[^>]*)?>[\s\S]*?<\/(?:[\w.-]+:)?item\s*>/gi)).map((m) => m[0]),
+    ...Array.from(xml.matchAll(/<(?:[\w.-]+:)?entry(?:\s[^>]*)?>[\s\S]*?<\/(?:[\w.-]+:)?entry\s*>/gi)).map((m) => m[0]),
   ];
 
   return blocks.map((block) => {
     const title = firstTag(block, "title");
-    const linkTag = /<link(?:\s[^>]*)?>([\s\S]*?)<\/link>/i.exec(block);
-    const linkElements = Array.from(block.matchAll(/<link\b([^>]*)\/?\s*>/gi));
+    const linkTag = /<(?:[\w.-]+:)?link(?:\s[^>]*)?>([\s\S]*?)<\/(?:[\w.-]+:)?link>/i.exec(block);
+    const linkElements = Array.from(block.matchAll(/<(?:[\w.-]+:)?link\b([^>]*)\/?\s*>/gi));
     const alternateLink = linkElements.find((match) => {
       const attributes = match[1];
       const rel = /\brel=["']([^"']+)["']/i.exec(attributes)?.[1]?.toLowerCase();
@@ -43,8 +44,11 @@ export function parseFeed(xml: string): FeedItem[] {
     const href = alternateLink
       ? /\bhref=["']([^"']+)["']/i.exec(alternateLink[1])?.[1]
       : undefined;
-    const link = decodeXml(href || linkTag?.[1] || "");
-    const summary = firstTag(block, "description") || firstTag(block, "summary") || firstTag(block, "content:encoded") || "";
+    let link = decodeXml(href || linkTag?.[1] || "");
+    if (link && baseUrl) {
+      try { link = new URL(link, baseUrl).toString(); } catch { link = ""; }
+    }
+    const summary = firstTag(block, "description") || firstTag(block, "summary") || firstTag(block, "encoded") || "";
     const published = firstTag(block, "pubDate") || firstTag(block, "published") || firstTag(block, "updated");
     const date = published ? new Date(published) : null;
     return {

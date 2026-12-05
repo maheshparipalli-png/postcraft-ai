@@ -11,9 +11,9 @@ export type DiscoveryIntelligence = {
   discoveryScore: number;
 };
 
-export declare function buildDiscoveryIntelligence(items: any[]): {
+export declare function buildDiscoveryIntelligence(items: unknown[]): {
   clusters: Array<DiscoveryIntelligence & { id: string; label: string; ideaIds: string[] }>;
   byId: Map<string, DiscoveryIntelligence>;
 };
 
-export declare function rankForDiscovery<T extends Record<string, any>>(items: T[]): Array<T & { discovery?: DiscoveryIntelligence }>;
+export declare function rankForDiscovery<T>(items: T[]): Array<T & { discovery?: DiscoveryIntelligence }>;

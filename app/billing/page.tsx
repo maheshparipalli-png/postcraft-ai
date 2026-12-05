@@ -281,7 +281,7 @@ export default function BillingPage() {
           </div>
           <nav className="flex flex-wrap items-center justify-end gap-4 text-xs" aria-label="Settings navigation">
             <Link href="/workspace" className="text-neutral-500 transition hover:text-neutral-900">Workspace</Link>
-            <Link href="/auto-publish" className="text-neutral-500 transition hover:text-neutral-900">Auto-publish</Link>
+            <Link href="/auto-post" className="text-neutral-500 transition hover:text-neutral-900">Auto-post</Link>
           </nav>
         </header>
 
@@ -301,7 +301,7 @@ export default function BillingPage() {
             <div className="mt-6 font-serif text-3xl">PostCraft Pro — ₹499/month</div>
             <p className="mt-2 text-sm leading-6 text-neutral-600">Billed monthly through Razorpay when you subscribe. Review the amount and billing start date in checkout before confirming.</p>
             <div className="mt-7 border-t border-neutral-300 pt-5 text-sm text-neutral-600">
-              Billing status: <span className={status === "active" || status === "trialing" ? "font-medium text-emerald-700" : status === "grace" || status === "past_due" ? "font-medium text-amber-800" : "font-medium text-neutral-700"}>{loading ? "Loading…" : status === "not_started" ? "Trial available" : status === "trialing" ? "Free trial active" : status === "grace" ? "Grace period" : status === "expired" ? "Trial expired" : status === "unauthenticated" ? "Sign in required" : status === "past_due" ? "Payment needs attention" : status === "cancelled" ? "Subscription cancelled" : status === "suspended" ? "Account suspended" : status === "error" ? "Status unavailable" : status}</span>
+              Billing status: <span className={status === "active" || status === "trialing" || status === "admin_access" ? "font-medium text-emerald-700" : status === "grace" || status === "past_due" ? "font-medium text-amber-800" : "font-medium text-neutral-700"}>{loading ? "Loading…" : status === "admin_access" ? "Administrator access" : status === "not_started" ? "Trial available" : status === "trialing" ? "Free trial active" : status === "grace" ? "Grace period" : status === "expired" ? "Trial expired" : status === "unauthenticated" ? "Sign in required" : status === "past_due" ? "Payment needs attention" : status === "cancelled" ? "Subscription cancelled" : status === "suspended" ? "Account suspended" : status === "error" ? "Status unavailable" : status}</span>
             </div>
             {billing?.subscription?.current_period_start && billing?.subscription?.current_period_end && (
               <div className="mt-4 text-sm text-neutral-600">
@@ -317,7 +317,7 @@ export default function BillingPage() {
 
           <div className="border border-neutral-300 bg-white/50 p-6 sm:p-8">
             <div className="text-[11px] uppercase tracking-[0.18em] text-neutral-500">
-              {status === "active" ? "Subscription" : "Free trial"}
+              {status === "admin_access" ? "Administrator access" : status === "active" ? "Subscription" : "Free trial"}
             </div>
             {loading ? (
               <p className="mt-5 text-sm text-neutral-600">Checking your trial status…</p>
@@ -325,6 +325,11 @@ export default function BillingPage() {
               <div className="mt-5 space-y-4">
                 <p className="text-sm leading-6 text-neutral-600">Sign in to view your plan or start a free trial.</p>
                 <Link href="/login?mode=signin&next=%2Fbilling" className="inline-block border border-neutral-900 bg-neutral-900 px-4 py-2 text-sm text-white">Sign in to continue →</Link>
+              </div>
+            ) : status === "admin_access" ? (
+              <div className="mt-5 space-y-4">
+                <div className="font-medium text-emerald-700">Administrator access is active</div>
+                <p className="text-sm leading-6 text-neutral-600">Your active administrator account has full access to PostCraft features without a paid subscription. Account suspension still blocks access.</p>
               </div>
             ) : trialActive ? (
               <div className="mt-5 space-y-5">
@@ -412,7 +417,7 @@ export default function BillingPage() {
           </div>
         </section>
 
-        <footer className="flex items-center justify-between border-t border-neutral-300/80 py-8 text-[10px] uppercase tracking-[0.16em] text-neutral-400"><span>PostCraft AI</span><Link href="/auto-publish" className="hover:text-neutral-900">Configure daily publishing →</Link></footer>
+        <footer className="flex items-center justify-between border-t border-neutral-300/80 py-8 text-[10px] uppercase tracking-[0.16em] text-neutral-400"><span>PostCraft AI</span><Link href="/auto-post" className="hover:text-neutral-900">Open daily post workflow →</Link></footer>
       </div>
     </main>
   );

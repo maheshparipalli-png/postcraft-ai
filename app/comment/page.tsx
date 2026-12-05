@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import CommentCard from "./components/CommentCard";
+import ReviewQueue from "./components/ReviewQueue";
+import ScreenshotExtractor from "./components/ScreenshotExtractor";
+import type { ReviewItem } from "@/lib/comment-intelligence-v2/review-queue";
 import MyWordsRefiner from "./components/MyWordsRefiner";
 import { refineComment } from "./lib/api";
 import { generateCommentIntelligenceV2, type CommentV2Response } from "./lib/v2-api";
-import { addHistory, getFavorites, getHistory, removeFavorite, saveFavorite } from "./lib/storage";
+import { addHistory, getFavorites, getHistory, removeFavorite, saveFavorite, updateHistoryComment, getReviewQueue, saveReviewQueue, getReviewInterests, saveReviewInterests } from "./lib/storage";
 import type { Comment, HistoryItem, Position, Style } from "./lib/types";
 
 const intents: Array<[Position, string]> = [
@@ -65,17 +68,25 @@ export default function CommentPage() {
   const [refining, setRefining] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [view, setView] = useState<"generate" | "favorites" | "history">("generate");
+  const [view, setView] = useState<"generate" | "queue" | "favorites" | "history">("generate");
   const [favorites, setFavorites] = useState<Comment[]>([]);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [myWords, setMyWords] = useState("");
   const [refinedMyWords, setRefinedMyWords] = useState("");
   const [refiningMyWords, setRefiningMyWords] = useState(false);
+  const [queue,setQueue]=useState<ReviewItem[]>([]);
+  const [interests,setInterests]=useState("");
+  const [queueLoaded,setQueueLoaded]=useState(false);
+  const [activeReview,setActiveReview]=useState<ReviewItem|null>(null);
 
   useEffect(() => {
     setFavorites(Object.values(getFavorites()).reverse());
     setHistory(getHistory());
+    if(new URLSearchParams(window.location.search).get("view")==="queue")setView("queue");
+    setQueue(getReviewQueue());setInterests(getReviewInterests());setQueueLoaded(true);
   }, []);
+  useEffect(()=>{if(queueLoaded)saveReviewQueue(queue);},[queue,queueLoaded]);
+  useEffect(()=>{if(queueLoaded)saveReviewInterests(interests);},[interests,queueLoaded]);
 
   async function prepareImage(file: File) {
     if (!file.type.startsWith("image/")) {
@@ -96,7 +107,7 @@ export default function CommentPage() {
         img.onerror = () => reject(new Error("Could not read the image."));
         img.src = objectUrl;
       });
-      const maxSide = 1500;
+      const maxSide = 2400;
       const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
@@ -104,7 +115,7 @@ export default function CommentPage() {
       const context = canvas.getContext("2d");
       if (!context) throw new Error("Could not prepare the image.");
       context.drawImage(img, 0, 0, canvas.width, canvas.height);
-      setImageDataUrl(canvas.toDataURL("image/jpeg", 0.78) || dataUrl);
+      setImageDataUrl(canvas.toDataURL("image/png") || dataUrl);
       setImageName(file.name || "Pasted image");
       URL.revokeObjectURL(objectUrl);
     } catch (err) {
@@ -136,6 +147,7 @@ export default function CommentPage() {
   }
 
   function resetComposer() {
+    setActiveReview(null);
     setPost("");
     setSourceUrl("");
     clearImage();
@@ -153,11 +165,10 @@ export default function CommentPage() {
 
   async function generate() {
     setError("");
-    setResult(null);
-    setComments([]);
+    if(imageDataUrl){setError("Extract and review screenshot text, or remove the screenshot before generating comments.");return;}
 
     const detectedUrl = firstUrl(post.trim());
-    const effectiveUrl = detectedUrl || sourceUrl.trim();
+    const effectiveUrl = activeReview?.url || detectedUrl || sourceUrl.trim();
 
     if (!post.trim() && !imageDataUrl && !effectiveUrl) {
       setError("Paste a LinkedIn post, paste an image, or add a public LinkedIn link first.");
@@ -165,6 +176,8 @@ export default function CommentPage() {
     }
 
     setLoading(true);
+    setResult(null);
+    setComments([]);
     try {
       const response = await generateCommentIntelligenceV2({
         post: post.trim() || effectiveUrl || "Image source",
@@ -192,6 +205,7 @@ export default function CommentPage() {
         };
         addHistory(item);
         setHistory(getHistory());
+        if(activeReview) setQueue(current=>current.map(review=>review.id===activeReview.id?{...review,status:"drafted",historyId:item.id,draft:{comments:mapped,position,style,length}}:review));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Comment Intelligence could not complete the analysis.");
@@ -232,6 +246,10 @@ export default function CommentPage() {
         why_it_works: refined.why_it_works ?? comment.why_it_works,
       };
       setComments(current => current.map(item => item.id === comment.id ? updated : item));
+      updateHistoryComment(updated);
+      setHistory(getHistory());
+      setQueue(current=>current.map(item=>item.draft?.comments.some(c=>c.id===updated.id)?{...item,draft:{...item.draft,comments:item.draft.comments.map(c=>c.id===updated.id?updated:c)}}:item));
+      if (getFavorites()[comment.id]) { saveFavorite(updated); setFavorites(Object.values(getFavorites()).reverse()); }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Refine failed.");
     } finally {
@@ -286,15 +304,24 @@ export default function CommentPage() {
   }
 
   function loadHistoryItem(item: HistoryItem) {
+    setActiveReview(null);
     setPost(item.post);
     setSourceUrl(item.url);
     setPosition(item.position);
-    setComments(item.comments);
-    setResult(null);
+    clearImage();
+    const saved=getFavorites();
+    setComments(item.comments.map(comment=>saved[comment.id]||{...comment,is_favorite:false}));
+    setResult({message:"Previously generated responses."});
     setView("generate");
     setError("");
   }
 
+  function openReview(item:ReviewItem){
+    setActiveReview(item);setPost(item.text);setSourceUrl(item.url);clearImage();setError("");setPosition("Agree");setStyle("Natural");setLength("Standard");setResult(null);setComments([]);
+    const previous=item.historyId?getHistory().find(history=>history.id===item.historyId):undefined;
+    if(item.draft||previous){const saved=getFavorites();const draft=item.draft;setPosition(draft?.position||previous!.position);if(draft){setStyle(draft.style);setLength(draft.length);}setComments((draft?.comments||previous!.comments).map(comment=>saved[comment.id]||{...comment,is_favorite:false}));setResult({message:"Previously generated responses."});}
+    setView("generate");
+  }
   return (
     <main className="min-h-screen bg-[#f7f6f2] text-neutral-950">
       <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">
@@ -310,15 +337,16 @@ export default function CommentPage() {
         </header>
 
         <nav className="mb-8 flex flex-wrap gap-2 border-b border-neutral-200 py-4">
-          {(["generate", "favorites", "history"] as const).map(item => (
-            <button key={item} type="button" onClick={() => setView(item)}
+          {(["generate", "queue", "favorites", "history"] as const).map(item => (
+            <button key={item} type="button" onClick={() => setView(item)} disabled={loading || !!refining}
               className={view === item ? "rounded-full bg-neutral-900 px-4 py-2 text-xs font-semibold text-white" : "rounded-full border border-neutral-300 bg-white px-4 py-2 text-xs font-medium text-neutral-600"}>
-              {item === "generate" ? "Comment" : item === "favorites" ? `Favorites (${favorites.length})` : `History (${history.length})`}
+              {item === "generate" ? "Comment" : item === "queue" ? `Review Queue (${queue.length})` : item === "favorites" ? `Favorites (${favorites.length})` : `History (${history.length})`}
             </button>
           ))}
         </nav>
 
-        {view === "history" ? (
+        {error && <div role="alert" className="mt-4 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
+        {view === "queue" ? <ReviewQueue items={queue} onChange={setQueue} onCompose={openReview} interests={interests} onInterests={setInterests}/> : view === "history" ? (
           <section className="space-y-3">
             <SectionTitle eyebrow="Recent" title="Comment history" />
             {history.length === 0 ? <Empty text="Your recent LinkedIn comment generations will appear here." /> : history.map(item => (
@@ -344,19 +372,20 @@ export default function CommentPage() {
           </section>
         ) : (
           <>
+            {activeReview && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#b6d5c5] bg-[#e5efe8] p-4 text-xs text-[#175c49]"><span>Review Queue · {activeReview.author || "Selected post"} · Review, then generate your own response.</span><button type="button" disabled={loading || !!refining} onClick={()=>setView("queue")} className="font-semibold underline">Back to Review Queue</button></div>}
             <section className="grid gap-8 py-6 lg:grid-cols-[1.05fr_.95fr]">
               <div>
                 <SectionTitle eyebrow="1 · Source" title="Paste the LinkedIn post" />
                 <div className="border border-neutral-200 bg-white">
                   <textarea value={post}
-                    onChange={e => { setPost(e.target.value); setSourceUrl(firstUrl(e.target.value)); }}
+                    onChange={e => { setPost(e.target.value); setSourceUrl(firstUrl(e.target.value) || activeReview?.url || ""); setError(""); }}
                     onPaste={handlePaste}
                     placeholder="Paste the full LinkedIn post, a public LinkedIn link, or paste a screenshot/image here…"
                     className="min-h-[300px] w-full resize-y border-0 bg-white p-5 text-sm leading-6 outline-none focus:ring-0" />
                   <div className="flex flex-wrap items-center gap-2 border-t border-neutral-100 px-4 py-3">
                     <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const file = e.target.files?.[0]; if (file) void prepareImage(file); }} />
                     <button type="button" onClick={() => fileInputRef.current?.click()} className="border border-neutral-300 px-3 py-2 text-xs font-semibold hover:border-neutral-900">Add image</button>
-                    <span className="text-[11px] text-neutral-400">You can also paste a screenshot directly into the box.</span>
+                    <span className="text-[11px] text-neutral-400">Paste or add a screenshot, then extract and review the text before generating comments.</span>
                     {sourceUrl && <span className="w-full truncate text-xs text-neutral-500"><strong>Link detected:</strong> {sourceUrl}</span>}
                   </div>
                   {imageDataUrl && (
@@ -366,6 +395,7 @@ export default function CommentPage() {
                         <button type="button" onClick={clearImage} className="text-xs font-semibold text-neutral-600 underline">Remove</button>
                       </div>
                       <img src={imageDataUrl} alt="LinkedIn source preview" className="max-h-72 max-w-full border border-neutral-200 object-contain" />
+                      <ScreenshotExtractor key={imageDataUrl} image={imageDataUrl} disabled={loading} onUse={text=>{setPost(current=>current.trim()&&current.trim()!==sourceUrl?current.trim()+"\n\n"+text:text);clearImage();setError("");}}/>
                     </div>
                   )}
                 </div>
@@ -418,20 +448,20 @@ export default function CommentPage() {
               onCopy={() => void copyRefinedMyWords()}
             />
 
-            {error && <div className="mt-6 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
+            {result?.notice && <div role="status" className="mt-6 border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{result.notice}</div>}
 
             {result && (
               <section className="border-t border-neutral-300 pt-10">
                 <div className="grid gap-8 lg:grid-cols-[.8fr_1.2fr]">
                   <aside className="space-y-4">
-                    <Panel title="Post intelligence">
+                    {result.analysis && <Panel title="Post intelligence">
                       <div className="text-xs font-semibold uppercase tracking-[.12em] text-neutral-400">{label(result.analysis?.postType)}</div>
                       <p className="mt-3 text-sm leading-6 text-neutral-700">{result.analysis?.coreMessage || "No core message returned."}</p>
                       <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
                         <div><span className="text-neutral-400">Tone</span><div className="mt-1 font-medium">{result.analysis?.emotionalTone || "—"}</div></div>
                         <div><span className="text-neutral-400">Author intent</span><div className="mt-1 font-medium">{result.analysis?.authorIntent || "—"}</div></div>
                       </div>
-                    </Panel>
+                    </Panel>}
                     <Panel title="Why respond?">
                       {result.opportunities?.length ? <div className="space-y-3">{result.opportunities.map((item, i) => (
                         <div key={i} className="border-l-2 border-neutral-300 pl-3">

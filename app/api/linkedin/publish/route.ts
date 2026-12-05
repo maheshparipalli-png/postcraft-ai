@@ -3,8 +3,10 @@ import { decryptLinkedInSession, linkedinCookieName } from "@/lib/linkedin";
 import { getBillingAccess } from "@/lib/billing/access";
 import { createClient } from "@/lib/supabase/server";
 import { createHash } from "node:crypto";
-import { assertPublicUrl } from "@/lib/research/verify-source";
+import { fetchImageDataUrl } from "@/lib/research/linkedin-image";
 import { sanitizeLinkedInPost } from "@/lib/ai/editorial";
+import { normalizePublicationText, safeSourceUrl, POST_LIMIT } from "@/lib/postcard/composer";
+import { validatePostCardPng } from "@/lib/postcard/validate-image";
 
 const linkedinHeaders = (accessToken: string) => ({
   Authorization: `Bearer ${accessToken}`,
@@ -13,95 +15,6 @@ const linkedinHeaders = (accessToken: string) => ({
   "X-Restli-Protocol-Version": "2.0.0",
 });
 
-async function fetchImageDataUrl(imageUrl: string | null, sourceUrl: string | null) {
-  const candidates = [imageUrl, sourceUrl].filter(Boolean) as string[];
-
-  for (const candidate of candidates) {
-    try {
-      let resolvedImageUrl = candidate;
-
-      await assertPublicUrl(resolvedImageUrl);
-
-      if (!/^https?:\/\//i.test(candidate) || /\.(html?|php)(?:[?#].*)?$/i.test(candidate)) {
-        const pageResponse = await fetchPublicUrl(candidate, {
-          headers: { "User-Agent": "PostCraft AI/1.0", Accept: "text/html,application/xhtml+xml" },
-          signal: AbortSignal.timeout(8000),
-        });
-        if (!pageResponse.ok) continue;
-
-        const contentLength = Number(pageResponse.headers.get("content-length") ?? "0");
-        if (contentLength > 2 * 1024 * 1024) continue;
-
-        const html = await pageResponse.text();
-        if (html.length > 2 * 1024 * 1024) continue;
-
-        const match =
-          html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["'][^>]*>/i) ||
-          html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["'][^>]*>/i) ||
-          html.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["'][^>]*>/i) ||
-          html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image["'][^>]*>/i);
-
-        if (!match?.[1]) continue;
-        resolvedImageUrl = new URL(match[1], pageResponse.url || candidate).toString();
-      }
-
-      const imageResponse = await fetchPublicUrl(resolvedImageUrl, {
-        headers: { "User-Agent": "PostCraft AI/1.0", Accept: "image/png,image/jpeg,image/jpg" },
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!imageResponse.ok) continue;
-
-      const contentLength = Number(imageResponse.headers.get("content-length") ?? "0");
-      if (contentLength > 10 * 1024 * 1024) continue;
-
-      const contentType = (imageResponse.headers.get("content-type") || "").split(";")[0].toLowerCase();
-      if (contentType !== "image/png" && contentType !== "image/jpeg" && contentType !== "image/jpg") continue;
-
-      const bytes = Buffer.from(await imageResponse.arrayBuffer());
-      if (!bytes.length || bytes.length > 10 * 1024 * 1024) continue;
-
-      const mimeType = contentType === "image/jpg" ? "image/jpeg" : contentType;
-      return `data:${mimeType};base64,${bytes.toString("base64")}`;
-    } catch {
-      // Try the next candidate; publishing should still work as text if no image is accessible.
-    }
-  }
-
-  return null;
-}
-
-async function fetchPublicUrl(
-  initialUrl: string,
-  init: RequestInit = {},
-  maxRedirects = 5,
-) {
-  let currentUrl = initialUrl;
-
-  for (let redirectCount = 0; redirectCount <= maxRedirects; redirectCount += 1) {
-    await assertPublicUrl(currentUrl);
-
-    const response = await fetch(currentUrl, {
-      ...init,
-      redirect: "manual",
-      cache: "no-store",
-    });
-
-    if (response.status < 300 || response.status >= 400) {
-      return response;
-    }
-
-    const location = response.headers.get("location");
-    if (!location) throw new Error("The remote image returned an invalid redirect.");
-
-    currentUrl = new URL(location, currentUrl).toString();
-
-    if (redirectCount === maxRedirects) {
-      throw new Error("The remote image redirected too many times.");
-    }
-  }
-
-  throw new Error("The remote image could not be fetched.");
-}
 async function publishImage(accessToken: string, owner: string, imageDataUrl: string) {
   const match = imageDataUrl.match(/^data:(image\/(?:png|jpeg|jpg));base64,(.+)$/);
   if (!match) throw new Error("The visual post image is invalid. Please generate it again.");
@@ -133,6 +46,42 @@ async function publishImage(accessToken: string, owner: string, imageDataUrl: st
   return imageUrn;
 }
 
+async function publishDocument(accessToken: string, owner: string, dataUrl: string) {
+  const match = dataUrl.match(/^data:application\/pdf;base64,([A-Za-z0-9+/=]+)$/);
+  if (!match || match[1].length > 28 * 1024 * 1024) throw new Error("The carousel document is invalid or exceeds 20 MB.");
+  const bytes = Buffer.from(match[1], "base64");
+  if (!bytes.length || bytes.length > 20 * 1024 * 1024 || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") throw new Error("The carousel PDF must be valid and no larger than 20 MB.");
+  const { PDFDocument } = await import("pdf-lib");
+  let pageCount = 0;
+  try { pageCount = (await PDFDocument.load(bytes, { ignoreEncryption: false })).getPageCount(); } catch { throw new Error("The carousel PDF could not be read. Generate it again."); }
+  if (pageCount < 3 || pageCount > 20) throw new Error("A LinkedIn carousel must contain 3 to 20 pages.");
+
+  const initializeResponse = await fetch("https://api.linkedin.com/rest/documents?action=initializeUpload", {
+    method: "POST", headers: linkedinHeaders(accessToken), body: JSON.stringify({ initializeUploadRequest: { owner } }),
+  });
+  const initializeText = await initializeResponse.text();
+  if (!initializeResponse.ok) throw new Error(`LinkedIn document registration failed: ${initializeText}`);
+  let initializeData: { value?: { uploadUrl?: string; document?: string } };
+  try { initializeData = JSON.parse(initializeText); } catch { throw new Error("LinkedIn returned an invalid document registration response."); }
+  const uploadUrl = initializeData.value?.uploadUrl, documentUrn = initializeData.value?.document;
+  if (!uploadUrl || !documentUrn) throw new Error("LinkedIn did not return a document upload URL.");
+
+  const uploadResponse = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": "application/pdf" }, body: bytes });
+  if (!uploadResponse.ok) throw new Error(`LinkedIn document upload failed: ${await uploadResponse.text()}`);
+
+  // Document ingestion is asynchronous; wait for LinkedIn to make the uploaded PDF available to Posts API.
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const statusResponse = await fetch(`https://api.linkedin.com/rest/documents/${encodeURIComponent(documentUrn)}`, { headers: linkedinHeaders(accessToken) });
+    if (statusResponse.ok) {
+      const statusData = await statusResponse.json().catch(() => ({}));
+      if (statusData.status === "AVAILABLE") return documentUrn;
+      if (statusData.status === "PROCESSING_FAILED" || statusData.status === "UPLOAD_FAILED") throw new Error("LinkedIn could not process the carousel PDF.");
+    }
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+  throw new Error("LinkedIn is still processing the carousel PDF. Wait a moment and try again.");
+}
+
 export async function POST(request: NextRequest) {
   try {
     const cookie = request.cookies.get(linkedinCookieName())?.value;
@@ -141,14 +90,22 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const postId = typeof body?.postId === "string" ? body.postId.trim() : null;
-    const sourceUrl = typeof body?.sourceUrl === "string" ? body.sourceUrl.trim() : null;
+    const isV2 = body?.composerVersion === 2;
+    const sourceUrl = isV2 ? safeSourceUrl(body?.sourceUrl) || null : typeof body?.sourceUrl === "string" ? body.sourceUrl.trim() : null;
     const sourceTitle = typeof body?.sourceTitle === "string" ? body.sourceTitle.trim() : null;
     const quoteHash = typeof body?.quoteHash === "string" ? body.quoteHash.trim() : null;
-    const commentary = sanitizeLinkedInPost(typeof body?.commentary === "string" ? body.commentary : "");
+    // V2 preview is a reviewed publication snapshot; do not rewrite or strip its links.
+    const commentary = (isV2 ? normalizePublicationText : sanitizeLinkedInPost)(typeof body?.commentary === "string" ? body.commentary : "");
+    const imageAltText = typeof body?.imageAltText === "string" ? body.imageAltText.trim() : "";
+    const documentDataUrl = isV2 && typeof body?.documentDataUrl === "string" ? body.documentDataUrl : null;
+    const documentTitle = isV2 && typeof body?.documentTitle === "string" ? body.documentTitle.trim().slice(0, 200) : "";
+    if (isV2 && commentary.length > POST_LIMIT) return NextResponse.json({ error: "LinkedIn posts cannot exceed 3,000 characters." }, { status: 400 });
     const imageUrl = typeof body?.imageUrl === "string" ? body.imageUrl.trim() : null;
-    const includeSourceImage = body?.includeSourceImage === true;
+    const includeSourceImage = !isV2 && body?.includeSourceImage === true;
     const imageDataUrl = typeof body?.imageDataUrl === "string" ? body.imageDataUrl : (includeSourceImage ? await fetchImageDataUrl(imageUrl, sourceUrl) : null);
     if (!commentary) return NextResponse.json({ error: "There is no post to publish." }, { status: 400 });
+    if (documentDataUrl && imageDataUrl) return NextResponse.json({ error: "Attach either a carousel document or a single image, not both." }, { status: 400 });
+    if (documentDataUrl && !documentTitle) return NextResponse.json({ error: "Add a title for the LinkedIn carousel document." }, { status: 400 });
 
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -175,6 +132,10 @@ export async function POST(request: NextRequest) {
       }, { status: 402 });
     }
 
+    if (isV2 && imageDataUrl) {
+      const imageError = await validatePostCardPng(imageDataUrl, imageAltText);
+      if (imageError) return NextResponse.json({ error: imageError }, { status: 400 });
+    }
     const normalizeUrl = (value: string | null) => {
       if (!value) return null;
       try {
@@ -188,18 +149,29 @@ export async function POST(request: NextRequest) {
     const normalizedSourceUrl = normalizeUrl(sourceUrl);
     const contentHash = createHash("sha256").update(commentary.toLowerCase().replace(/\s+/g, " ").trim()).digest("hex");
 
-    const { data: existing } = await supabase
+    const { data: existing, error: duplicateLookupError } = await supabase
       .from("postcraft_publications")
       .select("id, linkedin_post_id")
       .eq("user_id", user.id)
-      .or(`content_hash.eq.${contentHash}${normalizedSourceUrl ? `,source_url.eq.${normalizedSourceUrl}` : ""}`)
+      .eq("content_hash", contentHash)
       .limit(1);
-    if (existing?.length) return NextResponse.json({ error: "Duplicate content detected. This article or a substantially identical post has already been published." }, { status: 409 });
+    if (duplicateLookupError) throw duplicateLookupError;
+    let duplicateSource = false;
+    if (!existing?.length && normalizedSourceUrl) {
+      const { data: sourceMatches, error: sourceLookupError } = await supabase.from("postcraft_publications")
+        .select("id").eq("user_id", user.id).eq("source_url", normalizedSourceUrl).limit(1);
+      if (sourceLookupError) throw sourceLookupError;
+      duplicateSource = Boolean(sourceMatches?.length);
+    }
+    if (existing?.length || duplicateSource) return NextResponse.json({ error: "Duplicate content detected. This article or a substantially identical post has already been published." }, { status: 409 });
 
     const content: Record<string, unknown> = {};
     if (imageDataUrl) {
       const imageUrn = await publishImage(session.accessToken, session.personUrn, imageDataUrl);
-      content.media = { altText: sourceTitle || "PostCraft visual LinkedIn post", id: imageUrn };
+      content.media = { altText: isV2 ? imageAltText : sourceTitle || "PostCraft visual LinkedIn post", id: imageUrn };
+    } else if (documentDataUrl) {
+      const documentUrn = await publishDocument(session.accessToken, session.personUrn, documentDataUrl);
+      content.media = { title: documentTitle, id: documentUrn };
     }
 
     const postBody: Record<string, unknown> = {
@@ -210,7 +182,7 @@ export async function POST(request: NextRequest) {
       lifecycleState: "PUBLISHED",
       isReshareDisabledByAuthor: false,
     };
-    if (imageDataUrl) postBody.content = content;
+    if (imageDataUrl || documentDataUrl) postBody.content = content;
 
     const response = await fetch("https://api.linkedin.com/rest/posts", {
       method: "POST",
@@ -250,7 +222,7 @@ export async function POST(request: NextRequest) {
     if (postId) {
       const { error: postUpdateError } = await supabase
         .from("posts")
-        .update({ status: "published", updated_at: new Date().toISOString() })
+        .update({ status: "published", updated_at: new Date().toISOString(), ...(isV2 ? { content: commentary, title: sourceTitle, source_url: normalizedSourceUrl } : {}) })
         .eq("id", postId)
         .eq("user_id", user.id);
       if (postUpdateError) {
@@ -259,7 +231,18 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ ok: true, id: linkedinPostId, format: imageDataUrl ? "image" : "text", warning });
+    // Preserve the final published text in Workspace even when V2 began as a local draft.
+    if (isV2 && !postId) {
+      const { error: workspaceError } = await supabase.from("posts").insert({
+        user_id: user.id, title: sourceTitle || "LinkedIn post", content: commentary,
+        source_url: normalizedSourceUrl, status: "published",
+      });
+      if (workspaceError) {
+        console.error("Could not save published V2 post to workspace:", workspaceError);
+        warning = "Published to LinkedIn, but Workspace could not save the post.";
+      }
+    }
+    return NextResponse.json({ ok: true, id: linkedinPostId, format: documentDataUrl ? "document" : imageDataUrl ? "image" : "text", warning });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Could not publish to LinkedIn." }, { status: 500 });
   }

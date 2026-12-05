@@ -1,10 +1,8 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { discoverAcrossInterests, selectInterestAwareCandidates } from "@/lib/research/discovery";
 import { createClient } from "@/lib/supabase/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { normalizeInterests } from "@/lib/content-interests";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { ingestTemporalStories } from "@/lib/idea-radar/temporal-story-layer";
 
 function isAggregatorStory(source: string | null | undefined, url: string | null | undefined) {
   if (typeof source === "string" && /^(google news|bing news|yahoo news)$/i.test(source.trim())) return true;
@@ -61,7 +59,7 @@ function getWhyItStandsOut(title: string, snippet: string, topic: string) {
   }
 
   const subject = title.trim().replace(/\s+-\s+[^-]+$/, "");
-  return `The story gives us a specific development to examine: “${subject}”. The strongest angle should stay close to what the source actually reports.`;
+  return `The story gives us a specific development to examine: â€œ${subject}â€. The strongest angle should stay close to what the source actually reports.`;
 }
 
 export async function POST(request: Request) {
@@ -102,7 +100,13 @@ export async function POST(request: Request) {
     }
 
     const { candidates, failedInterests } = await discoverAcrossInterests(interests);
-    const research = selectInterestAwareCandidates(candidates, 12);
+    const rankedResearch = selectInterestAwareCandidates(candidates, 12);
+    const videoResearch = candidates.filter((item) => {
+      try { return new URL(item.url).hostname.toLowerCase().replace(/^www\./, "") === "youtube.com"; }
+      catch { return false; }
+    }).slice(0, 2);
+    const videoUrls = new Set(videoResearch.map((item) => item.url));
+    const research = [...videoResearch, ...rankedResearch.filter((item) => !videoUrls.has(item.url))].slice(0, 12);
 
     const normalizeUrl = (value: unknown) => {
       if (typeof value !== "string" || !value.trim()) return "";
@@ -170,14 +174,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const temporalIngestion = await ingestTemporalStories(createAdminClient(), usableResearch.map((item) => ({
-      title: item.title,
-      snippet: item.snippet,
-      source: item.source,
-      url: item.url,
-      publishedAt: item.publishedAt,
-    })));
-
     const ideas = usableResearch.slice(0, Math.min(8, usableResearch.length)).map((item, index) => ({
       title: item.title,
       description: item.snippet,
@@ -190,7 +186,7 @@ export async function POST(request: Request) {
       publishedAt: item.publishedAt,
     }));
 
-    return NextResponse.json({ count: usableResearch.length, ideas, interests, failedInterests, temporalIngestion: { ingested: temporalIngestion.ingested }, selectedBy: "interest coverage + editorial quality ranking" });
+    return NextResponse.json({ count: usableResearch.length, ideas, interests, failedInterests, selectedBy: "interest coverage + editorial quality ranking" });
   } catch (error) {
     console.error("Discover API error:", error);
     const message =

@@ -9,6 +9,7 @@ export type CommentV2Response = {
   version?: string;
   noStrongOpportunity?: boolean;
   message?: string;
+  notice?: string;
   analysis?: {
     postType?: string;
     coreMessage?: string;
@@ -49,9 +50,17 @@ export async function generateCommentIntelligenceV2(input: {
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 429) throw new Error("AI usage limit reached. Please try again later.");
-    if (response.status === 503) throw new Error("The AI service is temporarily busy. Please try again.");
-    throw new Error(data?.error || "Unable to complete Comment Intelligence.");
+    const requestId = typeof data?.requestId === "string" ? data.requestId : "";
+    const stage = typeof data?.stage === "string" ? data.stage : "";
+    const reference = requestId
+      ? ` Reference: ${requestId}${stage ? ` · ${stage}` : ""}.`
+      : "";
+    if (response.status === 429) throw new Error(`AI usage limit reached. Please try again later.${reference}`);
+    if (response.status === 503) throw new Error(`The AI service is temporarily busy. Please try again.${reference}`);
+    throw new Error(`${data?.error || "Unable to complete Comment Intelligence."}${reference}`);
+  }
+  if (!Array.isArray(data.comments) || !data.analysis || typeof data.analysis !== "object" || data.comments.some((item: unknown) => !item || typeof item !== "object" || !("comment_text" in item) || typeof item.comment_text !== "string" || !item.comment_text.trim())) {
+    throw new Error("The AI response could not be read. Please try generating again.");
   }
   return data as CommentV2Response;
 }

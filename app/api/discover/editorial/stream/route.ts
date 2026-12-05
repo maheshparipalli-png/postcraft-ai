@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialDraft, generateEditorialCardPoints } from "@/lib/ai/editorial";
+import { generateOptionalEditorialCard } from "@/lib/ai/editorial-card";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
 import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
 import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
@@ -127,11 +128,12 @@ export async function POST(request: Request) {
             message: "Building a factual PostCard from the verified article…",
           });
 
-          const cardContent = await generateEditorialCardPoints(
-            story,
-            editorial.selectedAngle.angle,
-            editorial.post,
+          const cardContent = await generateOptionalEditorialCard(() =>
+            generateEditorialCardPoints(story, editorial.selectedAngle.angle, editorial.post),
           );
+          if (cardContent.cardWarning) {
+            console.warn("[PostCraft] optional_postcard_unavailable");
+          }
 
           event(controller, encoder, "done", {
             article: {
@@ -154,8 +156,7 @@ export async function POST(request: Request) {
             evidence: editorial.evidence,
             post: editorial.post,
             discoveryInsight: editorial.discoveryInsight,
-            cardPoints: cardContent.points,
-            cardTakeaway: cardContent.takeaway,
+            ...cardContent,
             ranking: {
               reason: sourceAccessFallback
                 ? "Selected story came from a direct publisher URL with sufficient discovery evidence; the publisher blocked automated verification, so the draft was grounded only in the discovery evidence."

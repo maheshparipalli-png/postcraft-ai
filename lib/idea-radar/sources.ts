@@ -14,3 +14,16 @@ export const DEFAULT_IDEA_SOURCES = [
   { name: "James Clear", url: "https://jamesclear.com/feed", category: "Personal Growth" },
   { name: "HubSpot Marketing", url: "https://blog.hubspot.com/marketing/rss.xml", category: "Marketing" },
 ] as const;
+
+// Five reader-facing lanes; the detailed classifier taxonomy remains unchanged.
+export const IDEA_CATEGORY_GROUPS = [
+  { label: "Business & Growth", categories: ["Entrepreneurship", "Marketing"] },
+  { label: "Leadership & Management", categories: ["Leadership", "Management"] },
+  { label: "Career & Productivity", categories: ["Career", "Productivity"] },
+  { label: "Psychology & Personal Growth", categories: ["Psychology", "Personal Growth", "Motivation"] },
+  { label: "Technology & Innovation", categories: ["Innovation"] },
+] as const;
+
+export function getIdeaCategoriesForGroup(label: string): readonly string[] {
+  return IDEA_CATEGORY_GROUPS.find((group) => group.label === label)?.categories ?? [];
+}

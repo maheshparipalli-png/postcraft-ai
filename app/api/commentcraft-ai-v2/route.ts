@@ -1,4 +1,9 @@
 import { NextResponse } from "next/server";
+import { getBillingAccess } from "@/lib/billing/access";
+import { CommentInputError, generateLocalComments } from "@/lib/comment-intelligence-v2/local";
+import { classifyCommentSource } from "@/lib/comment-intelligence-v2/local-quality.mjs";
+import { isAIProviderError, httpStatusForAIError, userFacingAIError } from "@/lib/ai/errors";
+export const maxDuration=60;
 
 const MAX_POST_CHARS = 60_000;
 const MAX_IMAGE_DATA_CHARS = 3_500_000;
@@ -9,11 +14,9 @@ export async function POST(request: Request) {
     const supabaseUrl = process.env.COMMENT_SUPABASE_URL || process.env.NEXT_PUBLIC_COMMENT_SUPABASE_URL;
     const anonKey = process.env.COMMENT_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_COMMENT_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_COMMENT_SUPABASE_PUBLISHABLE_KEY;
 
-    if (!supabaseUrl || !anonKey) {
-      return NextResponse.json({ error: "Comment Intelligence V2 is not configured on the server." }, { status: 500 });
-    }
-
-    const body = await request.json();
+    const billing=await getBillingAccess();
+    if(!billing.authenticated||!billing.allowed) return NextResponse.json({error:"Sign in with an active subscription to use CommentCraft."},{status:billing.authenticated?402:401});
+    const body = await request.json().catch(()=>null);
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     }
@@ -34,6 +37,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Please provide a valid public http or https link." }, { status: 400 });
     }
 
+    const source=classifyCommentSource(post,sourceUrl,imageDataUrl);
+    // Link-only requests use the shared SSRF-safe source verifier; never send a bare URL as post text.
+    if (!supabaseUrl || !anonKey || source.kind==="link") {
+      return NextResponse.json(await generateLocalComments({post,sourceUrl,imageDataUrl,position:body.position,style:body.style,length:body.length,voice:body.voice}));
+    }
     const endpoint = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/commentcraft-ai-v2`;
     const response = await fetch(endpoint, {
       method: "POST",
@@ -42,7 +50,8 @@ export async function POST(request: Request) {
         apikey: anonKey,
         Authorization: `Bearer ${anonKey}`,
       },
-      body: JSON.stringify({ ...body, post: post || "Image source", imageDataUrl: imageDataUrl || undefined, sourceUrl: sourceUrl || undefined }),
+      body: JSON.stringify({ post: source.kind==="text"?source.text:"Image source", imageDataUrl: imageDataUrl || undefined, platform:"linkedin",position:body.position,style:body.style,length:body.length,voice:body.voice }),
+      signal:AbortSignal.timeout(55_000),
       cache: "no-store",
     });
 
@@ -55,22 +64,41 @@ export async function POST(request: Request) {
     }
 
     if (!response.ok) {
-      const error = typeof data === "object" && data !== null && "error" in data && typeof data.error === "string"
-        ? data.error
+      const payload = typeof data === "object" && data !== null ? data as Record<string, unknown> : {};
+      const error = typeof payload.error === "string"
+        ? payload.error
         : "Comment Intelligence V2 could not complete the analysis.";
-      return NextResponse.json({ error }, { status: response.status });
+      const requestId = response.headers.get("x-request-id")
+        || (typeof payload.request_id === "string" ? payload.request_id : null);
+      const stage = ["request_validation", "source_fetch", "image_extraction", "comment_intelligence"].includes(String(payload.stage))
+        ? String(payload.stage)
+        : undefined;
+      return NextResponse.json(
+        { error, ...(requestId ? { requestId } : {}), ...(stage ? { stage } : {}) },
+        { status: response.status, headers: requestId ? { "X-Request-ID": requestId } : undefined },
+      );
     }
 
-    return NextResponse.json(data, {
-      headers: response.headers.get("x-request-id")
-        ? { "X-Request-ID": response.headers.get("x-request-id")! }
-        : undefined,
-    });
-  } catch (error) {
-    console.error("Comment Intelligence V2 proxy error:", error);
+    const successRequestId = response.headers.get("x-request-id");
     return NextResponse.json(
-      { error: "Comment Intelligence V2 could not complete the analysis." },
-      { status: 502 }
+      typeof data === "object" && data !== null
+        ? { ...data as Record<string, unknown>, ...(successRequestId ? { requestId: successRequestId } : {}) }
+        : data,
+      { headers: successRequestId ? { "X-Request-ID": successRequestId } : undefined },
+    );
+  } catch (error) {
+    if(error instanceof CommentInputError) return NextResponse.json({error:error.message},{status:422});
+    const requestId = crypto.randomUUID();
+    console.error("Comment Intelligence V2 request failed:", { requestId, error: error instanceof Error ? error.message : "Unknown error" });
+    if(isAIProviderError(error)) {
+      return NextResponse.json(
+        { error: userFacingAIError(error), requestId },
+        { status: httpStatusForAIError(error), headers: { "X-Request-ID": requestId } },
+      );
+    }
+    return NextResponse.json(
+      { error: "Comment Intelligence V2 could not complete the analysis.", requestId },
+      { status: 502, headers: { "X-Request-ID": requestId } },
     );
   }
 }

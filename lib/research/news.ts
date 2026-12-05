@@ -1,3 +1,5 @@
+import { publicFetch } from "@/lib/research/public-fetch";
+
 export type ResearchItem = {
   title: string;
   source: string;
@@ -252,9 +254,8 @@ async function enrichItem(item: ResearchItem): Promise<ResearchItem> {
   }
 
   try {
-    const response = await fetch(item.url, {
-      cache: "no-store",
-      redirect: "follow",
+    const response = await publicFetch(item.url, {
+      maxBytes: 5_000_000,
       headers: { "User-Agent": "PostCraft AI/1.0" },
       signal: AbortSignal.timeout(5000),
     });
@@ -292,8 +293,8 @@ async function fetchBingFeed(query: string): Promise<ResearchItem[]> {
   const url = `https://www.bing.com/news/search?q=${encodeURIComponent(bingQuery)}&format=rss&mkt=en-IN`;
 
   try {
-    const response = await fetch(url, {
-      cache: "no-store",
+    const response = await publicFetch(url, {
+      maxBytes: 2_000_000, allowedHosts: ["www.bing.com"],
       headers: { "User-Agent": "PostCraft AI/1.0" },
       signal: AbortSignal.timeout(5000),
     });

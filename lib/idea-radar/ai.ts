@@ -1,5 +1,6 @@
 import { getAIProvider } from "@/lib/ai/provider";
 import { parseJsonObject } from "@/lib/ai/json";
+import { selectRecommendedAngle } from "./angle-selection.mjs";
 
 export type IdeaAnalysis = {
   keep: boolean;
@@ -9,6 +10,7 @@ export type IdeaAnalysis = {
   insight: string;
   category: string;
   angles: { angle: string; why: string; evidence: string }[];
+  recommendedAngle: { angle: string; why: string; evidence: string } | null;
 };
 
 export async function analyzeIdea(input: {
@@ -21,7 +23,7 @@ export async function analyzeIdea(input: {
   const provider = await getAIProvider();
   const prompt = `You are the Idea Radar intelligence layer inside PostCraft AI.
 
-The source is inspiration and factual context, not text to copy.
+Do not output analysis, chain-of-thought, commentary, markdown fences, or a preamble. Reason privately and return only the requested final JSON object. The source is inspiration and factual context, not text to copy.
 
 SOURCE
 Title: ${input.title}
@@ -38,9 +40,10 @@ If it is promising:
 1. Explain what actually happened.
 2. Explain why it is interesting.
 3. Identify the broader insight beneath the story.
-4. Generate 3-5 genuinely different LinkedIn angles.
+4. Generate exactly 3 concise, genuinely different LinkedIn angles.
+5. Select the single strongest angle for a LinkedIn post and explain why it is the best choice.
 
-Angles must be materially different, not five rewrites of the same thought.
+Each angle must be no more than 22 words. Keep each "why" and "evidence" field to 25 words or fewer. Use genuinely different editorial lenses, not three rewrites of the same thought. Consider operational consequences, strategic trade-offs, leadership decisions, customer or workforce impact, or research implications only when the source supports them. Avoid generic templates such as "what changed", "the less obvious implication", and "what this could change next". Each angle must name a specific source-grounded insight and its evidence. The recommended angle must copy one generated angle exactly, be evidence-grounded, useful to a professional audience, and more distinctive than a generic summary. Keep the JSON compact and complete; never stop mid-object.
 
 Do not invent facts, numbers, quotes, motives, examples, or personal experiences.
 Use only the supplied material.
@@ -55,14 +58,34 @@ Return ONLY JSON:
   "category": "one category",
   "angles": [
     {"angle":"...","why":"...","evidence":"..."}
-  ]
+  ],
+  "recommendedAngle": {"angle":"...","why":"...","evidence":"..."}
 }
 
 If it is not suitable, return:
-{"keep":false,"title":"","description":"","whyInteresting":"","insight":"","category":"","angles":[]}`;
+{"keep":false,"title":"","description":"","whyInteresting":"","insight":"","category":"","angles":[],"recommendedAngle":null}`;
 
-  const raw = await provider.generateText(prompt, { temperature: 0.35, numPredict: 700 });
-  const parsed = parseJsonObject(raw, "Idea Radar analysis");
+  const raw = await provider.generateText(prompt, { temperature: 0.2, numPredict: 1_600 });
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = parseJsonObject(raw, "Idea Radar analysis");
+  } catch (error) {
+    console.warn("[PostCraft] Idea Radar analysis returned malformed JSON", {
+      responseLength: raw.length,
+      startsWithJson: /^\s*[{[]/.test(raw),
+      endsWithJson: /[}\]]\s*$/.test(raw),
+    });
+    throw error;
+  }
+  const angles = Array.isArray(parsed.angles) ? parsed.angles.map((x) => ({
+    angle: typeof x?.angle === "string" ? x.angle.trim() : "",
+    why: typeof x?.why === "string" ? x.why.trim() : "",
+    evidence: typeof x?.evidence === "string" ? x.evidence.trim() : "",
+  })).filter((x) => x.angle && x.why).slice(0, 3) : [];
+  const proposed = parsed.recommendedAngle && typeof parsed.recommendedAngle === "object"
+    ? parsed.recommendedAngle as { angle?: unknown; why?: unknown }
+    : null;
+  const recommendedAngle = selectRecommendedAngle(angles, proposed);
   return {
     keep: parsed.keep === true,
     title: typeof parsed.title === "string" ? parsed.title.trim() : input.title,
@@ -70,10 +93,7 @@ If it is not suitable, return:
     whyInteresting: typeof parsed.whyInteresting === "string" ? parsed.whyInteresting.trim() : "",
     insight: typeof parsed.insight === "string" ? parsed.insight.trim() : "",
     category: typeof parsed.category === "string" ? parsed.category.trim() : input.category,
-    angles: Array.isArray(parsed.angles) ? parsed.angles.map((x) => ({
-      angle: typeof x?.angle === "string" ? x.angle.trim() : "",
-      why: typeof x?.why === "string" ? x.why.trim() : "",
-      evidence: typeof x?.evidence === "string" ? x.evidence.trim() : "",
-    })).filter((x) => x.angle && x.why).slice(0,5) : [],
+    angles,
+    recommendedAngle,
   } satisfies IdeaAnalysis;
 }

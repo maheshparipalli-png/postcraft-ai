@@ -49,3 +49,10 @@ export function hasSufficientSourceEvidence(story: EditorialEvidenceStory, minim
   const source = (story.content || story.summary || "").trim();
   return source.length >= minimumLength;
 }
+
+/** Split ordinary prose while retaining terminal punctuation and closing quotes/brackets. */
+export function splitEditorialSentences(text: string): string[] {
+  return (text.match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g) || [])
+    .map((sentence) => sentence.trim())
+    .filter(Boolean);
+}

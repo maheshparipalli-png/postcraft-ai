@@ -21,6 +21,20 @@ describe('Comment Intelligence V2 runtime', () => {
     assert.match(result.message, /No strong response opportunity/);
   });
 
+  it('preserves Unicode punctuation and emoji in generated comment text', async () => {
+    const comment = 'It’s useful—especially when teams use “clear guardrails.” 🚀';
+    const result = await runCommentIntelligenceV2({
+      source: 'A clear team process can improve collaboration.',
+      llmJson: fakeLLM([
+        { postType: 'leadership-lesson', postTypeConfidence: 0.9, coreMessage: 'Clear processes support teams.' },
+        { opportunities: [{ type: 'extend', target: 'team process', contribution: 'Add a clear implication.', rationale: 'Specific contribution.', confidence: 0.9 }] },
+        { commentText: comment, whyItWorks: 'Adds a practical implication.' },
+        { sourceRelevance: 9, specificity: 9, novelty: 8, humanFeel: 9, conversationValue: 8, voiceFit: 8, factualSafety: 10, aiPatternRisk: 1, overall: 9, verdict: 'keep', reasons: ['Clear and useful.'] },
+      ]),
+    });
+    assert.equal(result.comments[0].comment_text, comment);
+  });
+
   it('writes, critiques, and ranks validated opportunities', async () => {
     const result = await runCommentIntelligenceV2({
       source: 'Leaders should give teams more autonomy, but clear guardrails still matter.',

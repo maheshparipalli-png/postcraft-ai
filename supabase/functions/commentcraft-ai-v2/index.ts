@@ -140,11 +140,13 @@ Deno.serve(async request => {
   if(request.method==='OPTIONS') return new Response(null,{status:200,headers:corsHeaders});
   if(request.method!=='POST') return new Response(JSON.stringify({error:'Only POST requests are supported.'}),{status:405,headers:{...corsHeaders,'Content-Type':'application/json'}});
   const requestId=crypto.randomUUID();
+  let stage='request_validation';
   try {
     const body=await request.json() as RequestBody;
     if(!body || typeof body!=='object') return new Response(JSON.stringify({error:'Invalid request body.',request_id:requestId}),{status:400,headers:{...corsHeaders,'Content-Type':'application/json'}});
     let source=typeof body.post==='string' ? body.post.trim() : '';
     if(body.sourceUrl) {
+      stage='source_fetch';
       try {
         const linked=await fetchSourceUrl(body.sourceUrl);
         source=source && source!=='Image source' ? source+'\n\nSource link content:\n'+linked : linked;
@@ -154,15 +156,17 @@ Deno.serve(async request => {
       }
     }
     if(body.imageDataUrl) {
+      stage='image_extraction';
       const extracted=await extractImageText(body.imageDataUrl);
       source=source && source!=='Image source' ? source+'\n\nImage source text:\n'+extracted : extracted;
     }
     if(!source) return new Response(JSON.stringify({error:'A post, image, or public link is required.',request_id:requestId}),{status:400,headers:{...corsHeaders,'Content-Type':'application/json'}});
     if(source.length>60000) source=source.slice(0,60000);
+    stage='comment_intelligence';
     const result=await runCommentIntelligenceV2({source,llmJson,voice:body.voice??null,position:body.position??'best',style:body.style??'Natural',length:body.length??'Standard',maxCandidates:8});
     return new Response(JSON.stringify(result),{status:200,headers:{...corsHeaders,'Content-Type':'application/json','X-Request-ID':requestId}});
   } catch(error) {
-    console.error('Comment Intelligence V2 failed',{requestId,error:error instanceof Error?error.message:String(error)});
-    return new Response(JSON.stringify({error:'Comment Intelligence V2 could not complete the analysis.',message:'Please try again. If the problem continues, the AI service may be temporarily unavailable.',request_id:requestId}),{status:500,headers:{...corsHeaders,'Content-Type':'application/json'}});
+    console.error('Comment Intelligence V2 failed',{requestId,stage,error:error instanceof Error?error.message:String(error)});
+    return new Response(JSON.stringify({error:'Comment Intelligence V2 could not complete the analysis.',message:'Please try again. If the problem continues, the AI service may be temporarily unavailable.',request_id:requestId,stage}),{status:500,headers:{...corsHeaders,'Content-Type':'application/json','X-Request-ID':requestId}});
   }
 });

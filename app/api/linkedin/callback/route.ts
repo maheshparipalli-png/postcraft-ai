@@ -8,10 +8,19 @@ export async function GET(request: NextRequest) {
   const state = params.get("state");
   const expectedState = request.cookies.get("postcraft_linkedin_state")?.value;
   const error = params.get("error");
+  const storedReturn = request.cookies.get("postcraft_linkedin_return")?.value || "";
+  const returnPath = /^\/postcard-v2\?draft=[a-zA-Z0-9-]{1,100}$/.test(storedReturn) ? storedReturn : "";
+  const errorRedirect = (message: string) => {
+    const target = new URL(returnPath || "/postcard", request.url);
+    target.searchParams.set("linkedinError", message);
+    const response = NextResponse.redirect(target);
+    response.cookies.delete("postcraft_linkedin_return");
+    return response;
+  };
 
-  if (error) return NextResponse.redirect(new URL(`/postcard?linkedinError=${encodeURIComponent(params.get("error_description") || error)}`, request.url));
+  if (error) return errorRedirect(params.get("error_description") || error);
   if (!code || !state || !expectedState || state !== expectedState) {
-    return NextResponse.redirect(new URL("/postcard?linkedinError=LinkedIn authorization could not be verified.", request.url));
+    return errorRedirect("LinkedIn authorization could not be verified.");
   }
 
   try {
@@ -40,7 +49,7 @@ export async function GET(request: NextRequest) {
       expiresAt: Date.now() + Number(tokenData.expires_in || 5184000) * 1000,
       personUrn: `urn:li:person:${profile.sub}`,
     });
-    const response = NextResponse.redirect(new URL("/?linkedinConnected=1", request.url));
+    const response = NextResponse.redirect(new URL(returnPath || "/?linkedinConnected=1", request.url));
     response.cookies.set(linkedinCookieName(), session, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
@@ -49,8 +58,9 @@ export async function GET(request: NextRequest) {
       path: "/",
     });
     response.cookies.delete("postcraft_linkedin_state");
+    response.cookies.delete("postcraft_linkedin_return");
     return response;
   } catch (err) {
-    return NextResponse.redirect(new URL(`/postcard?linkedinError=${encodeURIComponent(err instanceof Error ? err.message : "LinkedIn connection failed.")}`, request.url));
+    return errorRedirect(err instanceof Error ? err.message : "LinkedIn connection failed.");
   }
 }

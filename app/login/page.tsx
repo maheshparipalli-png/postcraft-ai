@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { safeNextPath } from "@/lib/supabase/auth-redirect";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -25,11 +26,20 @@ export default function LoginPage() {
 
   function getNextPath() {
     const next = new URLSearchParams(window.location.search).get("next");
-    return next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+    return safeNextPath(next, window.location.origin);
   }
 
   function getAuthCallbackUrl() {
-    const callback = new URL("/auth/callback", window.location.origin);
+    // Derive the callback from the active app origin, never the Supabase Site URL.
+    // Keep local development pinned to localhost so an OAuth fallback cannot
+    // silently send a local test session to the production website.
+    const hostname = window.location.hostname;
+    const appOrigin =
+      process.env.NODE_ENV === "development" &&
+      (hostname === "localhost" || hostname === "127.0.0.1")
+        ? `${window.location.protocol}//${hostname}${window.location.port ? `:${window.location.port}` : ""}`
+        : window.location.origin;
+    const callback = new URL("/auth/callback", appOrigin);
     callback.searchParams.set("next", getNextPath());
     return callback.toString();
   }
@@ -53,11 +63,28 @@ export default function LoginPage() {
 
     try {
       const supabase = createClient();
-      const { error } = await supabase.auth.signInWithOAuth({
+      const redirectTo = getAuthCallbackUrl();
+      const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: getAuthCallbackUrl() },
+        options: {
+          redirectTo,
+          // Inspect the generated OAuth URL before navigating. This prevents
+          // Supabase's project Site URL from silently taking over local testing.
+          skipBrowserRedirect: true,
+        },
       });
       if (error) throw error;
+      if (!data.url) throw new Error("Google sign-in did not return an authorization URL.");
+
+      const authorizationUrl = new URL(data.url);
+      const actualRedirect = authorizationUrl.searchParams.get("redirect_to");
+      if (!actualRedirect || new URL(actualRedirect).href !== new URL(redirectTo).href) {
+        throw new Error(
+          `Google sign-in returned an unexpected callback. Expected ${redirectTo}, received ${actualRedirect || "no redirect_to parameter"}.`,
+        );
+      }
+
+      window.location.assign(data.url);
     } catch (error) {
       showMessage(error instanceof Error ? error.message : "Unable to continue with Google. Please try again.", "error");
       setLoading(false);

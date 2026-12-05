@@ -1,3 +1,5 @@
+export function sourceIdentity(sourceName: string | null | undefined, url: string | null | undefined): { sourceKey: string; sourceDomain: string | null };
+export function createStoryContentHash(canonicalUrl: string, title: string, description: string): string;
 export type TemporalStoryInput = {
   title: string;
   snippet: string;
