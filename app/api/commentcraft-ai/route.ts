@@ -1,4 +1,8 @@
 import { NextResponse } from "next/server";
+import { getBillingAccess } from "@/lib/billing/access";
+import { CommentInputError, refineLocalComment } from "@/lib/comment-intelligence-v2/local";
+import { isAIProviderError, httpStatusForAIError, userFacingAIError } from "@/lib/ai/errors";
+export const maxDuration=60;
 
 const ALLOWED_ACTIONS = new Set(["generate", "suggest", "refine", "summarize"]);
 const MAX_BODY_BYTES = 8_000_000;
@@ -18,12 +22,9 @@ export async function POST(request: Request) {
     const supabaseUrl = process.env.COMMENT_SUPABASE_URL || process.env.NEXT_PUBLIC_COMMENT_SUPABASE_URL;
     const anonKey = process.env.COMMENT_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_COMMENT_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_COMMENT_SUPABASE_PUBLISHABLE_KEY;
 
-    if (!supabaseUrl || !anonKey) {
-      console.error("Comment AI configuration is missing.");
-      return errorResponse("Comment AI is not configured on the server.", 500);
-    }
-
-    const body = await request.json();
+    const billing=await getBillingAccess();
+    if(!billing.authenticated||!billing.allowed) return errorResponse("Sign in with an active subscription to use CommentCraft.",billing.authenticated?402:401);
+    const body = await request.json().catch(()=>null);
     if (!body || typeof body !== "object" || Array.isArray(body)) return errorResponse("Invalid request body.", 400);
     if (!body.action || !ALLOWED_ACTIONS.has(body.action)) return errorResponse("Invalid Comment AI action.", 400);
 
@@ -54,6 +55,10 @@ export async function POST(request: Request) {
       return errorResponse("Invalid keywords.", 400);
     }
 
+    if (!supabaseUrl || !anonKey) {
+      if(body.action==="refine") return NextResponse.json(await refineLocalComment(body));
+      return errorResponse("This legacy action requires the dedicated CommentCraft service. Use the current Comment page instead.",503);
+    }
     const endpoint = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/commentcraft-ai`;
     const response = await fetch(endpoint, {
       method: "POST",
@@ -85,7 +90,9 @@ export async function POST(request: Request) {
       headers: response.headers.get("x-request-id") ? { "X-Request-ID": response.headers.get("x-request-id")! } : undefined,
     });
   } catch (error) {
-    console.error("Comment AI proxy error:", error);
-    return errorResponse(error instanceof Error ? error.message : "Unable to reach the Comment AI service.", 502);
+    if(error instanceof CommentInputError) return errorResponse(error.message,422);
+    console.error("Comment AI request failed:", error instanceof Error?error.message:"Unknown error");
+    if(isAIProviderError(error)) return errorResponse(userFacingAIError(error),httpStatusForAIError(error));
+    return errorResponse("Comment AI could not complete the refinement. Please try again.",502);
   }
 }

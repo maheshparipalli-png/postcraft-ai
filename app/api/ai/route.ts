@@ -8,6 +8,7 @@ import { judgeQuoteLinkedinQuality } from "@/lib/postcard/quality";
 import { httpStatusForAIError, userFacingAIError } from "@/lib/ai/errors";
 import { randomPostCardField } from "@/lib/postcard/categories";
 import { verifySourceUrl } from "@/lib/research/verify-source";
+import { generateOptionalEditorialCard } from "@/lib/ai/editorial-card";
 
 // AI generation can legitimately take longer than a normal API request because
 // the self-hosted Ollama model may need to load before producing tokens.
@@ -451,11 +452,7 @@ If the user provides only a topic or idea rather than a draft, write an original
         undefined,
         { maxRepairPasses: 1, maxRegenerations: 0 },
       );
-      const card = await generateEditorialCardPoints(
-        story,
-        editorial.selectedAngle.angle,
-        editorial.post,
-      );
+      const card = await generateOptionalEditorialCard(() => generateEditorialCardPoints(story, editorial.selectedAngle.angle, editorial.post));
 
       console.info("[PostCraft] manual_editorial_ms=" + (Date.now() - startedAt));
 
@@ -468,8 +465,9 @@ If the user provides only a topic or idea rather than a draft, write an original
         },
         post: editorial.post,
         selectedAngle: editorial.selectedAngle,
-        cardPoints: card.points,
-        cardTakeaway: card.takeaway,
+        cardPoints: card.cardPoints,
+        cardTakeaway: card.cardTakeaway,
+        cardWarning: card.cardWarning,
       });
     }
 

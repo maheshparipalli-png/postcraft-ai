@@ -7,7 +7,7 @@ import AdminNav from "./admin-nav";
 export const dynamic = "force-dynamic";
 
 function formatDate(value: string | null) {
-  if (!value) return "—";
+  if (!value) return "Not available";
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
 
@@ -30,7 +30,7 @@ export default async function AdminDashboardPage() {
     admin.from("billing_subscriptions").select("*", { count: "exact", head: true }).in("status", ["past_due", "suspended"]),
     admin.from("profiles").select("*", { count: "exact", head: true }).eq("account_status", "suspended"),
     admin.from("postcraft_schedules").select("*", { count: "exact", head: true }).eq("enabled", true),
-    admin.from("postcraft_publications").select("*", { count: "exact", head: true }),
+    admin.from("postcraft_publications").select("*", { count: "exact", head: true }).eq("publish_status", "published"),
     admin.from("postcraft_daily_drafts").select("*", { count: "exact", head: true }),
     admin.from("commentcraft_comments").select("*", { count: "exact", head: true }),
     admin.from("profiles").select("user_id,display_name,role,created_at").order("created_at", { ascending: false }).limit(8),
@@ -54,7 +54,7 @@ export default async function AdminDashboardPage() {
     ["Ollama AI", Boolean(process.env.OLLAMA_BASE_URL), "AI generation endpoint configured"],
     ["Razorpay", Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_PLAN_ID), "Billing configuration"],
     ["LinkedIn", true, "Publishing integration available"],
-    ["Scheduler", true, "Vercel cron endpoint deployed"],
+    ["Scheduler", true, "Daily Idea Radar refresh at 08:00 UTC"],
   ];
 
   const aiConfig = aiConfigResult.data;

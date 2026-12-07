@@ -9,9 +9,11 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const access = await getAdminAccess();
   if (!access.authenticated) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
-  if (!access.allowed) return NextResponse.json({ error: "Admin access required" }, { status: 403 });
+  if (access.role !== "super_admin") return NextResponse.json({ error: "Super admin access required." }, { status: 403 });
 
   const { id } = await params;
+  if (id === access.user!.id) return NextResponse.json({ error: "You cannot reset your own trial." }, { status: 400 });
+
   const body = await request.json().catch(() => ({}));
   const days = Number(body?.days);
   const reason = typeof body?.reason === "string" ? body.reason.trim().slice(0, 500) : "";

@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { discoverAcrossInterests, selectInterestAwareCandidates } from "@/lib/research/discovery";
 import { createClient } from "@/lib/supabase/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { normalizeInterests } from "@/lib/content-interests";
+import { activePublicationStatuses } from "@/lib/linkedin/publication-state";
 
 function isAggregatorStory(source: string | null | undefined, url: string | null | undefined) {
   if (typeof source === "string" && /^(google news|bing news|yahoo news)$/i.test(source.trim())) return true;
@@ -59,7 +60,7 @@ function getWhyItStandsOut(title: string, snippet: string, topic: string) {
   }
 
   const subject = title.trim().replace(/\s+-\s+[^-]+$/, "");
-  return `The story gives us a specific development to examine: “${subject}”. The strongest angle should stay close to what the source actually reports.`;
+  return `The story gives us a specific development to examine: "${subject}". The strongest angle should stay close to what the source actually reports.`;
 }
 
 export async function POST(request: Request) {
@@ -100,7 +101,13 @@ export async function POST(request: Request) {
     }
 
     const { candidates, failedInterests } = await discoverAcrossInterests(interests);
-    const research = selectInterestAwareCandidates(candidates, 12);
+    const rankedResearch = selectInterestAwareCandidates(candidates, 12);
+    const videoResearch = candidates.filter((item) => {
+      try { return new URL(item.url).hostname.toLowerCase().replace(/^www\./, "") === "youtube.com"; }
+      catch { return false; }
+    }).slice(0, 2);
+    const videoUrls = new Set(videoResearch.map((item) => item.url));
+    const research = [...videoResearch, ...rankedResearch.filter((item) => !videoUrls.has(item.url))].slice(0, 12);
 
     const normalizeUrl = (value: unknown) => {
       if (typeof value !== "string" || !value.trim()) return "";
@@ -116,7 +123,7 @@ export async function POST(request: Request) {
     };
     let publishedUrls = new Set<string>();
     if (user) {
-      const { data: history } = await supabase.from("postcraft_publications").select("source_url").eq("user_id", user.id);
+      const { data: history } = await supabase.from("postcraft_publications").select("source_url").eq("user_id", user.id).in("publish_status", activePublicationStatuses);
       publishedUrls = new Set((history || []).map((row) => normalizeUrl(row.source_url)).filter(Boolean));
     }
 

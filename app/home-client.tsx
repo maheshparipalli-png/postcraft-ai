@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { sendToPostCard } from "@/lib/postcard/handoff";
 import SignOutButton from "./SignOutButton";
 import MarketingHome from "./ui/marketing-home";
 
@@ -78,9 +79,10 @@ export default function Home() {
   const [post, setPost] = useState("");
   const [discoverCardPoints, setDiscoverCardPoints] = useState<string[]>([]);
   const [discoverCardTakeaway, setDiscoverCardTakeaway] = useState("");
+  const [discoverCardWarning, setDiscoverCardWarning] = useState("");
   const [copied, setCopied] = useState(false);
   const [linkedinConnected, setLinkedinConnected] = useState(false);
-  const [linkedinLoading, setLinkedinLoading] = useState(false);
+
   const [linkedinMessage, setLinkedinMessage] = useState("");
   const [linkedinDisconnecting, setLinkedinDisconnecting] = useState(false);
   const [angleLoading, setAngleLoading] = useState(false);
@@ -329,6 +331,7 @@ async function analyzeManualSource() {
     setPost("");
     setDiscoverCardPoints([]);
     setDiscoverCardTakeaway("");
+    setDiscoverCardWarning("");
     setCopied(false);
     setNewsTitle("");
     setNewsSource("");
@@ -348,29 +351,23 @@ async function analyzeManualSource() {
       .slice(0, 3);
     const visualTakeaway = discoverCardTakeaway.trim();
 
-    if (visualPoints.length !== 3 || !visualTakeaway) {
-      setError("PostCraft could not create a validated factual PostCard for this story. Regenerate the story before opening PostCard.");
-      return;
-    }
 
-    window.sessionStorage.setItem(
-      "postcraft-idea-radar-postcard",
-      JSON.stringify({
+
+    router.push(sendToPostCard({
         headline,
         body: visualPoints.join("\n"),
         linkedinPost: fullPost,
         closing: visualTakeaway,
         template: "story",
-        source: newsSource || selectedIdea.source || "PostCraft Discover",
+        source: newsSource && newsSource !== "YouTube" ? newsSource : selectedIdea.source || newsSource || "PostCraft Discover",
         sourceUrl: sourceUrl || selectedIdea.url || "",
         sourceTitle: newsTitle || selectedIdea.title || "",
         sourceSummary: verifiedSummary || "",
         sourceProvenance: sourceProvenance || null,
+        angle,
+        postId: editingPostId || undefined,
         origin: "discover",
-      }),
-    );
-
-    router.push("/postcard");
+      }));
   }
 
   async function selectIdea(idea: Idea, preferredPerspective = "") {
@@ -450,6 +447,7 @@ async function analyzeManualSource() {
         evidence?: unknown[];
         cardPoints?: string[];
         cardTakeaway?: string;
+        cardWarning?: string;
       }) => {
         if (!data.post || !(data.selectedAngle?.angle || data.angle?.angle)) {
           throw new Error("PostCraft returned an incomplete editorial draft. No validated post and angle were received.");
@@ -519,6 +517,7 @@ async function analyzeManualSource() {
         setDiscoverCardTakeaway(
           typeof data.cardTakeaway === "string" ? data.cardTakeaway.trim() : "",
         );
+        setDiscoverCardWarning(typeof data.cardWarning === "string" ? data.cardWarning : "");
         setGenerationStatus("");
         completed = true;
       };
@@ -551,6 +550,7 @@ async function analyzeManualSource() {
           evidence?: unknown[];
           cardPoints?: string[];
           cardTakeaway?: string;
+          cardWarning?: string;
         };
 
         try {
@@ -644,41 +644,13 @@ async function analyzeManualSource() {
     }
   }
 
-  async function publishToLinkedIn() {
-    const savedPostId = await savePost();
-
-    if (!savedPostId) {
-      setLinkedinMessage("Please save the post before publishing.");
-      return;
-    }
+  function sendSavedPostToPostCard() {
     if (!post.trim()) return;
-    setLinkedinLoading(true);
-    setLinkedinMessage("");
-    try {
-      const response = await fetch("/api/linkedin/publish", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          postId: savedPostId,
-          commentary: post.trim(),
-          sourceUrl: selectedIdea?.url || null,
-          sourceTitle: decodeHtmlEntities(selectedIdea?.title || newsTitle || ""),
-          imageUrl: null,
-          imageDataUrl: undefined,
-          includeSourceImage: false,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data?.error || "Could not publish to LinkedIn.");
-      setLinkedinMessage("Published to your LinkedIn profile.");
-      router.push("/workspace");
-    } catch (err) {
-      setLinkedinMessage(err instanceof Error ? err.message : "Could not publish to LinkedIn.");
-    } finally {
-      setLinkedinLoading(false);
-    }
+    router.push(sendToPostCard({
+      origin: "workspace", sourceTitle: postTitle || "Saved LinkedIn draft", headline: postTitle || "Saved LinkedIn draft",
+      linkedinPost: post, sourceUrl, angle, postId: editingPostId || undefined,
+    }));
   }
-
   async function copyPost() {
     if (!post) return;
     try {
@@ -701,8 +673,8 @@ async function analyzeManualSource() {
             </div>
             <div className="flex items-center gap-3">
               <Link href="/auto-post" className="text-neutral-500 transition hover:text-neutral-900">Auto-post</Link>
-              <Link href="/postcard" className="text-neutral-500 transition hover:text-neutral-900">PostCard</Link>
-              <Link href="/commentcraft/import" className="text-neutral-500 transition hover:text-neutral-900">CommentCraft</Link>
+              <Link href="/postcard-v2" className="text-neutral-500 transition hover:text-neutral-900">PostCard</Link>
+              <Link href="/comment" className="text-neutral-500 transition hover:text-neutral-900">CommentCraft</Link>
             <Link href="/workspace" className="text-xs text-neutral-500 transition hover:text-neutral-900">
                 ------- Workspace
               </Link>
@@ -756,11 +728,7 @@ async function analyzeManualSource() {
                 <div className="flex items-center gap-5">
                   <button onClick={copyPost} disabled={!post.trim()} className="border-b border-neutral-900 pb-1 text-sm font-medium hover:pr-2 disabled:cursor-not-allowed disabled:border-neutral-300 disabled:text-neutral-400">{copied ? "Copied" : "Copy post -"}</button>
                   <button onClick={savePost} disabled={saveLoading || !post.trim()} className="border-b border-neutral-900 pb-1 text-sm font-medium hover:pr-2 disabled:cursor-not-allowed disabled:border-neutral-300 disabled:text-neutral-400">{saveLoading ? "Updating..." : "Update post -"}</button>
-               {linkedinConnected ? (
-                    <button onClick={publishToLinkedIn} disabled={linkedinLoading || !post.trim()} className="border-b border-neutral-900 pb-1 text-sm font-medium hover:pr-2 disabled:cursor-not-allowed disabled:border-neutral-300 disabled:text-neutral-400">{linkedinLoading ? "Publishing..." : "Publish to LinkedIn -"}</button>
-                  ) : (
-                    <button onClick={connectLinkedIn} className="border-b border-neutral-900 pb-1 text-sm font-medium hover:pr-2">Connect LinkedIn -</button>
-                  )}
+               <button onClick={sendSavedPostToPostCard} disabled={!post.trim()} className="border-b border-neutral-900 pb-1 text-sm font-medium hover:pr-2 disabled:opacity-50">Send to PostCard →</button>
                 </div>
               </div>
               {saveMessage && <div className="mt-5 text-sm text-neutral-600">{saveMessage}</div>}
@@ -908,8 +876,8 @@ async function analyzeManualSource() {
                 <Link href="/" className="text-xs text-neutral-500 transition hover:text-neutral-900">Home</Link>
                 <Link href="/create" className="text-xs text-neutral-500 transition hover:text-neutral-900">Write</Link>
                 <Link href="/auto-post" className="text-xs text-neutral-500 transition hover:text-neutral-900">Auto-post</Link>
-                <Link href="/postcard" className="text-xs text-neutral-500 transition hover:text-neutral-900">PostCard</Link>
-                <Link href="/commentcraft" className="text-xs text-neutral-500 transition hover:text-neutral-900">CommentCraft</Link>
+                <Link href="/postcard-v2" className="text-xs text-neutral-500 transition hover:text-neutral-900">PostCard</Link>
+                <Link href="/comment" className="text-xs text-neutral-500 transition hover:text-neutral-900">CommentCraft</Link>
                 <Link href="/workspace" className="text-xs text-neutral-500 transition hover:text-neutral-900">Workspace</Link>
                 <Link href="/billing" className="text-xs text-neutral-500 transition hover:text-neutral-900">Billing</Link>
               </nav>
@@ -1114,7 +1082,7 @@ async function analyzeManualSource() {
                 <div className="text-[10px] uppercase tracking-[0.15em] text-neutral-400">Selected story</div>
                 <div className="mt-2 font-serif text-xl leading-7">{selectedIdea.title}</div>
                 <p className="mt-3 max-w-xl text-xs leading-5 text-neutral-500">
-                  {generationStatus || "PostCraft is generating your LinkedIn post automatically."}
+                  {generationStatus || (post && !angleLoading ? "Your LinkedIn draft is ready." : "PostCraft is generating your LinkedIn post automatically.")}
                 </p>
               </div>
             {angleLoading ? (
@@ -1226,10 +1194,10 @@ async function analyzeManualSource() {
                         POSTCARD
                       </div>
                       <h3 className="mt-2 font-serif text-2xl">
-                        Ready to move into PostCard
+                        {discoverCardWarning ? "Visual unavailable — LinkedIn post ready" : "Ready to move into PostCard"}
                       </h3>
                       <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">
-                        Discover handles the source intelligence. PostCard handles the visual generation and final refinement.
+                        {discoverCardWarning || "Discover handles the source intelligence. PostCard handles the visual generation and final refinement."}
                       </p>
                     </div>
 
@@ -1239,7 +1207,7 @@ async function analyzeManualSource() {
                       disabled={!post.trim() || angleLoading}
                       className="shrink-0 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Post to PostCard →
+                      Send to PostCard →
                     </button>
                   </div>
 
@@ -1302,11 +1270,7 @@ async function analyzeManualSource() {
                   >
                     {copied ? "Copied" : "Copy post -"}
                   </button>
-                  {linkedinConnected ? (
-                    <button onClick={publishToLinkedIn} disabled={linkedinLoading || !post.trim()} className="border-b border-neutral-900 pb-1 text-sm font-medium hover:pr-2 disabled:cursor-not-allowed disabled:opacity-50">{linkedinLoading ? "Publishing..." : "Publish to LinkedIn -"}</button>
-                  ) : (
-                    <button onClick={connectLinkedIn} className="border-b border-neutral-900 pb-1 text-sm font-medium hover:pr-2">Connect LinkedIn -</button>
-                  )}
+                  <button onClick={openPostCard} disabled={!post.trim() || angleLoading} className="border-b border-neutral-900 pb-1 text-sm font-medium hover:pr-2 disabled:opacity-50">Review in PostCard →</button>
                 </div></div>
               {saveMessage && (
                 <div className={`mt-4 text-sm ${saveMessage.toLowerCase().includes("error") || saveMessage.toLowerCase().includes("could") || saveMessage.toLowerCase().includes("please") ? "text-red-700" : "text-neutral-600"}`}>

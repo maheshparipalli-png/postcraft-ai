@@ -26,7 +26,7 @@ export async function getAdminAccess() {
     return { authenticated: true, allowed: false, role: null as AdminRole | null, user };
   }
 
-  if (profile?.account_status === "suspended") {
+  if (profile?.account_status !== "active") {
     return { authenticated: true, allowed: false, role: null as AdminRole | null, user };
   }
 

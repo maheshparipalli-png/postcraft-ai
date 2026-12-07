@@ -20,6 +20,12 @@ export async function GET(request: NextRequest) {
     url.searchParams.set("scope", scopes);
 
     const response = NextResponse.redirect(url);
+    const draft = request.nextUrl.searchParams.get("draft") || "";
+    const returnPath = request.nextUrl.searchParams.get("returnTo") === "postcard-v2" && /^[a-zA-Z0-9-]{1,100}$/.test(draft)
+      ? "/postcard-v2?draft=" + encodeURIComponent(draft) : "";
+    response.cookies.set("postcraft_linkedin_return", returnPath, {
+      httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 600, path: "/",
+    });
     response.cookies.set("postcraft_linkedin_state", state, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",

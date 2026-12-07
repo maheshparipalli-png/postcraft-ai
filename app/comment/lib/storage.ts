@@ -1,7 +1,14 @@
 import type { Comment, HistoryItem } from "./types";
+import type { ReviewItem } from "@/lib/comment-intelligence-v2/review-queue";
 
 const FAVORITES_KEY = "comment-favorites";
 const HISTORY_KEY = "comment-history";
+const QUEUE_KEY = "comment-review-queue-v1";
+const INTERESTS_KEY = "comment-review-interests-v1";
+export function getReviewQueue(): ReviewItem[]{const value=read<ReviewItem[]>(QUEUE_KEY,[]);return Array.isArray(value)?value:[];}
+export function saveReviewQueue(items:ReviewItem[]){write(QUEUE_KEY,items);}
+export function getReviewInterests():string{const value=read<string>(INTERESTS_KEY,"");return typeof value==="string"?value:"";}
+export function saveReviewInterests(value:string){write(INTERESTS_KEY,value);}
 const MAX_HISTORY = 20;
 
 function read<T>(key: string, fallback: T): T {
@@ -39,6 +46,10 @@ export function removeFavorite(id: string) {
 
 export function getHistory(): HistoryItem[] {
   return read<HistoryItem[]>(HISTORY_KEY, []);
+}
+
+export function updateHistoryComment(comment: Comment) {
+  write(HISTORY_KEY, getHistory().map(item => ({ ...item, comments: item.comments.map(previous => previous.id === comment.id ? comment : previous) })));
 }
 
 export function addHistory(item: HistoryItem) {

@@ -89,7 +89,7 @@
   Oslash: "Ø",
 };
 
-export function decodeHtmlEntities(value: string): string {
+function decodeHtmlEntitiesOnce(value: string): string {
   return value
     .replace(/&([a-z][a-z0-9]+);/gi, (match, name: string) => NAMED_ENTITIES[name] ?? match)
     .replace(/&#(\d+);/g, (match, code: string) => {
@@ -112,4 +112,16 @@ export function decodeHtmlEntities(value: string): string {
     .replace(/â€“/g, "–")
     .replace(/â€”/g, "—")
     .replace(/â€¦/g, "…");
+}
+
+export function decodeHtmlEntities(value: string): string {
+  let decoded = value;
+  // Some feeds double-escape their XML summaries (for example &amp;#x2F;).
+  // A small fixed pass count handles nested entities without unbounded loops.
+  for (let pass = 0; pass < 3; pass += 1) {
+    const next = decodeHtmlEntitiesOnce(decoded);
+    if (next === decoded) break;
+    decoded = next;
+  }
+  return decoded;
 }

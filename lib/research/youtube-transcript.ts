@@ -1,3 +1,5 @@
+import { publicFetch } from "./public-fetch.ts";
+
 export type YouTubeTranscriptResult = {
   status: "available" | "processing" | "unavailable" | "failed";
   method: "captions" | "asr" | "provider" | "none";
@@ -19,6 +21,7 @@ type ProviderPayload = {
 
 const YOUTUBE_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtube-nocookie.com"]);
 const PROVIDER_BASE_URL = "https://www.youtubetranscript.dev/api/v2";
+const PROVIDER_HOST = new URL(PROVIDER_BASE_URL).hostname;
 const PROVIDER_POLL_INTERVAL_MS = 2000;
 const PROVIDER_MAX_POLL_MS = 20000;
 
@@ -117,16 +120,17 @@ function normalizeTranscriptXml(xml: string) {
   return result.length >= 200 ? result.slice(0, 50000) : "";
 }
 
-async function fetchCaptionTranscript(baseUrl: string) {
+async function fetchCaptionTranscript(baseUrl: string, fetchSource: typeof publicFetch) {
   const url = new URL(baseUrl);
   url.searchParams.set("fmt", "srv3");
-  const response = await fetch(url.toString(), {
+  const response = await fetchSource(url.toString(), {
+    allowedHosts: ["www.youtube.com", "youtube.com"],
     headers: {
       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
       Accept: "text/xml, application/xml, */*",
       Referer: "https://www.youtube.com/",
     },
-    cache: "no-store",
+    maxBytes: 2_000_000, allowRedirects: false,
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) throw new Error("YouTube caption track returned HTTP " + response.status);
@@ -151,7 +155,7 @@ function mapProviderTranscript(payload: ProviderPayload): YouTubeTranscriptResul
   return null;
 }
 
-async function fetchProviderTranscript(videoId: string): Promise<YouTubeTranscriptResult | null> {
+async function fetchProviderTranscript(videoId: string, fetchSource: typeof publicFetch): Promise<YouTubeTranscriptResult | null> {
   const apiKey = process.env.YOUTUBE_TRANSCRIPT_API_KEY?.trim();
   if (!apiKey) return null;
 
@@ -163,7 +167,7 @@ async function fetchProviderTranscript(videoId: string): Promise<YouTubeTranscri
 
   let response: Response;
   try {
-    response = await fetch(PROVIDER_BASE_URL + "/transcribe", {
+    response = await fetchSource(PROVIDER_BASE_URL + "/transcribe", {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -172,7 +176,7 @@ async function fetchProviderTranscript(videoId: string): Promise<YouTubeTranscri
         language: "en",
         format: { timestamp: true, paragraphs: true },
       }),
-      cache: "no-store",
+      maxBytes: 2_000_000, allowRedirects: false, allowedHosts: [PROVIDER_HOST],
       signal: AbortSignal.timeout(20000),
     });
   } catch (error) {
@@ -200,9 +204,9 @@ async function fetchProviderTranscript(videoId: string): Promise<YouTubeTranscri
     await new Promise((resolve) => setTimeout(resolve, PROVIDER_POLL_INTERVAL_MS));
     let pollResponse: Response;
     try {
-      pollResponse = await fetch(`${PROVIDER_BASE_URL}/jobs/${encodeURIComponent(jobId)}?include_segments=true&include_paragraphs=true`, {
+      pollResponse = await fetchSource(`${PROVIDER_BASE_URL}/jobs/${encodeURIComponent(jobId)}?include_segments=true&include_paragraphs=true`, {
         headers: { Authorization: headers.Authorization, Accept: headers.Accept },
-        cache: "no-store",
+        maxBytes: 2_000_000, allowRedirects: false, allowedHosts: [PROVIDER_HOST],
         signal: AbortSignal.timeout(10000),
       });
     } catch {
@@ -223,7 +227,7 @@ async function fetchProviderTranscript(videoId: string): Promise<YouTubeTranscri
   return { status: "processing", method: "asr", confidence: "medium", jobId, error: "Transcript is still processing. Retry source verification to retrieve the completed transcript." };
 }
 
-export async function getYouTubeTranscript(videoUrl: string, html: string): Promise<YouTubeTranscriptResult> {
+export async function getYouTubeTranscript(videoUrl: string, html: string, fetchSource = publicFetch): Promise<YouTubeTranscriptResult> {
   const videoId = extractYouTubeVideoId(videoUrl);
   if (!videoId) {
     return { status: "failed", method: "none", confidence: "low", error: "Unable to identify the YouTube video." };
@@ -238,7 +242,7 @@ export async function getYouTubeTranscript(videoUrl: string, html: string): Prom
     for (const track of orderedTracks) {
       if (typeof track?.baseUrl !== "string") continue;
       try {
-        const text = await fetchCaptionTranscript(track.baseUrl);
+        const text = await fetchCaptionTranscript(track.baseUrl, fetchSource);
         return { status: "available", method: "captions", confidence: "high", language: track.languageCode || undefined, text };
       } catch {
         // Try the next advertised caption language before invoking paid ASR fallback.
@@ -246,7 +250,7 @@ export async function getYouTubeTranscript(videoUrl: string, html: string): Prom
     }
   }
 
-  const providerResult = await fetchProviderTranscript(videoId);
+  const providerResult = await fetchProviderTranscript(videoId, fetchSource);
   if (providerResult) return providerResult;
 
   return {

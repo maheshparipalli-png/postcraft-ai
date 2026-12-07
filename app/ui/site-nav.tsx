@@ -11,9 +11,8 @@ const primaryLinks: NavLink[] = [
   { label: "Discover", href: "/", exact: true },
   { label: "Idea Radar", href: "/ideas" },
   { label: "Write", href: "/create" },
-  { label: "PostCard", href: "https://www.ninety6ai.online/postcard" },
-  { label: "Visual Studio", href: "/visual-studio" },
-  { label: "Comment", href: "/comment" },
+  { label: "PostCard", href: "/postcard-v2" },
+  { label: "CommentCraft", href: "/comment" },
   { label: "Workspace", href: "/workspace" },
 ];
 
@@ -207,10 +206,7 @@ export default function SiteNav() {
                         Auto-post
                         <span className="mt-0.5 block text-[10px] font-normal text-neutral-500">Prepare &amp; review</span>
                       </Link>
-                      <Link href="/auto-publish" onClick={() => setPublishOpen(false)} className={pathname === "/auto-publish" ? "block rounded-lg bg-neutral-100 px-3 py-2.5 text-xs font-semibold" : "block rounded-lg px-3 py-2.5 text-xs hover:bg-neutral-50"}>
-                        Auto-publish
-                        <span className="mt-0.5 block text-[10px] font-normal text-neutral-500">Recurring automation</span>
-                      </Link>
+
                     </div>
                   )}
                 </div>
@@ -351,7 +347,7 @@ export default function SiteNav() {
                 <div className="mt-2 border-t border-neutral-200 pt-2">
                   <div className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Publish</div>
                   <Link href="/auto-post" onClick={() => setMobileOpen(false)} className={pathname === "/auto-post" ? "block rounded-lg bg-neutral-900 px-3 py-2.5 text-sm text-white" : "block rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100"}>Auto-post</Link>
-                  <Link href="/auto-publish" onClick={() => setMobileOpen(false)} className={pathname === "/auto-publish" ? "block rounded-lg bg-neutral-900 px-3 py-2.5 text-sm text-white" : "block rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100"}>Auto-publish</Link>
+
                 </div>
 
                 <div className="mt-2 border-t border-neutral-200 pt-2">

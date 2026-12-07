@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { use, useEffect, useMemo, useState } from "react";
 import { normalizeStatisticContent } from "@/lib/postcard/content";
+import { browserMeasure, buildCardSvg } from "@/lib/postcard/card-layout";
 
 type Card = {
   id: string; template: string; background: string; name: string; handle: string;
@@ -149,7 +150,15 @@ export default function SavedPostcardPage({ params }: { params: Promise<{ id: st
       .finally(() => setLoading(false));
   }, [id]);
 
-  const svg = useMemo(() => card ? buildSvg(card) : "", [card]);
+  const svg = useMemo(() => {
+    if (!card) return "";
+    // Legacy statistics/editorial cards retain their original rendering.
+    if (!["quote", "story", "success", "person", "history", "thought"].includes(card.template)) return buildSvg(card);
+    return buildCardSvg({
+      template: card.template, background: card.background, format: "square", name: card.name || "", handle: card.handle || "",
+      headline: card.headline || "", body: card.body || "", closing: card.closing || "", source: card.source || "", photo: card.photo_data_url,
+    }, browserMeasure()).svg;
+  }, [card]);
 
   return (
     <main className="min-h-screen bg-[#f7f6f2] text-neutral-900">
@@ -158,7 +167,7 @@ export default function SavedPostcardPage({ params }: { params: Promise<{ id: st
           <Link href="/postcard" className="font-serif text-xl font-semibold">POSTCARD</Link>
           <nav className="flex gap-5 text-sm text-neutral-500">
             <Link href="/postcard/saved">My PostCards</Link>
-            <Link href="/postcard">Create</Link>
+            <Link href="/postcard-v2">Create LinkedIn post</Link>
           </nav>
         </header>
         {loading ? <p className="py-20 text-sm text-neutral-500">Loading…</p> :
@@ -171,7 +180,7 @@ export default function SavedPostcardPage({ params }: { params: Promise<{ id: st
               <div className="text-[10px] uppercase tracking-[0.16em] text-neutral-400">Saved PostCard</div>
               <h1 className="mt-3 font-serif text-4xl leading-tight">{card.headline || card.stat || "Untitled PostCard"}</h1>
               <p className="mt-4 text-sm leading-6 text-neutral-600">Saved {new Intl.DateTimeFormat("en-IN",{day:"numeric",month:"short",year:"numeric"}).format(new Date())}.</p>
-              <Link href="/postcard" className="mt-7 inline-block rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-white">Create another →</Link>
+              <Link href="/postcard-v2" className="mt-7 inline-block rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-white">Create another post →</Link>
             </div>
           </section> : null}
       </div>

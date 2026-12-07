@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { sendToPostCard } from "@/lib/postcard/handoff";
 
 type Post = {
   id: string;
@@ -110,8 +111,9 @@ export default function WorkspacePage() {
           <nav className="flex flex-wrap items-center gap-4 text-xs" aria-label="Main navigation">
             <Link href="/" className="text-neutral-500 hover:text-neutral-900">Home</Link>
             <Link href="/create" className="text-neutral-500 hover:text-neutral-900">Write</Link>
+            <Link href="/postcard-v2" className="text-neutral-500 hover:text-neutral-900">PostCard drafts</Link>
             <Link href="/auto-post" className="text-neutral-500 hover:text-neutral-900">Auto-post</Link>
-            <Link href="/commentcraft/import" className="text-neutral-500 hover:text-neutral-900">CommentCraft</Link>
+            <Link href="/comment" className="text-neutral-500 hover:text-neutral-900">CommentCraft</Link>
             <Link href="/billing" className="text-neutral-500 hover:text-neutral-900">Billing</Link>
           </nav>
         </header>
@@ -150,7 +152,7 @@ export default function WorkspacePage() {
             </div>
           ) : (
             <div className="divide-y divide-neutral-300/80 border-y border-neutral-300/80">
-              {filteredPosts.map((post, index) => <article key={post.id} className="group py-8 sm:py-10"><div className="grid gap-6 lg:grid-cols-[72px_1fr_auto] lg:gap-8"><div className="font-serif text-sm text-neutral-400">{String(index + 1).padStart(2, "0")}</div><div className="min-w-0"><div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[10px] uppercase tracking-[0.15em] text-neutral-500"><span>{post.topic || "Untitled topic"}</span><span>{post.status === "published" ? "Published" : "Draft"}</span><span>{formatDate(post.created_at)}</span></div><h2 className="mt-3 max-w-3xl font-serif text-2xl leading-tight tracking-[-0.02em] sm:text-3xl">{post.title || "Untitled post"}</h2><p className="mt-4 max-w-3xl text-sm leading-6 text-neutral-600">{preview(post.content)}</p><div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 text-xs">{post.angle && <span className="text-neutral-500">Angle: {post.angle}</span>}{post.tone && <span className="text-neutral-500">Tone: {post.tone}</span>}{post.source_url && <a href={post.source_url} target="_blank" rel="noreferrer" className="text-neutral-500 underline underline-offset-4 hover:text-neutral-900">Read source</a>}</div></div><div className="flex items-start gap-4 lg:justify-end"><Link href={`/?postId=${encodeURIComponent(post.id)}`} className="border-b border-neutral-900 pb-1 text-xs font-medium hover:pr-1">Open</Link><button type="button" onClick={() => deletePost(post.id)} disabled={deletingId === post.id} className="border-b border-red-700 pb-1 text-xs text-red-700 disabled:cursor-not-allowed disabled:opacity-50">{deletingId === post.id ? "Deleting…" : "Delete"}</button></div></div></article>)}
+              {filteredPosts.map((post, index) => <article key={post.id} className="group py-8 sm:py-10"><div className="grid gap-6 lg:grid-cols-[72px_1fr_auto] lg:gap-8"><div className="font-serif text-sm text-neutral-400">{String(index + 1).padStart(2, "0")}</div><div className="min-w-0"><div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[10px] uppercase tracking-[0.15em] text-neutral-500"><span>{post.topic || "Untitled topic"}</span><span>{post.status === "published" ? "Published" : "Draft"}</span><span>{formatDate(post.created_at)}</span></div><h2 className="mt-3 max-w-3xl font-serif text-2xl leading-tight tracking-[-0.02em] sm:text-3xl">{post.title || "Untitled post"}</h2><p className="mt-4 max-w-3xl text-sm leading-6 text-neutral-600">{preview(post.content)}</p><div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 text-xs">{post.angle && <span className="text-neutral-500">Angle: {post.angle}</span>}{post.tone && <span className="text-neutral-500">Tone: {post.tone}</span>}{post.source_url && <a href={post.source_url} target="_blank" rel="noreferrer" className="text-neutral-500 underline underline-offset-4 hover:text-neutral-900">Read source</a>}</div></div><div className="flex items-start gap-4 lg:justify-end"><Link href={`/?postId=${encodeURIComponent(post.id)}`} className="border-b border-neutral-900 pb-1 text-xs font-medium hover:pr-1">Open</Link>{post.status !== "published" && <button type="button" onClick={() => { window.location.href = sendToPostCard({ origin: "workspace", headline: post.title || "Saved LinkedIn draft", linkedinPost: post.content, sourceUrl: post.source_url || "", angle: post.angle || "", postId: post.id }); }} className="border-b border-neutral-900 pb-1 text-xs font-medium hover:pr-1">Send to PostCard</button>}<button type="button" onClick={() => deletePost(post.id)} disabled={deletingId === post.id} className="border-b border-red-700 pb-1 text-xs text-red-700 disabled:cursor-not-allowed disabled:opacity-50">{deletingId === post.id ? "Deleting…" : "Delete"}</button></div></div></article>)}
             </div>
           )}
         </section>

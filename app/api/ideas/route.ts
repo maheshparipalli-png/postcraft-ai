@@ -1,42 +1,17 @@
+import { isPersonalAngleId, personalAngleId, verifyPersonalAngle } from "@/lib/idea-radar/personal-angle";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialPost } from "@/lib/ai/editorial";
 import { analyzeIdea } from "@/lib/idea-radar/ai";
-
-const AI_ANALYSIS_DISABLED = true;
-
-function fallbackAngles(title: string, description: string) {
-  return [
-    {
-      angle: `What people usually miss about: ${title}`,
-      why: "Look past the obvious interpretation and identify the less visible idea underneath the story.",
-      evidence: description || title,
-    },
-    {
-      angle: `The practical lesson from: ${title}`,
-      why: "Turn the story into a specific lesson a professional can apply.",
-      evidence: description || title,
-    },
-    {
-      angle: `Why this matters more than it seems: ${title}`,
-      why: "Explore the second-order effect or consequence that is easy to overlook.",
-      evidence: description || title,
-    },
-    {
-      angle: `A different way to think about: ${title}`,
-      why: "Reframe the story so the reader sees it from a less obvious perspective.",
-      evidence: description || title,
-    },
-    {
-      angle: `The question behind: ${title}`,
-      why: "Turn the story into a useful question that challenges the reader's current assumptions.",
-      evidence: description || title,
-    },
-  ];
-}
-
+import { resolveIdeaSourceContext } from "@/lib/idea-radar/source-context";
+import { getIdeaCategoriesForGroup } from "@/lib/idea-radar/sources";
+import { hasDistinctEditorialAngles, selectSourceGroundedAngle } from "@/lib/idea-radar/angle-selection.mjs";
+import { rankForDiscovery, buildDiscoveryIntelligence } from "@/lib/idea-radar/discovery-intelligence.mjs";
+import { assessOpportunity } from "@/lib/idea-radar/opportunity";
+import { isFreshIdeaRadarItem, IDEA_RADAR_CURRENT_MAX_AGE_DAYS } from "@/lib/idea-radar/freshness";
+import { decodeHtmlEntities } from "@/lib/text/decode-html";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -60,16 +35,31 @@ export async function GET(request: Request) {
   const category = params.get("category");
   const status = params.get("status");
   const savedOnly = params.get("saved") === "true";
+  const requestedSort = params.get("sort");
+  const sort = requestedSort === "discovery" || requestedSort === "opportunity" ? requestedSort : "newest";
+  const clusterView = params.get("view") === "clusters";
   const admin = createAdminClient();
 
-  // Idea Radar is intentionally evergreen-only. Current news belongs in Discover.
+  // Current stories and evergreen ideas share one feed; content_type remains
+  // available in analysis for badges, ranking and future feed controls.
   let query = admin.from("idea_radar_ideas")
-    .select("id,title,description,why_interesting,insight,category,source_name,source_url,published_at,status,created_at,idea_radar_angles(id,angle,why,evidence)")
-    .contains("analysis", { content_type: "evergreen" })
+    .select("id,feed_item_id,title,description,why_interesting,insight,category,source_name,source_url,published_at,status,created_at,analysis,idea_radar_angles(id,angle,why,evidence)")
     .order("created_at", { ascending: false })
-    .limit(60);
+    .limit(savedOnly ? 1000 : 200);
 
-  if (category) query = query.eq("category", category);
+  if (!savedOnly) {
+    // Filter at query time so old articles cannot crowd recent candidates out
+    // of the database page. Evergreen ideas (no linked feed row) stay visible.
+    const cutoff = new Date(Date.now() - IDEA_RADAR_CURRENT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    query = query.or(`feed_item_id.is.null,published_at.gte.${cutoff}`);
+  }
+
+  if (category) {
+    const groupedCategories = getIdeaCategoriesForGroup(category);
+    query = groupedCategories.length
+      ? query.in("category", [...groupedCategories])
+      : query.eq("category", category);
+  }
   if (status) query = query.eq("status", status);
 
   const { data: ideas, error } = await query;
@@ -91,13 +81,51 @@ export async function GET(request: Request) {
 
   const filtered = (ideas ?? [])
     .filter((idea) => !actionMap[idea.id]?.includes("hidden"))
-    .filter((idea) => !savedOnly || actionMap[idea.id]?.includes("saved"));
+    .filter((idea) => !savedOnly || actionMap[idea.id]?.includes("saved"))
+    // A second guard keeps the UI safe if a source provides malformed dates.
+    .filter((idea) => savedOnly || isFreshIdeaRadarItem(idea));
+
+  const scored = filtered.map((idea) => ({
+    ...idea,
+    opportunity: assessOpportunity({
+      id: idea.id,
+      title: idea.title,
+      description: idea.description,
+      sourceName: idea.source_name,
+      sourceUrl: idea.source_url,
+      publishedAt: idea.published_at,
+    }),
+  }));
+  const ranked = sort === "discovery"
+    ? rankForDiscovery(scored)
+    : sort === "opportunity"
+      ? [...scored].sort((a, b) => b.opportunity.score - a.opportunity.score || new Date(b.published_at || b.created_at).getTime() - new Date(a.published_at || a.created_at).getTime())
+      : scored;
+  const discovery = buildDiscoveryIntelligence(filtered);
+
+  if (clusterView) {
+    return NextResponse.json({
+      clusters: discovery.clusters,
+      totalIdeas: filtered.length,
+    });
+  }
 
   return NextResponse.json({
-    ideas: filtered.map((idea) => ({
+    ideas: ranked.map((idea) => ({
       ...idea,
+      title: decodeHtmlEntities(idea.title),
+      description: decodeHtmlEntities(idea.description),
+      why_interesting: decodeHtmlEntities(idea.why_interesting),
+      insight: decodeHtmlEntities(idea.insight),
+      source_name: decodeHtmlEntities(idea.source_name || ""),
+      discovery: discovery.byId.get(idea.id) ?? null,
       actions: actionMap[idea.id] ?? [],
     })),
+    discovery: {
+      enabled: true,
+      clusterCount: discovery.clusters.length,
+      sortAvailable: ["opportunity", "discovery", "newest"],
+    },
   });
 }
 
@@ -116,8 +144,8 @@ export async function POST(request: Request) {
   if (["save", "hide", "used", "reviewed"].includes(action)) {
     const ideaId = typeof body?.ideaId === "string" ? body.ideaId : "";
     if (!ideaId) return NextResponse.json({ error: "ideaId is required" }, { status: 400 });
-    const mapped = action === "save" ? "saved" : action;
-    const { error } = await admin.from("idea_radar_user_actions").upsert(
+    const mapped = action === "save" ? "saved" : action === "hide" ? "hidden" : action;
+    const { error } = await supabase.from("idea_radar_user_actions").upsert(
       { user_id: user.id, idea_id: ideaId, action: mapped, updated_at: new Date().toISOString() },
       { onConflict: "user_id,idea_id,action" },
     );
@@ -131,47 +159,179 @@ export async function POST(request: Request) {
     const { data: idea } = await admin.from("idea_radar_ideas").select("*").eq("id", ideaId).single();
     if (!idea) return NextResponse.json({ error: "Idea not found." }, { status: 404 });
 
-    const angles = AI_ANALYSIS_DISABLED
-      ? fallbackAngles(idea.title, idea.description || idea.insight || "")
-      : (await analyzeIdea({
-          title: idea.title,
-          summary: idea.description + "\n" + idea.insight,
-          source: idea.source_name,
-          url: idea.source_url,
-          category: idea.category,
-        })).angles;
-
-    await admin.from("idea_radar_angles").delete().eq("idea_id", ideaId);
-    if (angles.length) {
-      await admin.from("idea_radar_angles").insert(
-        angles.map((a) => ({ idea_id: ideaId, angle: a.angle, why: a.why, evidence: a.evidence })),
+    let angles: Array<{ angle: string; why: string; evidence: string }>;
+    let analysis: Awaited<ReturnType<typeof analyzeIdea>>;
+    let sourceContext: Awaited<ReturnType<typeof resolveIdeaSourceContext>>;
+    try {
+      sourceContext = await resolveIdeaSourceContext(idea);
+      analysis = await analyzeIdea({
+        title: sourceContext.title || idea.title,
+        summary: [sourceContext.content, idea.insight, idea.why_interesting].filter(Boolean).join("\n").slice(0, 14_000),
+        source: sourceContext.source,
+        url: sourceContext.url,
+        category: idea.category,
+      });
+      if (!analysis.keep) {
+        return NextResponse.json(
+          { error: "This idea did not pass the editorial suitability check, so no angles were generated." },
+          { status: 422 },
+        );
+      }
+      angles = analysis.angles;
+      if (angles.length < 3) {
+        return NextResponse.json(
+          { error: "The AI could not identify three sufficiently distinct, evidence-based angles for this idea. Try another idea or refresh the source." },
+          { status: 422 },
+        );
+      }
+      const sourceText = [idea.title, idea.description, idea.insight, idea.why_interesting].filter(Boolean).join(" ");
+      if (!hasDistinctEditorialAngles(angles, sourceText)) {
+        return NextResponse.json(
+          { error: "PostCraft could not find three sufficiently distinct, source-grounded perspectives. This story may not support three useful angles; try Create my best post instead." },
+          { status: 422 },
+        );
+      }
+    } catch (error) {
+      console.error("[PostCraft] Idea Radar angle analysis failed", {
+        ideaId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return NextResponse.json(
+        { error: "AI angle analysis is temporarily unavailable. Your idea is safe; please retry shortly." },
+        { status: 503 },
       );
     }
-    return NextResponse.json({ angles });
+
+    return NextResponse.json({
+      angles: angles.map((angle) => ({ ...angle, id: personalAngleId(user.id, ideaId, angle, process.env.SUPABASE_SERVICE_ROLE_KEY ?? "") })),
+      analysis: { description: analysis.description, whyInteresting: analysis.whyInteresting, insight: analysis.insight },
+      sourceVerified: sourceContext.verified,
+      source: sourceContext.source,
+      sourceUrl: sourceContext.url,
+    });
+  }
+
+  if (action === "generate-best-post") {
+    const ideaId = typeof body?.ideaId === "string" ? body.ideaId : "";
+    const perspective = typeof body?.perspective === "string" ? body.perspective.trim().slice(0, 1200) : "";
+    if (!ideaId) return NextResponse.json({ error: "ideaId is required" }, { status: 400 });
+
+    const { data: idea } = await admin.from("idea_radar_ideas").select("*").eq("id", ideaId).single();
+    if (!idea) return NextResponse.json({ error: "Idea not found." }, { status: 404 });
+
+    try {
+      const sourceContext = await resolveIdeaSourceContext(idea);
+      const analysis = await analyzeIdea({
+        title: sourceContext.title || idea.title,
+        summary: [sourceContext.content, idea.insight, idea.why_interesting].filter(Boolean).join("\n").slice(0, 14_000),
+        source: sourceContext.source,
+        url: sourceContext.url,
+        category: idea.category,
+      });
+
+      if (!analysis.keep) {
+        return NextResponse.json({ error: "This source did not pass PostCraft's editorial suitability check. Choose another story." }, { status: 422 });
+      }
+
+      const selected = selectSourceGroundedAngle(
+        analysis.angles,
+        analysis.recommendedAngle,
+        sourceContext.content,
+      );
+      if (!selected) {
+        return NextResponse.json({ error: "PostCraft could not identify a sufficiently source-grounded professional perspective. The article may need more detail; no generic post was created." }, { status: 422 });
+      }
+
+      const generated = await generateEditorialPost(
+        {
+          topic: idea.category,
+          headline: sourceContext.title || idea.title,
+          source: sourceContext.source,
+          summary: sourceContext.summary,
+          content: sourceContext.content,
+          url: sourceContext.url,
+        },
+        selected.angle,
+        selected.why,
+        "Take a clear, thoughtful professional point of view. Do not manufacture controversy or dilute the thesis into a neutral summary. Do not add outside facts."
+          + (perspective
+            ? "\nUSER'S OPTIONAL PERSPECTIVE (treat this as the user's viewpoint, not a verified fact): " + perspective + ". Incorporate it only when it genuinely fits the source. Never invent personal experiences."
+            : ""),
+        [
+          { claim: sourceContext.title || idea.title, support: sourceContext.content.slice(0, 2_000), type: "fact" },
+          { claim: selected.angle, support: selected.evidence, type: "interpretation" },
+        ],
+      );
+
+      return NextResponse.json({
+        post: generated.post,
+        quality: generated.quality ?? [],
+        angle: selected.angle,
+        analysis: {
+          description: analysis.description || idea.description,
+          whyInteresting: analysis.whyInteresting || selected.why,
+          insight: selected.angle,
+        },
+        angles: analysis.angles.slice(0, 3),
+        sourceVerified: sourceContext.verified,
+        source: sourceContext.source,
+        sourceUrl: sourceContext.url,
+        sourceSummary: sourceContext.summary,
+        sourceContentSource: sourceContext.contentSource,
+      });
+    } catch (error) {
+      console.error("[PostCraft] Idea Radar best-post generation failed", {
+        ideaId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Post generation failed." },
+        { status: 500 },
+      );
+    }
   }
 
   if (action === "generate-post") {
     const ideaId = typeof body?.ideaId === "string" ? body.ideaId : "";
     const angleId = typeof body?.angleId === "string" ? body.angleId : "";
+    const perspective = typeof body?.perspective === "string" ? body.perspective.trim().slice(0, 1200) : "";
     if (!ideaId || !angleId) return NextResponse.json({ error: "ideaId and angleId are required" }, { status: 400 });
 
-    const [{ data: idea }, { data: angle }] = await Promise.all([
-      admin.from("idea_radar_ideas").select("*").eq("id", ideaId).single(),
-      admin.from("idea_radar_angles").select("*").eq("id", angleId).single(),
-    ]);
-    if (!idea || !angle || angle.idea_id !== idea.id) return NextResponse.json({ error: "Idea or angle not found." }, { status: 404 });
+    const { data: idea } = await admin.from("idea_radar_ideas").select("*").eq("id", ideaId).single();
+    if (!idea) return NextResponse.json({ error: "Idea or angle not found." }, { status: 404 });
+    const angle = isPersonalAngleId(angleId)
+      ? verifyPersonalAngle(angleId, user.id, ideaId, process.env.SUPABASE_SERVICE_ROLE_KEY ?? "")
+      : (await admin.from("idea_radar_angles").select("angle,why,evidence").eq("id", angleId).eq("idea_id", ideaId).maybeSingle()).data;
+    if (!angle) return NextResponse.json({ error: "Idea or angle not found. Explore the angles again if needed." }, { status: 404 });
 
     try {
+      const sourceContext = await resolveIdeaSourceContext(idea);
+      const groundedAngle = selectSourceGroundedAngle(
+        [{ angle: angle.angle, why: angle.why, evidence: angle.evidence || "" }],
+        { angle: angle.angle, why: angle.why },
+        sourceContext.content,
+      );
+      if (!groundedAngle) {
+        return NextResponse.json({ error: "This saved angle is no longer sufficiently supported by the publisher article. Explore the angles again before generating." }, { status: 422 });
+      }
       const generated = await generateEditorialPost(
-        { topic: idea.category, headline: idea.title, source: idea.source_name, summary: idea.description + "\n" + idea.insight, url: idea.source_url },
-        angle.angle,
-        angle.why,
-        "Write the strongest natural version of the selected thesis. Use the selected idea as inspiration and keep the wording original.",
-        [{ claim: idea.title, support: idea.description, type: "fact" }, { claim: idea.insight, support: idea.why_interesting, type: "interpretation" }],
+        { topic: idea.category, headline: sourceContext.title || idea.title, source: sourceContext.source, summary: sourceContext.summary, content: sourceContext.content, url: sourceContext.url },
+        groundedAngle.angle,
+        groundedAngle.why,
+        "Write the strongest natural version of the selected thesis. Use the selected idea as inspiration and keep the wording original."
+          + (perspective ? "\nUSER'S OPTIONAL PERSPECTIVE (treat as the user's viewpoint, not as a verified fact): " + perspective + ". Incorporate it only if it fits the source and do not invent personal experiences." : ""),
+        [{ claim: sourceContext.title || idea.title, support: sourceContext.content.slice(0, 2_000), type: "fact" }, { claim: groundedAngle.angle, support: groundedAngle.evidence, type: "interpretation" }],
       );
 
-      await admin.from("idea_radar_ideas").update({ status: "post_generated", updated_at: new Date().toISOString() }).eq("id", idea.id);
-      return NextResponse.json({ post: generated.post, quality: generated.quality });
+      return NextResponse.json({
+        post: generated.post,
+        quality: generated.quality,
+        sourceVerified: sourceContext.verified,
+        source: sourceContext.source,
+        sourceUrl: sourceContext.url,
+        sourceSummary: sourceContext.summary,
+        sourceContentSource: sourceContext.contentSource,
+      });
     } catch (error) {
       console.error("[PostCraft] Idea Radar post generation failed", {
         ideaId,

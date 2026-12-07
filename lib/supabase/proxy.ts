@@ -1,5 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server.js";
+import { ideaRadarRefreshPath, isIdeaRadarJob } from "../idea-radar/refresh-job.ts";
+import { paidSubscriptionAccess } from "../billing/access-policy.ts";
 
 const publicPaths = [
   "/",
@@ -18,7 +20,7 @@ function isPublic(pathname: string) {
 }
 
 function isProtected(pathname: string) {
-  return ["/create", "/postcard", "/commentcraft", "/comment", "/ideas", "/visual-studio", "/workspace", "/auto-post", "/auto-publish"]
+  return ["/create", "/postcard", "/postcard-v2", "/commentcraft", "/commentcraft_old", "/comment", "/ideas", "/workspace", "/auto-post", "/auto-publish"]
     .some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
 }
 
@@ -37,21 +39,39 @@ function copyCookies(from: NextResponse, to: NextResponse) {
   }
 }
 
-export async function updateSession(request: NextRequest) {
+export async function updateSession(request: NextRequest, createClient = createServerClient) {
   let response = NextResponse.next({ request });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  if (!url || !anonKey) return response;
+  const pathname = request.nextUrl.pathname;
+  const isApiRoute = pathname.startsWith("/api/");
+  const isBillingApi = pathname.startsWith("/api/billing/");
+  const isPublicPage = !isApiRoute && isPublic(pathname);
+  if (pathname === "/api/billing/webhook" || isAuthorizedCron(request, pathname) ||
+      (pathname === ideaRadarRefreshPath && isIdeaRadarJob(request))) return response;
 
-  const supabase = createServerClient(url, anonKey, {
+  if (!url || !anonKey) {
+    if (isPublicPage) return response;
+    return NextResponse.json({ error: "Authentication service unavailable" }, { status: 503 });
+  }
+
+  function finish(result: NextResponse) {
+    copyCookies(response, result);
+    return result;
+  }
+
+  const supabase = createClient(url, anonKey, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet) {
+      setAll(cookiesToSet, headers) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
+        const refreshed = NextResponse.next({ request });
+        copyCookies(response, refreshed);
+        response = refreshed;
+        for (const [name, value] of Object.entries(headers ?? {})) response.headers.set(name, value);
         cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
       },
     },
@@ -60,67 +80,57 @@ export async function updateSession(request: NextRequest) {
   const { data: claimsData } = await supabase.auth.getClaims();
   const userId = claimsData?.claims?.sub as string | undefined;
 
-  const pathname = request.nextUrl.pathname;
-  const isApiRoute = pathname.startsWith("/api/");
-  const isBillingApi = pathname.startsWith("/api/billing/");
-  const isPublicApi = pathname === "/api/billing/webhook";
-  const isAdminRoute = pathname.startsWith("/admin");
-  const isAdminApi = pathname.startsWith("/api/admin/");
-  const isCronRequest = isAuthorizedCron(request, pathname);
-
-  if (!isApiRoute && isPublic(pathname)) return response;
-  if (isPublicApi) return response;
-
-  if (!userId && isCronRequest) return response;
+  if (isPublicPage) return response;
 
   if (!userId) {
-    if (isApiRoute) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    if (isApiRoute) return finish(NextResponse.json({ error: "Authentication required" }, { status: 401 }));
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
-    const redirect = NextResponse.redirect(loginUrl);
-    copyCookies(response, redirect);
-    return redirect;
+    loginUrl.searchParams.set("next", pathname + request.nextUrl.search);
+    return finish(NextResponse.redirect(loginUrl));
   }
 
-  if (isAdminRoute || isAdminApi) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("user_id", userId)
-      .maybeSingle();
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role,account_status")
+    .eq("user_id", userId)
+    .maybeSingle();
 
-    if (profile?.role !== "admin" && profile?.role !== "super_admin") {
-      const redirect = NextResponse.redirect(new URL("/", request.url));
-      copyCookies(response, redirect);
-      return redirect;
-    }
-    return response;
+  if (profileError || !profile) {
+    return finish(NextResponse.json({ error: "Account service unavailable" }, { status: 503 }));
+  }
+  if (profile.account_status !== "active") {
+    return finish(NextResponse.json({ error: "Account suspended" }, { status: 403 }));
+  }
+
+  const isAdminApi = pathname.startsWith("/api/admin/");
+  if (pathname === "/admin" || pathname.startsWith("/admin/") || isAdminApi) {
+    if (profile.role === "admin" || profile.role === "super_admin") return response;
+    if (isAdminApi) return finish(NextResponse.json({ error: "Admin access required" }, { status: 403 }));
+    return finish(NextResponse.redirect(new URL("/", request.url)));
   }
 
   if (pathname === "/billing" || isBillingApi) return response;
 
-  if (isProtected(pathname) || (isApiRoute && !isBillingApi)) {
-    const { data: subscription } = await supabase
+  // Active admins can use the product without a subscription. Suspended accounts
+  // are rejected above before this entitlement is applied.
+  if (profile.role === "admin" || profile.role === "super_admin") return response;
+
+  if (isProtected(pathname) || isApiRoute) {
+    const { data: subscription, error } = await supabase
       .from("billing_subscriptions")
       .select("status,trial_ends_at,grace_ends_at")
       .eq("user_id", userId)
       .maybeSingle();
 
-    const now = Date.now();
-    const trialEnds = subscription?.trial_ends_at ? new Date(subscription.trial_ends_at).getTime() : NaN;
-    const graceEnds = subscription?.grace_ends_at ? new Date(subscription.grace_ends_at).getTime() : NaN;
-    const allowed =
-      subscription?.status === "active" ||
-      (subscription?.status === "trialing" && Number.isFinite(trialEnds) && trialEnds > now) ||
-      (subscription?.status === "grace" && Number.isFinite(graceEnds) && graceEnds > now);
-
-    if (!allowed) {
+    if (error) return finish(NextResponse.json({ error: "Billing service unavailable" }, { status: 503 }));
+    if (!subscription || !paidSubscriptionAccess(subscription).allowed) {
       if (isApiRoute) {
-        return NextResponse.json({ error: "Start your free trial or subscribe to continue", billingStatus: "expired" }, { status: 402 });
+        return finish(NextResponse.json({
+          error: "Start your free trial or subscribe to continue",
+          billingStatus: subscription?.status === "suspended" ? "suspended" : "expired",
+        }, { status: 402 }));
       }
-      const redirect = NextResponse.redirect(new URL("/billing", request.url));
-      copyCookies(response, redirect);
-      return redirect;
+      return finish(NextResponse.redirect(new URL("/billing", request.url)));
     }
   }
 
