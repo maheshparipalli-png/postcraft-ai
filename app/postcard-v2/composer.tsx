@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { browserMeasure, buildCardSvg, cardFormats, type CardFormat } from "@/lib/postcard/card-layout";
-import { IMAGE_LIMIT, POST_LIMIT, formatImportedText, isSavedDraft, layouts, originLabel, publicationIssues, publicationText, safeSourceUrl, sourceEvidence, visualAltText, type ComposerDraft, type Visual, type VisualLayout } from "@/lib/postcard/composer";
+import { IMAGE_LIMIT, POST_LIMIT, formatImportedText, isPreparedFactualVisual, isSavedDraft, layouts, originLabel, publicationIssues, publicationText, safeSourceUrl, sourceEvidence, visualAltText, type ComposerDraft, type Visual, type VisualLayout } from "@/lib/postcard/composer";
 import { consumePostCardHandoff, readPostCardHandoff, consumeLegacyPostCardHandoff, readLegacyPostCardHandoff } from "@/lib/postcard/handoff";
 import { readDrafts, storeDraft, removeDraft } from "@/lib/postcard/draft-store";
 import { makeBrowserBackup, sameAccountDraft, validRevision, validateAccountDraft, type AccountDraftThumbnail } from "@/lib/postcard/account-drafts";
@@ -243,14 +243,21 @@ export default function PostCardComposer({ importId, draftId, linkedinError, leg
       const response = await fetch(urls.length ? "/api/postcard-v2/visual" : "/api/ai", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(urls.length ? { commentary: value.commentary, urls, title: value.title, angle: value.angle, origin: value.origin } : { action: "postcardFromLinkedIn", post: value.commentary }) });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.headline || !Array.isArray(data.points) || (data.fallback === true ? data.points.length < 1 || data.points.length > 3 : data.points.length !== 3)) throw new Error(data.error || "Could not prepare the visual.");
+      const validPoints = Array.isArray(data.points) && data.points.every((point: unknown) => typeof point === "string" && point.trim());
+      const validVisual = data.mode ? isPreparedFactualVisual(data.mode, data.points, data.takeaway) :
+        validPoints && (data.fallback === true ? data.points.length >= 1 && data.points.length <= 3 : data.points.length === 3);
+      if (!response.ok || typeof data.headline !== "string" || !data.headline.trim() || !validVisual) throw new Error(data.error || "Could not prepare the visual.");
 
       setSnapshot(null); setReviewOpen(false);
       setDraft(row => row?.id === value.id && row.commentary === value.commentary && JSON.stringify(row.visual) === JSON.stringify(value.visual) ? {
-        ...row, visual: { ...row.visual, enabled: true, headline: data.headline, points: data.points, takeaway: data.takeaway || data.closing || "", sourceLabel: typeof data.sourceLabel === "string" ? data.sourceLabel : undefined, altText: "", reviewed: false },
+        ...row, visual: { ...row.visual, enabled: true,
+          layout: data.mode === "headline" ? "headline" : row.visual.layout === "headline" ? "news" : row.visual.layout,
+          headline: data.headline, points: data.points, takeaway: data.takeaway || data.closing || "", sourceLabel: typeof data.sourceLabel === "string" ? data.sourceLabel : undefined, altText: "", reviewed: false },
         evidence: data.evidence || row.evidence, evidenceReviewed: false, evidenceLabel: data.evidenceLabel || row.evidenceLabel,
       } : row);
-      setMessage(data.fallback ? "A source-headline visual is ready. Review the original reports before publishing; no new factual synthesis was generated." : "Visual prepared. Check the facts and confirm the image before publishing.");
+      setMessage(data.mode === "excerpt" ? "A publisher-excerpt visual is ready. No new factual claim was added. Review the source and image before publishing." :
+        data.mode === "headline" || data.fallback ? "A source-headline visual is ready. Review the original reports before publishing; no new factual synthesis was generated." :
+        "Visual prepared from source-supported facts. Check the facts and confirm the image before publishing.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Visual preparation failed. Your LinkedIn text remains intact."); }
     finally { setBusy(""); }
   }

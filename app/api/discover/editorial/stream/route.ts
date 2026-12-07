@@ -9,22 +9,11 @@ import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
 import { assessLinkedInSuitability } from "@/lib/ai/linkedin-suitability";
 import { verifyDiscoverAssessment } from "@/lib/research/discover-proof";
 import { reviewedDraftTakeaway } from "@/lib/ai/post-output.mjs";
+import { decodeHtmlEntities } from "@/lib/text/decode-html";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
-
-function decodeHtmlEntities(value: string) {
-  return value
-    .replace(/&rsquo;|&#8217;|&#x2019;/gi, "’")
-    .replace(/&lsquo;|&#8216;|&#x2018;/gi, "‘")
-    .replace(/&rdquo;|&#8221;|&#x201D;/gi, "”")
-    .replace(/&ldquo;|&#8220;|&#x201C;/gi, "“")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&nbsp;/gi, " ");
-}
 
 function canUseDiscoveryFallback(error: unknown, summary: string) {
   const message = error instanceof Error ? error.message : String(error ?? "");
@@ -151,7 +140,16 @@ export async function POST(request: Request) {
           });
 
           const cardContent = await generateOptionalEditorialCard(() =>
-            generateEditorialCardPoints(story, editorial.selectedAngle.angle, editorial.post, { maxAttempts: 1, timeoutMs: 15_000 }),
+            sourceAccessFallback || !verified?.title.trim()
+              ? Promise.reject(new Error("Publisher verification incomplete."))
+              : generateEditorialCardPoints({
+                ...story,
+                // Never let an unsigned client-supplied excerpt become evidence
+                // for an automatically prepared factual visual.
+                headline: decodeHtmlEntities(verified.title),
+                summary: verified.summary,
+                content: verified.content,
+              }, editorial.post, { timeoutMs: 24_000 }),
           );
           if (cardContent.cardWarning) {
             console.warn("[PostCraft] optional_postcard_unavailable");

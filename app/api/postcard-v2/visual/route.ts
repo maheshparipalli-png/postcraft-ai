@@ -16,7 +16,6 @@ export async function POST(request: Request) {
     if (!billing.allowed) return NextResponse.json({ error: "Start your trial or subscribe to continue." }, { status: 402 });
     const body = await request.json();
     const commentary = typeof body?.commentary === "string" ? body.commentary.trim() : "";
-    const angle = typeof body?.angle === "string" ? body.angle.slice(0, 1200) : "";
     const title = typeof body?.title === "string" ? body.title.slice(0, 500) : "";
     const trend = body?.origin === "idea-radar-trend";
     const requested = Array.isArray(body?.urls) ? body.urls : [];
@@ -36,10 +35,13 @@ export async function POST(request: Request) {
         topic: single ? "Source brief" : "Trend snapshot",
         headline, source: verified.map(source => source.source).join(", "),
         content, summary, url: verified[0].url,
-      }, angle, commentary);
+      }, commentary, { allowSourceFallback: !trend && single });
       const allVerified = verified.length === urls.length && requested.length <= 4;
+      const sourceLabel = [...new Set(verified.map(source => source.source))].join(" · ");
+      const fallbackLabel = result.mode === "excerpt" ? "Publisher excerpt" : result.mode === "headline" ? "Publisher headline" : "";
       return NextResponse.json({
-        headline, points: result.points, takeaway: result.takeaway, sourceLabel: [...new Set(verified.map(source => source.source))].join(" · "),
+        headline, points: result.points, takeaway: result.takeaway, mode: result.mode,
+        sourceLabel: fallbackLabel ? sourceLabel + " · " + fallbackLabel : sourceLabel,
         evidence: allVerified ? "verified" : "limited",
         evidenceLabel: allVerified ? "Visual prepared from verified source content" : "Visual uses a subset of verified sources; review all references",
       });

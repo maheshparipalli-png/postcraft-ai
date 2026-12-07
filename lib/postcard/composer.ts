@@ -42,12 +42,21 @@ export function formatImportedText(value: string) {
 export function sourceEvidence(value: unknown, authored = false): { status: EvidenceStatus; label: string } {
   const v = record(value);
   if (authored) return { status: "authored", label: "Author-provided content" };
+  if (v.sourceVerified === false) return { status: "unverified", label: "Publisher verification incomplete" };
   if (v.contentSource === "youtube_description" || v.contentSource === "youtube_metadata") return { status: "limited", label: "Video description or metadata only; transcript not verified" };
   if (v.contentSource === "youtube_transcript") return v.transcriptConfidence === "low" || (v.transcriptStatus && v.transcriptStatus !== "available")
     ? { status: "limited", label: "Limited-confidence or incomplete YouTube transcript; review the evidence" }
     : { status: "verified", label: "Source-grounded YouTube transcript" };
   if (v.contentSource === "article") return { status: "verified", label: "Publisher article verified" };
   return { status: "unverified", label: "Source verification not established" };
+}
+/** Recognize explicitly prepared factual visuals, including sparse source briefs. */
+export function isPreparedFactualVisual(mode: unknown, points: unknown, takeaway: unknown): boolean {
+  if (!Array.isArray(points) || points.some(point => typeof point !== "string" || !point.trim()) || typeof takeaway !== "string") return false;
+  if (mode === "headline") return points.length === 0 && !takeaway.trim();
+  if (mode === "excerpt") return points.length === 1 && !takeaway.trim();
+  if (mode === "facts") return points.length >= 1 && points.length <= 3;
+  return false;
 }
 export function normalizeHandoff(value: unknown, id: string, now = new Date().toISOString()): ComposerDraft | null {
   const raw = record(value);
@@ -71,9 +80,14 @@ export function normalizeHandoff(value: unknown, id: string, now = new Date().to
   if (raw.sourceVerified === false) { evidence.status = "unverified"; evidence.label = "Publisher verification incomplete"; }
   if (origin === "idea-radar-trend") { evidence.status = "unverified"; evidence.label = "Multiple supporting sources; verify before publication"; }
   const points = string(raw.body).split(/\n+/).map(s => s.trim()).filter(Boolean);
-  const validFactualInput = (origin === "discover" || (origin === "create" && raw.factual === true)) && points.length === 3 && !!string(raw.closing);
+  const preparedMode = raw.cardMode;
+  const validFactualInput = (origin === "discover" || (origin === "create" && raw.factual === true)) &&
+    (origin !== "discover" || (raw.sourceVerified !== false && evidence.status !== "unverified")) &&
+    (isPreparedFactualVisual(preparedMode, points, string(raw.closing)) || (!preparedMode && points.length === 3 && !!string(raw.closing)));
   const authorVisual = authored && points.length === 3 && !!string(raw.closing);
-  const layout: VisualLayout = origin === "discover" ? "news" : origin === "idea-radar-trend" ? "trend" : authored ? "perspective" : "insights";
+  const fallbackLabel = validFactualInput && preparedMode === "excerpt" ? "Publisher excerpt" : validFactualInput && preparedMode === "headline" ? "Publisher headline" : "";
+  const sourceLabel = fallbackLabel ? [string(raw.source, 250) || sources[0]?.publisher, fallbackLabel].filter(Boolean).join(" · ") : undefined;
+  const layout: VisualLayout = validFactualInput && preparedMode === "headline" ? "headline" : origin === "discover" ? "news" : origin === "idea-radar-trend" ? "trend" : authored ? "perspective" : "insights";
   return {
     version: COMPOSER_VERSION, id, origin, title: title || "Untitled LinkedIn post", commentary,
     originalCommentary: commentary, sources, evidence: evidence.status, evidenceLabel: evidence.label,
@@ -81,7 +95,7 @@ export function normalizeHandoff(value: unknown, id: string, now = new Date().to
     visual: { enabled: validFactualInput || authorVisual, layout, format: "portrait", background: "minimal",
       headline: string(raw.headline, 500) || title, points: validFactualInput || authorVisual ? points : [],
       takeaway: validFactualInput || authorVisual ? string(raw.closing, 500) : "",
-      altText: "", reviewed: false },
+      altText: "", reviewed: false, sourceLabel },
     appendSource: false, evidenceReviewed: false, status: "draft", updatedAt: now,
   };
 }

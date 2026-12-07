@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendToPostCard } from "@/lib/postcard/handoff";
 import { EditorialTransportError, withEditorialTransportRetry } from "@/lib/ai/editorial-transport";
+import type { CardMode } from "@/lib/ai/factual-card";
+import { decodeHtmlEntities } from "@/lib/text/decode-html";
 import SignOutButton from "./SignOutButton";
 import MarketingHome from "./ui/marketing-home";
 
@@ -13,6 +15,7 @@ import MarketingHome from "./ui/marketing-home";
 type Idea = { title: string; description: string; whyItMatters: string; sourceIndexes: number[]; source: string; url: string; imageUrl?: string | null; publishedAt: string; interest?: string; sourceAssessment?: string | null };
 type SourceProvenance = {
   contentSource: "article" | "youtube_transcript" | "youtube_description" | "youtube_metadata";
+  sourceVerified?: boolean;
   transcriptStatus?: "available" | "processing" | "unavailable" | "failed" | null;
   transcriptMethod?: "captions" | "asr" | "provider" | "none" | null;
   transcriptConfidence?: "high" | "medium" | "low" | null;
@@ -34,15 +37,6 @@ function formatPublishedAtIST(value: string) {
   }).format(date) + " IST";
 }
 
-
-function decodeHtmlEntities(value: string) {
-  return value
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">");
-}
 
 function cleanGeneratedPost(value: string) {
   return value
@@ -80,6 +74,7 @@ export default function Home() {
   const [post, setPost] = useState("");
   const [discoverCardPoints, setDiscoverCardPoints] = useState<string[]>([]);
   const [discoverCardTakeaway, setDiscoverCardTakeaway] = useState("");
+  const [discoverCardMode, setDiscoverCardMode] = useState<CardMode | null>(null);
   const [discoverCardWarning, setDiscoverCardWarning] = useState("");
   const [copied, setCopied] = useState(false);
   const [linkedinConnected, setLinkedinConnected] = useState(false);
@@ -334,6 +329,7 @@ async function analyzeManualSource() {
     setPost("");
     setDiscoverCardPoints([]);
     setDiscoverCardTakeaway("");
+    setDiscoverCardMode(null);
     setDiscoverCardWarning("");
     setCopied(false);
     setNewsTitle("");
@@ -361,12 +357,14 @@ async function analyzeManualSource() {
         body: visualPoints.join("\n"),
         linkedinPost: fullPost,
         closing: visualTakeaway,
+        cardMode: discoverCardMode,
         template: "story",
         source: newsSource && newsSource !== "YouTube" ? newsSource : selectedIdea.source || newsSource || "PostCraft Discover",
         sourceUrl: sourceUrl || selectedIdea.url || "",
         sourceTitle: newsTitle || selectedIdea.title || "",
         sourceSummary: verifiedSummary || "",
         sourceProvenance: sourceProvenance || null,
+        sourceVerified: sourceProvenance?.sourceVerified,
         angle,
         postId: editingPostId || undefined,
         origin: "discover",
@@ -439,6 +437,7 @@ async function analyzeManualSource() {
           summary?: string;
           content?: string;
           contentSource?: SourceProvenance["contentSource"];
+          sourceVerified?: boolean;
           transcriptStatus?: SourceProvenance["transcriptStatus"];
           transcriptMethod?: SourceProvenance["transcriptMethod"];
           transcriptConfidence?: SourceProvenance["transcriptConfidence"];
@@ -451,6 +450,7 @@ async function analyzeManualSource() {
         evidence?: unknown[];
         cardPoints?: string[];
         cardTakeaway?: string;
+        cardMode?: CardMode | null;
         cardWarning?: string;
       }) => {
         if (!data.post || !(data.selectedAngle?.angle || data.angle?.angle)) {
@@ -486,6 +486,7 @@ async function analyzeManualSource() {
           verifiedArticle?.contentSource
             ? {
                 contentSource: verifiedArticle.contentSource,
+                sourceVerified: verifiedArticle.sourceVerified,
                 transcriptStatus: verifiedArticle.transcriptStatus,
                 transcriptMethod: verifiedArticle.transcriptMethod,
                 transcriptConfidence: verifiedArticle.transcriptConfidence,
@@ -521,6 +522,7 @@ async function analyzeManualSource() {
         setDiscoverCardTakeaway(
           typeof data.cardTakeaway === "string" ? data.cardTakeaway.trim() : "",
         );
+        setDiscoverCardMode(data.cardMode === "facts" || data.cardMode === "excerpt" || data.cardMode === "headline" ? data.cardMode : null);
         setDiscoverCardWarning(typeof data.cardWarning === "string" ? data.cardWarning : "");
         setGenerationStatus("");
         completed = true;
@@ -542,6 +544,7 @@ async function analyzeManualSource() {
             summary?: string;
             content?: string;
             contentSource?: SourceProvenance["contentSource"];
+            sourceVerified?: boolean;
             transcriptStatus?: SourceProvenance["transcriptStatus"];
             transcriptMethod?: SourceProvenance["transcriptMethod"];
             transcriptConfidence?: SourceProvenance["transcriptConfidence"];
@@ -554,6 +557,7 @@ async function analyzeManualSource() {
           evidence?: unknown[];
           cardPoints?: string[];
           cardTakeaway?: string;
+          cardMode?: CardMode | null;
           cardWarning?: string;
         };
 
@@ -1225,10 +1229,10 @@ async function analyzeManualSource() {
                         POSTCARD
                       </div>
                       <h3 className="mt-2 font-serif text-2xl">
-                        {discoverCardWarning ? "Visual unavailable — LinkedIn post ready" : "Ready to move into PostCard"}
+                        {discoverCardWarning ? "Visual unavailable — LinkedIn post ready" : discoverCardMode === "excerpt" ? "Source excerpt visual ready" : discoverCardMode === "headline" ? "Publisher headline visual ready" : "Ready to move into PostCard"}
                       </h3>
                       <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">
-                        {discoverCardWarning || "Discover handles the source intelligence. PostCard handles the visual generation and final refinement."}
+                        {discoverCardWarning || (discoverCardMode === "excerpt" || discoverCardMode === "headline" ? "A concise, attributed source visual is ready. No unsupported facts were added. You can refine it in PostCard." : "Discover handles the source intelligence. PostCard handles the visual generation and final refinement.")}
                       </p>
                     </div>
 

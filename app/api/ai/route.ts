@@ -452,7 +452,7 @@ If the user provides only a topic or idea rather than a draft, write an original
         undefined,
         { maxRepairPasses: 1, maxRegenerations: 0 },
       );
-      const card = await generateOptionalEditorialCard(() => generateEditorialCardPoints(story, editorial.selectedAngle.angle, editorial.post));
+      const card = await generateOptionalEditorialCard(() => generateEditorialCardPoints(story, editorial.post, { allowSourceFallback: Boolean(story.url) }));
 
       console.info("[PostCraft] manual_editorial_ms=" + (Date.now() - startedAt));
 
@@ -467,6 +467,7 @@ If the user provides only a topic or idea rather than a draft, write an original
         selectedAngle: editorial.selectedAngle,
         cardPoints: card.cardPoints,
         cardTakeaway: card.cardTakeaway,
+        cardMode: card.cardMode,
         cardWarning: card.cardWarning,
       });
     }
