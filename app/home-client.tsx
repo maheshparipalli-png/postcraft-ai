@@ -1,11 +1,11 @@
 "use client";
-import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendToPostCard } from "@/lib/postcard/handoff";
+import { EditorialTransportError, withEditorialTransportRetry } from "@/lib/ai/editorial-transport";
 import SignOutButton from "./SignOutButton";
 import MarketingHome from "./ui/marketing-home";
 
@@ -389,7 +389,7 @@ async function analyzeManualSource() {
     setGenerationStatus("Checking the source and building the editorial angle…");
     setAngleLoading(true);
 
-    try {
+    const generate = async () => {
       const response = await fetch("/api/discover/editorial/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -403,25 +403,25 @@ async function analyzeManualSource() {
           sourceAssessment: idea.sourceAssessment,
         }),
         signal: controller.signal,
-      });
+      }).catch((error) => { if (controller.signal.aborted) throw error; throw new EditorialTransportError(); });
 
       if (!response.ok) {
-        const raw = await response.text();
+        const raw = await response.text().catch((error) => { if (controller.signal.aborted) throw error; throw new EditorialTransportError(); });
         let data: { error?: string } | null = null;
         try {
           data = raw ? JSON.parse(raw) : null;
         } catch {
           data = null;
         }
+        if (!data?.error && [502, 503, 504].includes(response.status)) throw new EditorialTransportError();
         throw new Error(
           data?.error ||
-          (raw && raw.trim() ? raw.trim().slice(0, 300) : "") ||
           `PostCraft could not create the post (HTTP ${response.status}).`,
         );
       }
 
       if (!response.body) {
-        throw new Error("PostCraft did not return a streaming response. Please try again.");
+        throw new EditorialTransportError();
       }
 
       const reader = response.body.getReader();
@@ -527,7 +527,7 @@ async function analyzeManualSource() {
       };
 
       const consumeLine = (line: string) => {
-        if (!line.trim()) return;
+        if (!line.trim() || completed || controller.signal.aborted || requestId !== angleRequestRef.current) return;
 
         let event: {
           type?: string;
@@ -586,25 +586,33 @@ async function analyzeManualSource() {
         }
       };
 
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
+      try {
+        while (!completed) {
+          const { value, done } = await reader.read().catch((error) => { if (controller.signal.aborted) throw error; throw new EditorialTransportError(); });
+          if (done) break;
 
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
 
-        for (const line of lines) {
-          consumeLine(line);
+          for (const line of lines) {
+            consumeLine(line);
+          }
         }
-      }
 
-      buffer += decoder.decode();
-      if (buffer.trim()) consumeLine(buffer);
+        buffer += decoder.decode();
+        if (buffer.trim()) consumeLine(buffer);
 
-      if (!completed) {
-        throw new Error("PostCraft ended the editorial stream before returning a validated draft.");
-      }
+        if (!completed) throw new EditorialTransportError();
+      } finally { reader.releaseLock(); }
+    };
+
+    try {
+      await withEditorialTransportRetry(generate, controller.signal, () => {
+        if (requestId !== angleRequestRef.current) return;
+        setPost("");
+        setGenerationStatus("Connection interrupted. Retrying the story once…");
+      });
 
       if (requestId !== angleRequestRef.current) return;
     } catch (err) {
