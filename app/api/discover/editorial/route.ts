@@ -4,6 +4,7 @@ import { generateEditorialDraft } from "@/lib/ai/editorial";
 import { getEditorialFailure } from "@/lib/ai/editorial-error";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
 import { assessLinkedInSuitability } from "@/lib/ai/linkedin-suitability";
+import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -88,10 +89,11 @@ export async function POST(request: Request) {
       ),
       source: verified?.source || fallbackSource || "the original publisher",
       summary: verified?.summary || fallbackSummary,
+      content: verified?.content || fallbackSummary,
       url: verified?.url || url,
     };
 
-    if (!story.headline || story.summary.length < 40) {
+    if (!story.headline || !hasSufficientSourceEvidence(story)) {
       return NextResponse.json(
         {
           error: sourceAccessFallback
@@ -107,7 +109,7 @@ export async function POST(request: Request) {
       source: story.source,
       url: story.url,
       summary: story.summary,
-      content: verified?.content,
+      content: story.content,
       publishedAt: verified?.publishedAt,
     });
     if (!suitability.eligible) {
