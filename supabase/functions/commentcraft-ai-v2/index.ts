@@ -120,10 +120,16 @@ async function authorizeCaller(request: Request): Promise<{ ok: true } | { ok: f
   if (subscriptionError) return { ok: false, status: 503, error: 'Billing access could not be verified.' };
 
   const now = Date.now();
-  const trialActive = subscription?.status === 'trialing' && Date.parse(subscription.trial_ends_at || '') > now;
-  const graceActive = subscription?.status === 'grace' && Date.parse(subscription.grace_ends_at || '') > now;
+  const trialEndsAt = Date.parse(subscription?.trial_ends_at || '');
+  const graceEndsAt = Date.parse(subscription?.grace_ends_at || '');
+  const trialActive = subscription?.status === 'trialing' &&
+    Number.isFinite(trialEndsAt) && trialEndsAt > now;
+  const graceActive = (
+    subscription?.status === 'grace' ||
+    (subscription?.status === 'trialing' && Number.isFinite(trialEndsAt) && trialEndsAt <= now)
+  ) && Number.isFinite(graceEndsAt) && graceEndsAt > now;
   if (subscription?.status !== 'active' && !trialActive && !graceActive) {
-    return { ok: false, status: 402, error: 'An active trial or subscription is required to use CommentCraft.' };
+    return { ok: false, status: 402, error: 'An active trial, grace period, or subscription is required to use CommentCraft.' };
   }
   return { ok: true };
 }
