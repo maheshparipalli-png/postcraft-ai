@@ -9,7 +9,15 @@ const corsHeaders = {
 const MODEL = 'gemini-3.8-flash';
 const FREE_LLM_BASE_URL = 'https://freellmapi.ninety6ai.online/v1';
 
-type RequestBody = { post?: string; platform?: string; position?: string; style?: string; length?: string; voice?: Record<string, unknown> | null; imageDataUrl?: string; sourceUrl?: string };
+type RequestBody = { post?: string; platform?: string; position?: string; style?: string; length?: string; voice?: string | Record<string, unknown> | null; imageDataUrl?: string };
+
+const MAX_REQUEST_BYTES = 4_000_000;
+const MAX_POST_CHARS = 60_000;
+const MAX_IMAGE_DATA_CHARS = 3_500_000;
+const MAX_VOICE_CHARS = 2_500;
+const positions = new Set(['best', 'Agree', 'Partially Agree', 'Disagree', 'Add a Different Perspective', 'Challenge the Assumption', 'Ask a Question']);
+const styles = new Set(['Natural', 'Thought-Provoking', 'Bold', 'Witty', 'Storytelling', 'Crunchy']);
+const lengths = new Set(['Quick', 'Standard', 'Thoughtful']);
 
 function b64(value: string) { return Uint8Array.from(atob(value), c => c.charCodeAt(0)); }
 
@@ -72,55 +80,40 @@ async function extractImageText(imageDataUrl:string) {
   return text;
 }
 
-function allowedSourceUrl(value:string) {
-  try {
-    const url=new URL(value);
-    if(!['http:','https:'].includes(url.protocol)) return false;
-    const host=url.hostname.toLowerCase();
-    if(host==='localhost' || host==='::1' || host==='0.0.0.0' || host.endsWith('.localhost')) return false;
-    if(/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host)) return false;
-    const private172=host.match(/^172\.(\d+)\./);
-    if(private172 && Number(private172[1])>=16 && Number(private172[1])<=31) return false;
-    return true;
-  } catch { return false; }
-}
+async function authorizeCaller(request: Request): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const url = Deno.env.get('SUPABASE_URL');
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const token = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!url || !serviceRoleKey) return { ok: false, status: 503, error: 'CommentCraft authorization is unavailable.' };
+  if (!token) return { ok: false, status: 401, error: 'Authentication required.' };
 
-function decodeHtml(value:string) {
-  return value
-    .replace(/&nbsp;/gi,' ')
-    .replace(/&amp;/gi,'&')
-    .replace(/&quot;/gi,'"')
-    .replace(/&#39;/gi,"'")
-    .replace(/&lt;/gi,'<')
-    .replace(/&gt;/gi,'>');
-}
+  const admin = createClient(url, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: authData, error: authError } = await admin.auth.getUser(token);
+  if (authError || !authData.user) return { ok: false, status: 401, error: 'Authentication required.' };
 
-function htmlToSource(html:string) {
-  const meta=[];
-  for(const match of html.matchAll(/<meta[^>]+(?:property|name)=["'](?:og:description|twitter:description|description)["'][^>]+content=["']([^"']+)["'][^>]*>/gi)) meta.push(decodeHtml(match[1]));
-  const title=html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||'';
-  const body=html.replace(/<script[\s\S]*?<\/script>/gi,' ').replace(/<style[\s\S]*?<\/style>/gi,' ').replace(/<noscript[\s\S]*?<\/noscript>/gi,' ').replace(/<[^>]+>/g,' ');
-  const cleaned=decodeHtml(body).replace(/\s+/g,' ').trim();
-  const candidates=[...meta,title,cleaned].map(v=>v.replace(/\s+/g,' ').trim()).filter(v=>v.length>40);
-  return candidates.sort((a,b)=>b.length-a.length)[0]?.slice(0,30000)||'';
-}
+  const { data: profile, error: profileError } = await admin
+    .from('profiles')
+    .select('role,account_status')
+    .eq('user_id', authData.user.id)
+    .maybeSingle();
+  if (profileError) return { ok: false, status: 503, error: 'Account access could not be verified.' };
+  if (!profile || profile.account_status !== 'active') return { ok: false, status: 403, error: 'This account cannot use CommentCraft.' };
+  if (profile.role === 'admin' || profile.role === 'super_admin') return { ok: true };
 
-async function fetchSourceUrl(sourceUrl:string) {
-  if(!allowedSourceUrl(sourceUrl)) throw new Error('Only public http or https links can be used as a source.');
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),10000);
-  try {
-    const response=await fetch(sourceUrl,{signal:controller.signal,headers:{'User-Agent':'PostCraft Comment Intelligence/2.0'}});
-    if(!response.ok) throw new Error('The source link returned HTTP '+response.status+'.');
-    const contentType=response.headers.get('content-type')||'';
-    if(!contentType.includes('text/html')) throw new Error('The source link is not a readable web page.');
-    const html=await response.text();
-    const text=htmlToSource(html);
-    if(!text) throw new Error('No readable text was found at the source link.');
-    return text;
-  } finally {
-    clearTimeout(timeout);
+  const { data: subscription, error: subscriptionError } = await admin
+    .from('billing_subscriptions')
+    .select('status,trial_ends_at,grace_ends_at')
+    .eq('user_id', authData.user.id)
+    .maybeSingle();
+  if (subscriptionError) return { ok: false, status: 503, error: 'Billing access could not be verified.' };
+
+  const now = Date.now();
+  const trialActive = subscription?.status === 'trialing' && Date.parse(subscription.trial_ends_at || '') > now;
+  const graceActive = subscription?.status === 'grace' && Date.parse(subscription.grace_ends_at || '') > now;
+  if (subscription?.status !== 'active' && !trialActive && !graceActive) {
+    return { ok: false, status: 402, error: 'An active trial or subscription is required to use CommentCraft.' };
   }
+  return { ok: true };
 }
 
 async function callFreeLLM(prompt:string) {
@@ -137,36 +130,100 @@ async function llmJson(prompt:string) {
 }
 
 Deno.serve(async request => {
-  if(request.method==='OPTIONS') return new Response(null,{status:200,headers:corsHeaders});
-  if(request.method!=='POST') return new Response(JSON.stringify({error:'Only POST requests are supported.'}),{status:405,headers:{...corsHeaders,'Content-Type':'application/json'}});
-  const requestId=crypto.randomUUID();
-  let stage='request_validation';
+  const jsonHeaders = { ...corsHeaders, 'Content-Type': 'application/json' };
+  if (request.method === 'OPTIONS') return new Response(null, { status: 200, headers: corsHeaders });
+  if (request.method !== 'POST') return new Response(JSON.stringify({ error: 'Only POST requests are supported.' }), { status: 405, headers: jsonHeaders });
+
+  const requestId = crypto.randomUUID();
+  let stage = 'authorization';
   try {
-    const body=await request.json() as RequestBody;
-    if(!body || typeof body!=='object') return new Response(JSON.stringify({error:'Invalid request body.',request_id:requestId}),{status:400,headers:{...corsHeaders,'Content-Type':'application/json'}});
-    let source=typeof body.post==='string' ? body.post.trim() : '';
-    if(body.sourceUrl) {
-      stage='source_fetch';
-      try {
-        const linked=await fetchSourceUrl(body.sourceUrl);
-        source=source && source!=='Image source' ? source+'\n\nSource link content:\n'+linked : linked;
-      } catch(error) {
-        if(!source || source==='Image source') throw error;
-        console.error('Source link fetch failed; using pasted text instead:',error instanceof Error?error.message:error);
-      }
+    const authorization = await authorizeCaller(request);
+    if (!authorization.ok) {
+      return new Response(JSON.stringify({ error: authorization.error, request_id: requestId, stage }), { status: authorization.status, headers: jsonHeaders });
     }
-    if(body.imageDataUrl) {
-      stage='image_extraction';
-      const extracted=await extractImageText(body.imageDataUrl);
-      source=source && source!=='Image source' ? source+'\n\nImage source text:\n'+extracted : extracted;
+
+    stage = 'request_validation';
+    const declaredLength = Number(request.headers.get('content-length') || 0);
+    if (declaredLength > MAX_REQUEST_BYTES) {
+      return new Response(JSON.stringify({ error: 'Request is too large.', request_id: requestId, stage }), { status: 413, headers: jsonHeaders });
     }
-    if(!source) return new Response(JSON.stringify({error:'A post, image, or public link is required.',request_id:requestId}),{status:400,headers:{...corsHeaders,'Content-Type':'application/json'}});
-    if(source.length>60000) source=source.slice(0,60000);
-    stage='comment_intelligence';
-    const result=await runCommentIntelligenceV2({source,llmJson,voice:body.voice??null,position:body.position??'best',style:body.style??'Natural',length:body.length??'Standard',maxCandidates:8});
-    return new Response(JSON.stringify(result),{status:200,headers:{...corsHeaders,'Content-Type':'application/json','X-Request-ID':requestId}});
-  } catch(error) {
-    console.error('Comment Intelligence V2 failed',{requestId,stage,error:error instanceof Error?error.message:String(error)});
-    return new Response(JSON.stringify({error:'Comment Intelligence V2 could not complete the analysis.',message:'Please try again. If the problem continues, the AI service may be temporarily unavailable.',request_id:requestId,stage}),{status:500,headers:{...corsHeaders,'Content-Type':'application/json','X-Request-ID':requestId}});
+    const rawBody = await request.text();
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_REQUEST_BYTES) {
+      return new Response(JSON.stringify({ error: 'Request is too large.', request_id: requestId, stage }), { status: 413, headers: jsonHeaders });
+    }
+
+    let body: RequestBody;
+    try {
+      body = JSON.parse(rawBody) as RequestBody;
+    } catch {
+      return new Response(JSON.stringify({ error: 'Invalid JSON request body.', request_id: requestId, stage }), { status: 400, headers: jsonHeaders });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return new Response(JSON.stringify({ error: 'Invalid request body.', request_id: requestId, stage }), { status: 400, headers: jsonHeaders });
+    }
+
+    const extra = body as RequestBody & { sourceUrl?: unknown };
+    if (typeof extra.sourceUrl === 'string' && extra.sourceUrl.trim()) {
+      return new Response(JSON.stringify({ error: 'Send source links through the authenticated CommentCraft app.', request_id: requestId, stage }), { status: 400, headers: jsonHeaders });
+    }
+
+    let source = typeof body.post === 'string' ? body.post.trim() : '';
+    const imageDataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl : '';
+    if (source.length > MAX_POST_CHARS) {
+      return new Response(JSON.stringify({ error: 'Post text is too long.', request_id: requestId, stage }), { status: 400, headers: jsonHeaders });
+    }
+    if (imageDataUrl && (!/^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(imageDataUrl) || imageDataUrl.length > MAX_IMAGE_DATA_CHARS)) {
+      return new Response(JSON.stringify({ error: 'The image is too large or has an unsupported format.', request_id: requestId, stage }), { status: 413, headers: jsonHeaders });
+    }
+    if (!source && !imageDataUrl) {
+      return new Response(JSON.stringify({ error: 'Post text or an image is required.', request_id: requestId, stage }), { status: 400, headers: jsonHeaders });
+    }
+
+    const option = (value: unknown, allowed: Set<string>, fallback: string) =>
+      value === undefined || value === null || value === '' ? fallback :
+      typeof value === 'string' && allowed.has(value) ? value : null;
+    const position = option(body.position, positions, 'best');
+    const style = option(body.style, styles, 'Natural');
+    const length = option(body.length, lengths, 'Standard');
+    if (!position || !style || !length) {
+      return new Response(JSON.stringify({ error: 'Invalid CommentCraft options.', request_id: requestId, stage }), { status: 400, headers: jsonHeaders });
+    }
+    const voice = body.voice ?? null;
+    if (voice !== null && typeof voice !== 'string' && (typeof voice !== 'object' || Array.isArray(voice))) {
+      return new Response(JSON.stringify({ error: 'Invalid voice profile.', request_id: requestId, stage }), { status: 400, headers: jsonHeaders });
+    }
+    if (voice !== null && JSON.stringify(voice).length > MAX_VOICE_CHARS) {
+      return new Response(JSON.stringify({ error: 'Voice profile is too long.', request_id: requestId, stage }), { status: 400, headers: jsonHeaders });
+    }
+
+    if (imageDataUrl) {
+      stage = 'image_extraction';
+      const extracted = await extractImageText(imageDataUrl);
+      source = source && source !== 'Image source' ? source + '\n\nImage source text:\n' + extracted : extracted;
+    }
+    if (!source) {
+      return new Response(JSON.stringify({ error: 'A post or readable image is required.', request_id: requestId, stage }), { status: 400, headers: jsonHeaders });
+    }
+    if (source.length > MAX_POST_CHARS) source = source.slice(0, MAX_POST_CHARS);
+
+    stage = 'comment_intelligence';
+    const result = await runCommentIntelligenceV2({
+      source,
+      llmJson,
+      voice,
+      position,
+      style,
+      length,
+      maxCandidates: 3,
+    });
+    return new Response(JSON.stringify(result), { status: 200, headers: { ...jsonHeaders, 'X-Request-ID': requestId } });
+  } catch (error) {
+    console.error('Comment Intelligence V2 failed', { requestId, stage, error: error instanceof Error ? error.message : String(error) });
+    return new Response(JSON.stringify({
+      error: 'Comment Intelligence V2 could not complete the analysis.',
+      message: 'Please try again. If the problem continues, the AI service may be temporarily unavailable.',
+      request_id: requestId,
+      stage,
+    }), { status: 500, headers: { ...jsonHeaders, 'X-Request-ID': requestId } });
   }
 });

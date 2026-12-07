@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { CommentInputError, generateLocalComments } from "@/lib/comment-intelligence-v2/local";
 import { classifyCommentSource } from "@/lib/comment-intelligence-v2/local-quality.mjs";
@@ -16,6 +17,9 @@ export async function POST(request: Request) {
 
     const billing=await getBillingAccess();
     if(!billing.authenticated||!billing.allowed) return NextResponse.json({error:"Sign in with an active subscription to use CommentCraft."},{status:billing.authenticated?402:401});
+    const supabase = await createClient();
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return NextResponse.json({error:"Your session expired. Sign in again to use CommentCraft."},{status:401});
     const body = await request.json().catch(()=>null);
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
@@ -48,7 +52,7 @@ export async function POST(request: Request) {
       headers: {
         "Content-Type": "application/json",
         apikey: anonKey,
-        Authorization: `Bearer ${anonKey}`,
+        Authorization: `Bearer ${session.access_token}`,
       },
       body: JSON.stringify({ post: source.kind==="text"?source.text:"Image source", imageDataUrl: imageDataUrl || undefined, platform:"linkedin",position:body.position,style:body.style,length:body.length,voice:body.voice }),
       signal:AbortSignal.timeout(55_000),
