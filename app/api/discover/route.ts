@@ -5,6 +5,11 @@ import { getBillingAccess } from "@/lib/billing/access";
 import { normalizeInterests } from "@/lib/content-interests";
 import { activePublicationStatuses } from "@/lib/linkedin/publication-state";
 import { filterLinkedInEligible } from "@/lib/ai/linkedin-suitability";
+import { verifySourceUrl } from "@/lib/research/verify-source";
+import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
+import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
+
+export const maxDuration = 300;
 
 function isAggregatorStory(source: string | null | undefined, url: string | null | undefined) {
   if (typeof source === "string" && /^(google news|bing news|yahoo news)$/i.test(source.trim())) return true;
@@ -176,33 +181,46 @@ export async function POST(request: Request) {
       );
     }
 
-    const suitability = await filterLinkedInEligible(evidenceReadyResearch.map((item) => ({
-      item,
-      title: item.title,
-      source: item.source,
-      url: item.url,
-      summary: item.snippet,
-      publishedAt: item.publishedAt,
-    })));
+    // Screen the article evidence before showing the story, just like the
+    // writer does. An RSS excerpt alone can make a paywall or off-topic page
+    // appear eligible. Keep video transcript retrieval in the writing stage.
+    const assessedSources = await Promise.all(evidenceReadyResearch.map(async (item) => {
+      const excerpt = { item, title: item.title, source: item.source, url: item.url, summary: item.snippet, publishedAt: item.publishedAt };
+      if (isYouTubeUrl(item.url)) return excerpt;
+      try {
+        const verified = await verifySourceUrl(item.url);
+        const story = { headline: verified.title, summary: verified.summary || item.snippet, content: verified.content || item.snippet };
+        if (!hasSufficientSourceEvidence(story, 180)) return null;
+        return { ...excerpt, title: verified.title || item.title, source: verified.source || item.source, summary: story.summary, content: story.content };
+      } catch (error) {
+        console.info("[PostCraft] discover_source_unavailable", { url: item.url, error: error instanceof Error ? error.message : String(error) });
+        return null;
+      }
+    }));
+    const usableSources = assessedSources.filter((item): item is NonNullable<typeof item> => item !== null);
+    const suitability = await filterLinkedInEligible(usableSources);
     const usableResearch = suitability.eligible.map(({ item }) => item);
 
     if (!usableResearch.length) {
+      const providerUnavailable = suitability.unavailable > 0;
       return NextResponse.json(
         {
-          error: "PostCraft found source-backed stories, but none showed a clear, evidence-based professional connection for a LinkedIn post.",
-          code: "NO_LINKEDIN_SUITABLE_STORIES",
+          error: providerUnavailable
+            ? "PostCraft found stories, but the AI could not complete all editorial suitability checks. Please try Discover again shortly."
+            : "PostCraft could not find enough accessible stories with a clear, evidence-based professional connection for LinkedIn. Try another interest or add a source.",
+          code: providerUnavailable ? "EDITORIAL_CHECK_UNAVAILABLE" : "NO_LINKEDIN_SUITABLE_STORIES",
           candidateCount: evidenceReadyResearch.length,
           rejectedCount: suitability.rejected,
           interests,
         },
-        { status: 422 },
+        { status: providerUnavailable ? 503 : 422 },
       );
     }
 
     const ideas = usableResearch.slice(0, Math.min(8, usableResearch.length)).map((item, index) => ({
       title: item.title,
       description: item.snippet,
-      whyItMatters: getWhyItStandsOut(item.title, item.snippet, item.interest),
+      whyItMatters: suitability.assessments.get(item.url)?.professionalRelevance || getWhyItStandsOut(item.title, item.snippet, item.interest),
       sourceIndexes: [index],
       interest: item.interest,
       source: item.source,

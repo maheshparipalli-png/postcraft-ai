@@ -2,7 +2,7 @@ import type { AIGenerateOptions, AIProvider } from "./types";
 import { AIProviderError } from "./errors";
 
 type JsonRecord = Record<string, unknown>;
-type OpenAICompatibleConfig = { baseUrl: string; apiKey: string | null; model: string; providerLabel: string; supportsResponseFormat?: boolean; maxRetries?: number };
+type OpenAICompatibleConfig = { baseUrl: string; apiKey: string | null; model: string; providerLabel: string; supportsResponseFormat?: boolean; fallbackResponseFormat?: boolean; maxRetries?: number };
 const REQUEST_TIMEOUT_MS = 150_000;
 const TOTAL_BUDGET_MS = 240_000;
 
@@ -29,7 +29,7 @@ function contentToText(value: unknown) {
 function extractText(data: JsonRecord, provider: string) {
   const choices = Array.isArray(data.choices) ? data.choices : []; const first = choices[0];
   const message = first && typeof first === "object" ? (first as JsonRecord).message : null;
-  const text = message && typeof message === "object" ? contentToText((message as JsonRecord).content) : "";
+  const text = message && typeof message === "object" ? contentToText((message as JsonRecord).content).replace(/<think>[^]*?<\/think>/gi, "").trim() : "";
   if (!text.trim()) throw new AIProviderError("malformed_response", `${provider} returned an empty response.`, { provider });
   return text.trim();
 }
@@ -78,6 +78,9 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
       try { const parsed: unknown = JSON.parse(responseText); data = parsed && typeof parsed === "object" ? parsed as JsonRecord : null; } catch { /* handled by error classification */ }
       if (!response.ok) throw classifyHttpError(response.status, provider, errorMessage(data, responseText.slice(0, 400)));
       if (!data) throw new AIProviderError("malformed_response", `${provider} returned a non-JSON response.`, { provider });
+      const first = Array.isArray(data.choices) ? data.choices[0] : null;
+      // Log response metadata only, never prompts, credentials or generated content.
+      if (config.fallbackResponseFormat) console.info("[PostCraft] provider_completion", { model: data.model, finishReason: first?.finish_reason, structured: Boolean(options.format), maxTokens: options.numPredict });
       return extractText(data, provider);
     }
     if (!response.ok) {
@@ -108,6 +111,12 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
       try { return await requestOnce(prompt, options, stream, onToken, timeoutMs); }
       catch (error) {
         lastError = error;
+        // Some upstream models routed by FreeLLMAPI reject a structured response
+        // option. Retry once without that option; the caller still validates output.
+        if (config.fallbackResponseFormat && options.format && error instanceof AIProviderError && error.kind === "bad_request" && /response.?format|json.?object|structured|unsupported (?:parameter|field)/i.test(error.message)) {
+          options = { ...options, format: undefined };
+          continue;
+        }
         if (!(error instanceof AIProviderError) || !error.retryable || attempt >= maxRetries) throw error;
         attempt += 1;
         const delay = Math.min(retryDelay(attempt - 1), Math.max(0, TOTAL_BUDGET_MS - (Date.now() - startedAt) - 1000));

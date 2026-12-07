@@ -1,4 +1,7 @@
+import { isAIProviderError, httpStatusForAIError, userFacingAIError } from "./errors.ts";
+
 export function getEditorialFailure(error: unknown) {
+  if (isAIProviderError(error)) return { status: httpStatusForAIError(error), message: userFacingAIError(error) };
   const message = error instanceof Error ? error.message : "Could not prepare the editorial draft.";
   if (/could not pass PostCraft's quality checks after repair and regeneration/i.test(message)) {
     const publicLabels: Record<string, string> = {

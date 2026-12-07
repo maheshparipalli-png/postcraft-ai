@@ -1066,28 +1066,39 @@ async function analyzeManualSource() {
               <button
                 type="button"
                 onClick={() => {
+                  angleRequestRef.current += 1;
+                  angleAbortRef.current?.abort();
                   setSelectedIdea(null);
-                            setAngle("");
+                  setAngle("");
                   setPost("");
+                  setError("");
+                  setAngleLoading(false);
+                  setGenerationStatus("");
                 }}
                 className="mb-8 text-sm text-neutral-500 underline underline-offset-4 hover:text-neutral-900"
               >
                 --- Back to stories
               </button>
               <div className="text-[11px] font-medium uppercase tracking-[0.18em] text-neutral-500">03 / Write</div>
-              <h2 className="mt-2 font-serif text-2xl">PostCraft is writing your post.</h2>
+              <h2 className="mt-2 font-serif text-2xl">{angleLoading ? "PostCraft is writing your post." : post ? "Your draft is ready." : "Review your selected story."}</h2>
             </div>
             <div>
               <div className="max-w-2xl border-b border-neutral-300/80 pb-7">
                 <div className="text-[10px] uppercase tracking-[0.15em] text-neutral-400">Selected story</div>
                 <div className="mt-2 font-serif text-xl leading-7">{selectedIdea.title}</div>
                 <p className="mt-3 max-w-xl text-xs leading-5 text-neutral-500">
-                  {generationStatus || (post && !angleLoading ? "Your LinkedIn draft is ready." : "PostCraft is generating your LinkedIn post automatically.")}
+                  {generationStatus || (post ? "Your LinkedIn draft is ready." : error ? "Draft generation stopped. You can retry this story or return to the list." : "Ready to generate a LinkedIn draft.")}
                 </p>
               </div>
             {angleLoading ? (
                 <div className="py-10 text-sm text-neutral-500"><span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-neutral-900" /> <span className="ml-2">Creating your post...</span></div>
               ) : null}
+              {!angleLoading && error && !post && (
+                <div role="alert" className="mt-6 border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                  <p>{error}</p>
+                  <button type="button" onClick={() => void selectIdea(selectedIdea)} className="mt-4 rounded-full bg-neutral-900 px-4 py-2 text-white">Retry draft</button>
+                </div>
+              )}
             </div>
           </div>
         </section>}
@@ -1282,7 +1293,7 @@ async function analyzeManualSource() {
             </div>
         </section>}
 
-        {error && <div className="border-t border-red-300 py-5 text-sm text-red-700">{error}</div>}
+        {error && (!selectedIdea || post) && <div className="border-t border-red-300 py-5 text-sm text-red-700">{error}</div>}
         <footer className="flex items-center justify-between border-t border-neutral-300/80 py-8 text-[10px] uppercase tracking-[0.16em] text-neutral-400"><span>PostCraft AI</span></footer>
       </div>
     </main>

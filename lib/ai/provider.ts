@@ -23,7 +23,8 @@ export async function getAIProvider(): Promise<AIProvider> {
       if (!config.apiKey) throw new AIProviderError("missing_api_key", `${providerLabel} API key is not configured.`, { provider: providerLabel });
       return createOpenAICompatibleProvider({
         baseUrl: config.baseUrl, apiKey: config.apiKey, model: config.model, providerLabel,
-        supportsResponseFormat: config.provider !== "freellmapi",
+        supportsResponseFormat: true,
+        fallbackResponseFormat: config.provider === "freellmapi",
       });
     }
     default:
