@@ -27,6 +27,10 @@ const RSS_SOURCES: RssSource[] = [
   { name: "The Verge", url: "https://www.theverge.com/rss/index.xml", interests: ["AI & Technology", "Science", "Business", "Marketing & Sales"] },
   { name: "NPR Technology", url: "https://feeds.npr.org/1019/rss.xml", interests: ["AI & Technology", "Science", "Business", "Healthcare"] },
   { name: "ScienceDaily AI", url: "https://www.sciencedaily.com/rss/computers_math/artificial_intelligence.xml", interests: ["AI & Technology", "Science", "Healthcare", "Education"] },
+  { name: "BBC India", url: "https://feeds.bbci.co.uk/news/world/asia/india/rss.xml", interests: ["India", "Geopolitics"] },
+  { name: "The Hindu National", url: "https://www.thehindu.com/news/national/feeder/default.rss", interests: ["India", "Business", "Healthcare", "Education"] },
+  { name: "Carbon Brief", url: "https://www.carbonbrief.org/feed/", interests: ["Sustainability", "Science", "Finance & Economy", "Geopolitics"] },
+  { name: "The Guardian Environment", url: "https://www.theguardian.com/environment/rss", interests: ["Sustainability", "Science", "Business", "Geopolitics"] },
 ];
 
 const MAX_FEED_ITEMS = 15;
