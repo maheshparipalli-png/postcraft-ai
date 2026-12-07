@@ -4,10 +4,10 @@ import { createOpenAICompatibleProvider } from "./openai-compatible";
 import { createOllamaProvider } from "./ollama";
 import { AIProviderError } from "./errors";
 import type { AIProvider } from "./types";
+import { getConfiguredBackupProvider, getAIBackupStatus } from "./failover-config";
+import { createFailoverAIProvider } from "./failover";
 
-export async function getAIProvider(): Promise<AIProvider> {
-  const config = await getRuntimeAIConfig();
-  if (!config) throw new AIProviderError("not_configured", "No active AI provider is configured.", { provider: "PostCraft AI" });
+function primaryProvider(config: NonNullable<Awaited<ReturnType<typeof getRuntimeAIConfig>>>): AIProvider {
   switch (config.provider) {
     case "ollama":
       return createOllamaProvider({ baseUrl: config.baseUrl ?? undefined, model: config.model });
@@ -25,9 +25,25 @@ export async function getAIProvider(): Promise<AIProvider> {
         baseUrl: config.baseUrl, apiKey: config.apiKey, model: config.model, providerLabel,
         supportsResponseFormat: true,
         fallbackResponseFormat: config.provider === "freellmapi",
+        nativeOpenAI: config.provider === "openai" && /^https:\/\/api\.openai\.com(?:\/|$)/i.test(config.baseUrl),
       });
     }
     default:
       throw new AIProviderError("invalid_config", "Unsupported AI provider configuration.", { provider: "PostCraft AI" });
   }
+}
+
+export async function getAIProvider(): Promise<AIProvider> {
+  const config = await getRuntimeAIConfig();
+  if (!config) throw new AIProviderError("not_configured", "No active AI provider is configured.", { provider: "PostCraft AI" });
+  const primary = primaryProvider(config);
+  try {
+    const backup = getConfiguredBackupProvider(config.provider);
+    if (backup) return createFailoverAIProvider({ primary, backup: backup.provider, primaryName: config.provider, backupName: backup.name });
+    const status = getAIBackupStatus(config.provider);
+    if (status.enabled) console.warn("[PostCraft] ai_provider_backup_not_ready", { provider: status.provider, reason: status.reason });
+  } catch {
+    console.warn("[PostCraft] ai_provider_backup_not_ready", { reason: "Backup configuration could not be initialized" });
+  }
+  return primary;
 }

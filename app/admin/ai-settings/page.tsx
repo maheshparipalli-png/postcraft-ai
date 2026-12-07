@@ -33,8 +33,19 @@ type PublicImageConfig = {
   updatedAt: string;
 };
 
+type PublicBackupConfig = {
+  enabled: boolean;
+  configured: boolean;
+  provider: "openai" | "ollama" | null;
+  model: string | null;
+  reason: string;
+};
+
 export default function AISettingsPage() {
   const [config, setConfig] = useState<PublicAIConfig | null>(null);
+  const [backup, setBackup] = useState<PublicBackupConfig | null>(null);
+  const [backupTesting, setBackupTesting] = useState(false);
+  const [backupResult, setBackupResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [imageConfigs, setImageConfigs] = useState<PublicImageConfig[]>([]);
   const [imageProvider, setImageProvider] = useState<"freellmapi" | "openai">("freellmapi");
   const [imageBaseUrl, setImageBaseUrl] = useState("");
@@ -69,6 +80,7 @@ export default function AISettingsPage() {
       return JSON.parse(text) as {
         error?: string;
         config?: PublicAIConfig;
+        backup?: PublicBackupConfig;
         ok?: boolean;
         response?: string;
         elapsedMs?: number;
@@ -114,6 +126,8 @@ export default function AISettingsPage() {
         const data = await readResponse(response);
         if (!response.ok) throw new Error(data.error || "Unable to load AI configuration.");
         if (cancelled) return;
+
+        setBackup(data.backup ?? null);
 
         if (data.config) {
           setConfig(data.config);
@@ -205,6 +219,8 @@ export default function AISettingsPage() {
       if (!data.config) throw new Error("The server did not return the saved configuration.");
 
       setConfig(data.config);
+      setBackup(data.backup ?? null);
+      setBackupResult(null);
       setApiKey("");
       setMessage("AI configuration saved and activated.");
     } catch (e) {
@@ -259,6 +275,27 @@ export default function AISettingsPage() {
       setError(e instanceof Error ? e.message : "Connection test failed.");
     } finally {
       setTesting(false);
+    }
+  }
+
+  async function testBackup() {
+    if (backupTesting || !backup?.configured || saving || testing || loading) return;
+    setBackupTesting(true);
+    setBackupResult(null);
+    try {
+      const response = await fetch("/api/admin/ai-config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ backup: true }),
+      });
+      const data = await readResponse(response);
+      if (!response.ok || !data.ok) throw new Error(data.error || "Backup test failed.");
+      setBackup(data.backup ?? null);
+      setBackupResult({ ok: true, message: `Simulated primary failure recovered successfully · ${data.elapsedMs ?? 0} ms.` });
+    } catch (e) {
+      setBackupResult({ ok: false, message: e instanceof Error ? e.message : "Backup test failed." });
+    } finally {
+      setBackupTesting(false);
     }
   }
 
@@ -426,6 +463,22 @@ export default function AISettingsPage() {
                   {saving ? "Saving…" : "Save & activate"}
                 </button>
               </div>
+            </section>
+
+            <section className="border border-neutral-300 bg-white/60 p-6">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="text-[10px] uppercase tracking-[0.16em] text-neutral-500">Automatic text AI backup</div>
+                  <h2 className="mt-2 text-xl font-medium">{backup?.configured ? "Configured" : backup?.enabled ? "Configuration needed" : backup ? "Disabled" : "Status unavailable"}</h2>
+                  {backup?.provider && <p className="mt-2 text-sm">{backup.provider === "openai" ? "OpenAI" : "Ollama"} · {backup.model || "No model selected"}</p>}
+                  <p className="mt-2 text-xs leading-5 text-neutral-600">{backup?.reason || "Unable to load backup status."}</p>
+                  <p className="mt-2 max-w-xl text-xs leading-5 text-neutral-500">Configured on the server. Only used for availability failures, not for rejected inputs or editorial quality checks. An OpenAI backup may incur API charges.</p>
+                </div>
+                <button type="button" onClick={testBackup} disabled={!backup?.configured || backupTesting || saving || testing || loading} className="shrink-0 border border-neutral-900 px-4 py-2 text-sm disabled:opacity-50">
+                  {backupTesting ? "Testing…" : "Test backup failover"}
+                </button>
+              </div>
+              {backupResult && <p role="status" className={`mt-3 border p-3 text-xs ${backupResult.ok ? "border-green-300 text-green-800" : "border-red-300 text-red-800"}`}>{backupResult.message}</p>}
             </section>
 
             <section className="border border-neutral-300 bg-white/60 p-6">

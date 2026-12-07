@@ -1,16 +1,17 @@
 import type { AIGenerateOptions, AIProvider } from "./types";
-import { AIProviderError } from "./errors";
+import { AIProviderError } from "./errors.ts";
 
 type JsonRecord = Record<string, unknown>;
-type OpenAICompatibleConfig = { baseUrl: string; apiKey: string | null; model: string; providerLabel: string; supportsResponseFormat?: boolean; fallbackResponseFormat?: boolean; maxRetries?: number };
+type OpenAICompatibleConfig = { baseUrl: string; apiKey: string | null; model: string; providerLabel: string; supportsResponseFormat?: boolean; fallbackResponseFormat?: boolean; maxRetries?: number; nativeOpenAI?: boolean };
 const REQUEST_TIMEOUT_MS = 150_000;
 const TOTAL_BUDGET_MS = 240_000;
 
 function normalizeBaseUrl(value: string) { return value.trim().replace(/\/+$/, ""); }
-function getRequestBody(model: string, prompt: string, options: AIGenerateOptions, stream: boolean, supportsResponseFormat: boolean) {
+function getRequestBody(model: string, prompt: string, options: AIGenerateOptions, stream: boolean, supportsResponseFormat: boolean, nativeOpenAI: boolean) {
+  const modernOpenAI = nativeOpenAI && /^gpt-[56](?:[.-]|$)/i.test(model);
   return { model, messages: [{ role: "user", content: prompt }], stream,
-    ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
-    ...(options.numPredict !== undefined ? { max_tokens: options.numPredict } : {}),
+    ...(modernOpenAI ? { reasoning_effort: "none" } : options.temperature !== undefined ? { temperature: options.temperature } : {}),
+    ...(options.numPredict !== undefined ? nativeOpenAI ? { max_completion_tokens: options.numPredict } : { max_tokens: options.numPredict } : {}),
     ...(supportsResponseFormat && options.format ? { response_format: options.format === "json" ? { type: "json_object" } : options.format } : {}),
   };
 }
@@ -66,40 +67,46 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.max(1000, timeoutMs));
     timer.unref?.();
-    let response: Response;
     try {
-      response = await fetch(`${baseUrl}/chat/completions`, { method: "POST", headers: headers(config.apiKey), body: JSON.stringify(getRequestBody(config.model, prompt, options, stream, supportsResponseFormat)), cache: "no-store", signal: controller.signal });
-    } catch (error) {
-      if (controller.signal.aborted) throw new AIProviderError("timeout", `${provider} request timed out.`, { provider, retryable: false, cause: error });
-      throw new AIProviderError("network", `Could not reach ${provider}. Check the configured Base URL and network connectivity.`, { provider, retryable: false, cause: error });
-    }
-    if (!stream) {
-      const responseText = await response.text(); let data: JsonRecord | null = null;
-      try { const parsed: unknown = JSON.parse(responseText); data = parsed && typeof parsed === "object" ? parsed as JsonRecord : null; } catch { /* handled by error classification */ }
-      if (!response.ok) throw classifyHttpError(response.status, provider, errorMessage(data, responseText.slice(0, 400)));
-      if (!data) throw new AIProviderError("malformed_response", `${provider} returned a non-JSON response.`, { provider });
-      const first = Array.isArray(data.choices) ? data.choices[0] : null;
-      // Log response metadata only, never prompts, credentials or generated content.
-      if (config.fallbackResponseFormat) console.info("[PostCraft] provider_completion", { model: data.model, finishReason: first?.finish_reason, structured: Boolean(options.format), maxTokens: options.numPredict });
-      return extractText(data, provider);
-    }
-    if (!response.ok) {
-      const responseText = await response.text(); let data: JsonRecord | null = null;
-      try { const parsed: unknown = JSON.parse(responseText); data = parsed && typeof parsed === "object" ? parsed as JsonRecord : null; } catch { /* use raw preview */ }
-      throw classifyHttpError(response.status, provider, errorMessage(data, responseText.slice(0, 400)));
-    }
-    const body = response.body;
-    if (!body) throw new AIProviderError("malformed_response", `${provider} did not return a streaming response.`, { provider });
-    const reader = body.getReader(); const decoder = new TextDecoder(); let buffer = ""; let fullText = "";
-    const consumeLine = (rawLine: string) => { const line = rawLine.trim(); if (!line.startsWith("data:")) return; const payload = line.slice(5).trim(); if (!payload || payload === "[DONE]") return; try { const token = extractStreamToken(JSON.parse(payload)); if (token) { fullText += token; onToken?.(token); } } catch { /* ignore incomplete/malformed SSE event */ } };
-    try {
-      while (true) { const { value, done } = await reader.read(); if (done) break; buffer += decoder.decode(value, { stream: true }); const lines = buffer.split("\n"); buffer = lines.pop() ?? ""; for (const line of lines) consumeLine(line); }
-      buffer += decoder.decode(); if (buffer.trim()) for (const line of buffer.split("\n")) consumeLine(line);
-    } catch (error) {
-      throw new AIProviderError("network", `${provider} streaming connection was interrupted. Please try again.`, { provider, retryable: false, cause: error });
-    } finally { reader.releaseLock(); }
-    if (!fullText.trim()) throw new AIProviderError("malformed_response", `${provider} returned an empty streaming response.`, { provider });
-    return fullText.trim();
+      let response: Response;
+      try {
+        response = await fetch(`${baseUrl}/chat/completions`, { method: "POST", headers: headers(config.apiKey), body: JSON.stringify(getRequestBody(config.model, prompt, options, stream, supportsResponseFormat, config.nativeOpenAI ?? false)), cache: "no-store", signal: controller.signal });
+      } catch (error) {
+        if (controller.signal.aborted) throw new AIProviderError("timeout", `${provider} request timed out.`, { provider, retryable: false, cause: error });
+        throw new AIProviderError("network", `Could not reach ${provider}. Check the configured Base URL and network connectivity.`, { provider, retryable: false, cause: error });
+      }
+      if (!stream) {
+        const responseText = await response.text().catch((error) => {
+          throw new AIProviderError(controller.signal.aborted ? "timeout" : "network", controller.signal.aborted ? `${provider} response timed out.` : `${provider} response was interrupted.`, { provider, cause: error });
+        }); let data: JsonRecord | null = null;
+        try { const parsed: unknown = JSON.parse(responseText); data = parsed && typeof parsed === "object" ? parsed as JsonRecord : null; } catch { /* handled by error classification */ }
+        if (!response.ok) throw classifyHttpError(response.status, provider, errorMessage(data, responseText.slice(0, 400)));
+        if (!data) throw new AIProviderError("malformed_response", `${provider} returned a non-JSON response.`, { provider });
+        const first = Array.isArray(data.choices) ? data.choices[0] : null;
+        // Log response metadata only, never prompts, credentials or generated content.
+        if (config.fallbackResponseFormat) console.info("[PostCraft] provider_completion", { model: data.model, finishReason: first?.finish_reason, structured: Boolean(options.format), maxTokens: options.numPredict });
+        return extractText(data, provider);
+      }
+      if (!response.ok) {
+        const responseText = await response.text().catch((error) => {
+          throw new AIProviderError(controller.signal.aborted ? "timeout" : "network", controller.signal.aborted ? `${provider} response timed out.` : `${provider} response was interrupted.`, { provider, cause: error });
+        }); let data: JsonRecord | null = null;
+        try { const parsed: unknown = JSON.parse(responseText); data = parsed && typeof parsed === "object" ? parsed as JsonRecord : null; } catch { /* use raw preview */ }
+        throw classifyHttpError(response.status, provider, errorMessage(data, responseText.slice(0, 400)));
+      }
+      const body = response.body;
+      if (!body) throw new AIProviderError("malformed_response", `${provider} did not return a streaming response.`, { provider });
+      const reader = body.getReader(); const decoder = new TextDecoder(); let buffer = ""; let fullText = "";
+      const consumeLine = (rawLine: string) => { const line = rawLine.trim(); if (!line.startsWith("data:")) return; const payload = line.slice(5).trim(); if (!payload || payload === "[DONE]") return; try { const token = extractStreamToken(JSON.parse(payload)); if (token) { fullText += token; onToken?.(token); } } catch { /* ignore incomplete/malformed SSE event */ } };
+      try {
+        while (true) { const { value, done } = await reader.read(); if (done) break; buffer += decoder.decode(value, { stream: true }); const lines = buffer.split("\n"); buffer = lines.pop() ?? ""; for (const line of lines) consumeLine(line); }
+        buffer += decoder.decode(); if (buffer.trim()) for (const line of buffer.split("\n")) consumeLine(line);
+      } catch (error) {
+        throw new AIProviderError(controller.signal.aborted ? "timeout" : "network", controller.signal.aborted ? `${provider} streaming response timed out.` : `${provider} streaming connection was interrupted. Please try again.`, { provider, retryable: false, cause: error });
+      } finally { reader.releaseLock(); }
+      if (!fullText.trim()) throw new AIProviderError("malformed_response", `${provider} returned an empty streaming response.`, { provider });
+      return fullText.trim();
+    } finally { clearTimeout(timer); }
   }
 
   async function request(prompt: string, options: AIGenerateOptions, stream: boolean, onToken?: (token: string) => void) {
@@ -109,7 +116,7 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
       const remaining = budgetMs - (Date.now() - startedAt);
       if (remaining <= 1000) break;
       const timeoutMs = Math.min(REQUEST_TIMEOUT_MS, remaining);
-      try { return await requestOnce(prompt, options, stream, onToken, timeoutMs); }
+      try {return await requestOnce(prompt, options, stream, onToken, timeoutMs); }
       catch (error) {
         lastError = error;
         // Some upstream models routed by FreeLLMAPI reject a structured response

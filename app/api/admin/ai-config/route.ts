@@ -9,7 +9,9 @@ import {
 import { createOpenAICompatibleProvider } from "@/lib/ai/openai-compatible";
 import { createAnthropicProvider } from "@/lib/ai/anthropic";
 import { createOllamaProvider } from "@/lib/ai/ollama";
-import { httpStatusForAIError, userFacingAIError } from "@/lib/ai/errors";
+import { AIProviderError, httpStatusForAIError, userFacingAIError } from "@/lib/ai/errors";
+import { getAIBackupStatus, getConfiguredBackupProvider } from "@/lib/ai/failover-config";
+import { createFailoverAIProvider } from "@/lib/ai/failover";
 
 const providers: AIProviderName[] = ["ollama", "freellmapi", "openai", "anthropic", "google", "custom"];
 
@@ -60,7 +62,7 @@ export async function GET() {
   if (!access.allowed) return NextResponse.json({ error: "Admin access required" }, { status: 403 });
 
   const config = await getPublicAIConfig();
-  return NextResponse.json({ config });
+  return NextResponse.json({ config, backup: getAIBackupStatus(config?.provider) });
 }
 
 export async function POST(request: Request) {
@@ -101,6 +103,7 @@ export async function POST(request: Request) {
         isActive: saved.is_active,
         updatedAt: saved.updated_at,
       },
+      backup: getAIBackupStatus(saved.provider),
     });
   } catch (error) {
     return NextResponse.json(
@@ -116,6 +119,25 @@ export async function PUT(request: Request) {
 
   try {
     const body = await request.json();
+    if (body?.backup === true) {
+      const current = await getPublicAIConfig();
+      const backup = getConfiguredBackupProvider(current?.provider);
+      if (!backup) return NextResponse.json({ error: "No configured backup AI provider is available." }, { status: 409 });
+      const startedAt = Date.now();
+      // Simulate an outage without affecting the real primary or sending user content.
+      const simulatedFailure = async () => { throw new AIProviderError("gateway_unavailable", "Simulated primary outage.", { provider: "Simulated primary" }); };
+      const testProvider = createFailoverAIProvider({
+        primary: { generateText: simulatedFailure, generateTextStream: simulatedFailure },
+        backup: backup.provider,
+        primaryName: "Simulated primary",
+        backupName: backup.name,
+      });
+      const result = await testProvider.generateText('Return only the JSON object {"status":"BACKUP_OK"}.', { format: "json", temperature: 0, numPredict: 100, timeoutMs: 20_000 });
+      let verified = false;
+      try { verified = JSON.parse(result)?.status === "BACKUP_OK"; } catch { /* invalid test response */ }
+      if (!verified) throw new AIProviderError("malformed_response", "Backup did not return the expected structured test response.", { provider: backup.name });
+      return NextResponse.json({ ok: true, response: "BACKUP_OK", elapsedMs: Date.now() - startedAt, backup: getAIBackupStatus(current?.provider) });
+    }
     const input = validateInput(body);
 
     let provider;
@@ -137,7 +159,9 @@ export async function PUT(request: Request) {
           baseUrl: input.baseUrl!,
           apiKey,
           model: input.model,
-          supportsResponseFormat: input.provider !== "freellmapi",
+          supportsResponseFormat: true,
+          fallbackResponseFormat: input.provider === "freellmapi",
+          nativeOpenAI: input.provider === "openai" && /^https:\/\/api\.openai\.com(?:\/|$)/i.test(input.baseUrl!),
           providerLabel:
             input.provider === "freellmapi"
               ? "FreeLLMAPI"
