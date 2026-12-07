@@ -7,6 +7,7 @@ import { discoverAcrossInterests, selectInterestAwareCandidates } from "@/lib/re
 import { CONTENT_INTERESTS } from "@/lib/content-interests";
 import { createRefreshGuard, isIdeaRadarJob } from "@/lib/idea-radar/refresh-job";
 import { ingestTemporalStories, sourceIdentity } from "@/lib/idea-radar/temporal-story-layer";
+import { filterLinkedInEligible } from "@/lib/ai/linkedin-suitability";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -53,12 +54,21 @@ async function refresh() {
 
   const { candidates, failedInterests, failedSources, sourceHealth } = await discoverAcrossInterests(interests);
   const selected = selectInterestAwareCandidates(candidates, 12);
-  const usableStories = selected.filter((item) =>
+  const evidenceReadyStories = selected.filter((item) =>
     typeof item.title === "string" && item.title.trim() &&
     typeof item.source === "string" && item.source.trim() &&
     typeof item.url === "string" && item.url.trim() &&
     typeof item.snippet === "string" && item.snippet.trim().length >= 80
   );
+  const suitability = await filterLinkedInEligible(evidenceReadyStories.map((item) => ({
+    item,
+    title: item.title,
+    source: item.source,
+    url: item.url,
+    summary: item.snippet,
+    publishedAt: item.publishedAt,
+  })));
+  const usableStories = suitability.eligible.map(({ item }) => item);
 
   let currentIdeasCreated = 0;
   let currentIdeasReclassified = 0;
@@ -354,6 +364,7 @@ async function refresh() {
     candidatesDiscovered: candidates.length,
     selectedStories: selected.length,
     usableStories: usableStories.length,
+    suitabilityRejected: suitability.rejected,
     ideasCreated: evergreenCreated + currentIdeasCreated,
     topicBackfilled,
     topicBackfillFailed,

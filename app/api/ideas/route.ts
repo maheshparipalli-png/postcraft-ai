@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialPost } from "@/lib/ai/editorial";
 import { analyzeIdea } from "@/lib/idea-radar/ai";
+import { assessLinkedInSuitability } from "@/lib/ai/linkedin-suitability";
 import { resolveIdeaSourceContext } from "@/lib/idea-radar/source-context";
 import { getIdeaCategoriesForGroup } from "@/lib/idea-radar/sources";
 import { hasDistinctEditorialAngles, selectSourceGroundedAngle } from "@/lib/idea-radar/angle-selection.mjs";
@@ -306,6 +307,16 @@ export async function POST(request: Request) {
 
     try {
       const sourceContext = await resolveIdeaSourceContext(idea);
+      const suitability = await assessLinkedInSuitability({
+        title: sourceContext.title || idea.title,
+        source: sourceContext.source,
+        url: sourceContext.url,
+        summary: sourceContext.summary,
+        content: sourceContext.content,
+      });
+      if (!suitability.eligible) {
+        return NextResponse.json({ error: "This idea no longer meets the LinkedIn editorial suitability check. Choose another story.", suitability: suitability.reason }, { status: 422 });
+      }
       const groundedAngle = selectSourceGroundedAngle(
         [{ angle: angle.angle, why: angle.why, evidence: angle.evidence || "" }],
         { angle: angle.angle, why: angle.why },

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { normalizeInterests } from "@/lib/content-interests";
 import { activePublicationStatuses } from "@/lib/linkedin/publication-state";
+import { filterLinkedInEligible } from "@/lib/ai/linkedin-suitability";
 
 function isAggregatorStory(source: string | null | undefined, url: string | null | undefined) {
   if (typeof source === "string" && /^(google news|bing news|yahoo news)$/i.test(source.trim())) return true;
@@ -142,7 +143,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const usableResearch = research.filter((item) => {
+    const evidenceReadyResearch = research.filter((item) => {
       const title = typeof item.title === "string" ? item.title.trim() : "";
       const source = typeof item.source === "string" ? item.source.trim() : "";
       const url = typeof item.url === "string" ? item.url.trim() : "";
@@ -163,12 +164,35 @@ export async function POST(request: Request) {
       return true;
     });
 
-    if (!usableResearch.length) {
+    if (!evidenceReadyResearch.length) {
       return NextResponse.json(
         {
           error: "PostCraft found stories, but none met the evidence and quality threshold. No low-value filler was added.",
           code: "NO_HIGH_VALUE_STORIES",
           candidateCount: research.length,
+          interests,
+        },
+        { status: 422 },
+      );
+    }
+
+    const suitability = await filterLinkedInEligible(evidenceReadyResearch.map((item) => ({
+      item,
+      title: item.title,
+      source: item.source,
+      url: item.url,
+      summary: item.snippet,
+      publishedAt: item.publishedAt,
+    })));
+    const usableResearch = suitability.eligible.map(({ item }) => item);
+
+    if (!usableResearch.length) {
+      return NextResponse.json(
+        {
+          error: "PostCraft found source-backed stories, but none showed a clear, evidence-based professional connection for a LinkedIn post.",
+          code: "NO_LINKEDIN_SUITABLE_STORIES",
+          candidateCount: evidenceReadyResearch.length,
+          rejectedCount: suitability.rejected,
           interests,
         },
         { status: 422 },

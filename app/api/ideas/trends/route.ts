@@ -8,6 +8,7 @@ import { generateEditorialPost, generateEditorialDraft } from "@/lib/ai/editoria
 import { rankStories } from "@/lib/idea-radar/opportunity";
 import { resolveIdeaSourceContext } from "@/lib/idea-radar/source-context";
 import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
+import { assessLinkedInSuitability } from "@/lib/ai/linkedin-suitability";
 import { verifySourceUrl } from "@/lib/research/verify-source";
 import { IDEA_RADAR_CURRENT_MAX_AGE_DAYS } from "@/lib/idea-radar/freshness";
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
@@ -119,6 +120,16 @@ export async function POST(request: Request) {
     try {
       const story = ordered[0];
       const context = await resolveIdeaSourceContext(story);
+      const suitability = await assessLinkedInSuitability({
+        title: context.title,
+        source: context.source,
+        url: context.url,
+        summary: context.summary,
+        content: context.content,
+      });
+      if (!suitability.eligible) {
+        return NextResponse.json({ error: "This story does not meet the LinkedIn editorial suitability check.", suitability: suitability.reason }, { status: 422 });
+      }
       const editorial = await generateEditorialDraft({ topic: topicName, headline: context.title, source: context.source, summary: context.summary, content: context.content, url: context.url });
       return NextResponse.json({ post: editorial.post, angle: editorial.selectedAngle.angle, sourceVerified: context.verified,
         sources: [{ title: context.title, publisher: context.source, url: context.url, summary: context.summary, contentSource: context.contentSource }],
@@ -163,6 +174,16 @@ export async function POST(request: Request) {
   const angleWhy = "Connect multiple independently published developments into one evidence-led explanation. Distinguish confirmed facts from interpretation; article volume alone does not prove a trend.";
 
   try {
+    const suitability = await assessLinkedInSuitability({
+      title: "Trend: " + topicName,
+      source: sourceEvidence.map((item) => item.publisher).join(", "),
+      url: sourceEvidence.find((item) => item.url)?.url || "",
+      summary: combinedSummary,
+      content: combinedSummary,
+    });
+    if (!suitability.eligible) {
+      return NextResponse.json({ error: "These supporting sources do not establish a sufficiently clear professional insight for a LinkedIn trend post.", suitability: suitability.reason }, { status: 422 });
+    }
     const generated = await generateEditorialPost(
       { topic: topicName, headline: "Trend: " + topicName,
         source: sourceEvidence.map((item) => item.publisher).join(", "),

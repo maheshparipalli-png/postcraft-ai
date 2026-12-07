@@ -6,6 +6,7 @@ import { generateOptionalEditorialCard } from "@/lib/ai/editorial-card";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
 import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
 import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
+import { assessLinkedInSuitability } from "@/lib/ai/linkedin-suitability";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -110,6 +111,21 @@ export async function POST(request: Request) {
             ? "The publisher blocked automated access and the discovery result did not contain enough article detail for a grounded editorial draft."
             : "PostCraft verified the source, but it did not expose enough article detail for a grounded editorial draft.",
         },
+        { status: 422 },
+      );
+    }
+
+    const suitability = await assessLinkedInSuitability({
+      title: story.headline,
+      source: story.source,
+      url: story.url,
+      summary: story.summary,
+      content: story.content,
+      publishedAt: verified?.publishedAt,
+    });
+    if (!suitability.eligible) {
+      return NextResponse.json(
+        { error: "This source does not have a sufficiently clear, evidence-based professional connection for a LinkedIn post. Choose another story.", suitability: suitability.reason },
         { status: 422 },
       );
     }
