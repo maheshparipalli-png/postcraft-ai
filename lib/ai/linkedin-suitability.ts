@@ -1,6 +1,7 @@
 import { getAIProvider } from "@/lib/ai/provider";
 import { parseJsonObject } from "@/lib/ai/json";
 import { isAIProviderError } from "@/lib/ai/errors";
+import { parseLinkedInSuitabilityOutput } from "@/lib/ai/linkedin-suitability-output.mjs";
 
 export type LinkedInSuitability = {
   eligible: boolean;
@@ -38,15 +39,16 @@ Return ONLY JSON: {"eligible":true,"reason":"short source-grounded rationale","p
 SOURCE_DATA\n${JSON.stringify({ title: input.title.slice(0, 500), source: input.source.slice(0, 200), url: input.url.slice(0, 2000), publishedAt: input.publishedAt || null, summary: input.summary.slice(0, 5000), content: (input.content || "").slice(0, 9000) })}\nEND_SOURCE_DATA`;
   const requestOptions = { temperature: 0, numPredict: 250, format: "json" as const };
   let raw = await provider.generateText(prompt, requestOptions);
-  let parsed: Record<string, unknown>;
+  let parsed: Record<string, unknown> | null = parseLinkedInSuitabilityOutput(raw);
   try {
-    parsed = parseJsonObject(raw, "LinkedIn suitability check");
+    parsed ??= parseJsonObject(raw, "LinkedIn suitability check");
   } catch (error) {
     if (!isAIProviderError(error) || error.kind !== "invalid_json") throw error;
     // One bounded recovery attempt for providers that ignore structured output.
     // A malformed retry still fails closed and is handled by the caller.
     raw = await provider.generateText(`${prompt}\n\nYour prior response was not valid JSON. Return exactly one JSON object matching the schema above, with no Markdown or surrounding text.`, requestOptions);
-    parsed = parseJsonObject(raw, "LinkedIn suitability check");
+    parsed = parseLinkedInSuitabilityOutput(raw);
+    parsed ??= parseJsonObject(raw, "LinkedIn suitability check");
   }
   const eligible = parsed.eligible === true
     && typeof parsed.professionalRelevance === "string"
