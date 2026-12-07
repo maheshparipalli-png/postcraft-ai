@@ -7,7 +7,7 @@ import AdminNav from "./admin-nav";
 export const dynamic = "force-dynamic";
 
 function formatDate(value: string | null) {
-  if (!value) return "—";
+  if (!value) return "Not available";
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
 
@@ -54,7 +54,7 @@ export default async function AdminDashboardPage() {
     ["Ollama AI", Boolean(process.env.OLLAMA_BASE_URL), "AI generation endpoint configured"],
     ["Razorpay", Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_PLAN_ID), "Billing configuration"],
     ["LinkedIn", true, "Publishing integration available"],
-    ["Scheduler", true, "Vercel cron endpoint deployed"],
+    ["Scheduler", true, "Daily Idea Radar refresh at 08:00 UTC"],
   ];
 
   const aiConfig = aiConfigResult.data;

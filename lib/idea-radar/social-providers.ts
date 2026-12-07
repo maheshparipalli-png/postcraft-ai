@@ -59,6 +59,6 @@ export async function fetchXSignals(): Promise<SocialSignal[]> {
     if(!item.id || !/^\d+$/.test(item.id)||!item.text) return [];
     const creator=String(users.get(item.author_id||"")||"X user");
     const summary=plainText(item.text,1600);
-    return [{id:item.id,platform:"x",title:summary.slice(0,110)+(summary.length>110?"…":""),summary,creator,url:"https://x.com/i/web/status/"+item.id,publishedAt:item.created_at||"",observedAt:new Date().toISOString(),metrics:{likes:number(item.public_metrics?.like_count),comments:number(item.public_metrics?.reply_count),reposts:number(item.public_metrics?.retweet_count),views:number(item.public_metrics?.impression_count)},evidence:"platform-text" as const,metricSource:"X API recent search"}];
+    return [{id:item.id,platform:"x",title:summary.slice(0,110)+(summary.length>110?"...":""),summary,creator,url:"https://x.com/i/web/status/"+item.id,publishedAt:item.created_at||"",observedAt:new Date().toISOString(),metrics:{likes:number(item.public_metrics?.like_count),comments:number(item.public_metrics?.reply_count),reposts:number(item.public_metrics?.retweet_count),views:number(item.public_metrics?.impression_count)},evidence:"platform-text" as const,metricSource:"X API recent search"}];
   });
 }

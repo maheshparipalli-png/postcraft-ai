@@ -32,8 +32,25 @@ export function rankSocialSignals(signals: SocialSignal[], now = Date.now()) {
     return { ...item, relativeActivity: activity === null || !max ? null : Math.round(100 * activity/max) };
   }).sort((a,b) => (b.relativeActivity ?? -1) - (a.relativeActivity ?? -1));
 }
+function decodeSourceEntities(value: string) {
+  let decoded = value;
+  for (let pass = 0; pass < 3; pass += 1) {
+    const next = decoded
+      .replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"' ).replace(/&apos;|&#39;/gi, "'").replace(/&nbsp;/gi, " ")
+      .replace(/&#(x[\da-f]+|\d+);/gi, (_entity, code: string) => {
+        const point = code[0].toLowerCase() === "x" ? Number.parseInt(code.slice(1), 16) : Number.parseInt(code, 10);
+        try { return Number.isFinite(point) && point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : " "; }
+        catch { return " "; }
+      });
+    if (next === decoded) break;
+    decoded = next;
+  }
+  return decoded;
+}
 export function plainText(value: unknown, max = 2500) {
-  return typeof value === "string" ? value.replace(/<[^>]*>/g, " ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&#39;|&apos;/gi,"'").replace(/&quot;/gi,'"').replace(/&nbsp;/gi," ").replace(/&#(x[\da-f]+|\d+);/gi, (entity, code) => { const number = code[0].toLowerCase() === "x" ? Number.parseInt(code.slice(1), 16) : Number.parseInt(code, 10); try { return Number.isFinite(number) && number >= 0 && number <= 0x10ffff ? String.fromCodePoint(number) : " "; } catch { return " "; } }).replace(/\s+/g," ").trim().slice(0,max) : "";
+  if (typeof value !== "string") return "";
+  return decodeSourceEntities(value.replace(/<[^>]*>/g, " ")).replace(/\uFFFD/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 export function publicHttpUrl(value: unknown): string {
   try { const u=new URL(String(value)); return ["http:", "https:"].includes(u.protocol) && !u.username && !u.password ? u.href : ""; } catch { return ""; }

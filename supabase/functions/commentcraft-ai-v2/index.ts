@@ -15,6 +15,7 @@ const MAX_REQUEST_BYTES = 4_000_000;
 const MAX_POST_CHARS = 60_000;
 const MAX_IMAGE_DATA_CHARS = 3_500_000;
 const MAX_VOICE_CHARS = 2_500;
+const AI_PROVIDER_TIMEOUT_MS = 18_000;
 const positions = new Set(['best', 'Agree', 'Partially Agree', 'Disagree', 'Add a Different Perspective', 'Challenge the Assumption', 'Ask a Question']);
 const styles = new Set(['Natural', 'Thought-Provoking', 'Bold', 'Witty', 'Storytelling', 'Crunchy']);
 const lengths = new Set(['Quick', 'Standard', 'Thoughtful']);
@@ -62,7 +63,7 @@ function parseJson(text: string) {
 
 async function callGemini(prompt:string) {
   const apiKey=Deno.env.get('GEMINI_API_KEY'); if(!apiKey) throw new Error('AI service is not configured.');
-  const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+MODEL+':generateContent?key='+apiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.35,maxOutputTokens:3000}})});
+  const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+MODEL+':generateContent?key='+apiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.35,maxOutputTokens:3000}}),signal:AbortSignal.timeout(AI_PROVIDER_TIMEOUT_MS)});
   const data=await response.json().catch(()=>({})); if(!response.ok) throw new Error(data?.error?.message||'Gemini request failed with status '+response.status);
   return parseJson(data?.candidates?.[0]?.content?.parts?.[0]?.text??'');
 }
@@ -80,7 +81,8 @@ async function extractImageText(imageDataUrl:string) {
         {inline_data:{mime_type:match[1],data:match[2]}}
       ]}],
       generationConfig:{temperature:0,maxOutputTokens:5000}
-    })
+    }),
+    signal:AbortSignal.timeout(35_000),
   });
   const data=await response.json().catch(()=>({}));
   if(!response.ok) throw new Error(data?.error?.message||'Image text extraction failed.');
@@ -136,7 +138,7 @@ async function authorizeCaller(request: Request): Promise<{ ok: true } | { ok: f
 
 async function callFreeLLM(prompt:string) {
   const provider=await getProvider(); if(!provider) return null;
-  const response=await fetch(provider.baseUrl+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+provider.apiKey},body:JSON.stringify({model:provider.model,messages:[{role:'system',content:'Return only complete valid JSON. No Markdown fences. Do not invent facts.'},{role:'user',content:prompt}],max_tokens:3000,temperature:.35})});
+  const response=await fetch(provider.baseUrl+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+provider.apiKey},body:JSON.stringify({model:provider.model,messages:[{role:'system',content:'Return only complete valid JSON. No Markdown fences. Do not invent facts.'},{role:'user',content:prompt}],max_tokens:3000,temperature:.35}),signal:AbortSignal.timeout(AI_PROVIDER_TIMEOUT_MS)});
   const data=await response.json().catch(()=>({})); if(!response.ok) throw new Error('FreeLLMAPI returned HTTP '+response.status+'.');
   return parseJson(data?.choices?.[0]?.message?.content??'');
 }
@@ -236,12 +238,18 @@ Deno.serve(async request => {
     });
     return new Response(JSON.stringify(result), { status: 200, headers: { ...jsonHeaders, 'X-Request-ID': requestId } });
   } catch (error) {
-    console.error('Comment Intelligence V2 failed', { requestId, stage, error: error instanceof Error ? error.message : String(error) });
+    const detail = error instanceof Error ? error.message : String(error);
+    const temporarilyUnavailable = /high demand|temporarily unavailable|HTTP (429|5\d\d)|timed? ?out|aborted/i.test(detail);
+    console.error('Comment Intelligence V2 failed', { requestId, stage, error: detail });
     return new Response(JSON.stringify({
-      error: 'Comment Intelligence V2 could not complete the analysis.',
-      message: 'Please try again. If the problem continues, the AI service may be temporarily unavailable.',
+      error: temporarilyUnavailable
+        ? 'The AI service is busy right now. Please retry in a minute.'
+        : 'Comment Intelligence V2 could not complete the analysis.',
+      message: temporarilyUnavailable
+        ? 'Your source is unchanged. Try again shortly.'
+        : 'Please retry. If the problem continues, contact support with the request ID.',
       request_id: requestId,
       stage,
-    }), { status: 500, headers: { ...jsonHeaders, 'X-Request-ID': requestId } });
+    }), { status: temporarilyUnavailable ? 503 : 500, headers: { ...jsonHeaders, 'X-Request-ID': requestId } });
   }
 });

@@ -34,7 +34,7 @@ type Idea = {
   id: string; title: string; description: string; why_interesting: string; insight: string;
   category: string; source_name: string; source_url: string; published_at: string | null;
   status: string; created_at: string; analysis?: { topic_intelligence?: TopicIntelligence };
-  idea_radar_angles: Angle[]; actions: string[];
+  idea_radar_angles: Angle[]; actions: string[]; opportunity?: Opportunity;
 };
 type DiscoveryCluster = { id: string; label: string; ideaIds: string[]; clusterSize: number; sourceCount: number; categoryCount: number; categories: string[]; lateralSignal: number; clusterStrength: number; };
 function requestError(error: unknown, fallback: string): string {
@@ -60,12 +60,12 @@ export default function IdeasPage() {
   const router = useRouter();
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [category, setCategory] = useState("All");
+  const [ideaSort, setIdeaSort] = useState<"opportunity" | "discovery" | "newest">("opportunity");
   const [savedOnly, setSavedOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
-  const [selectedAngle, setSelectedAngle] = useState<Record<string, string>>({});
   const [userPerspective, setUserPerspective] = useState<Record<string, string>>({});
   const [generatedPost, setGeneratedPost] = useState("");
   const [generatedContext, setGeneratedContext] = useState<GeneratedContext | null>(null);
@@ -73,7 +73,6 @@ export default function IdeasPage() {
   const [trends, setTrends] = useState<Trend[]>([]);
   const [trendsLoading, setTrendsLoading] = useState(true);
   const [trendError, setTrendError] = useState("");
-  const [expandedTrend, setExpandedTrend] = useState<string | null>(null);
   const [trendActionBusy, setTrendActionBusy] = useState<string | null>(null);
   const [assessments, setAssessments] = useState<Record<string, Opportunity>>({});
   const [assessmentBusy, setAssessmentBusy] = useState(false);
@@ -84,13 +83,20 @@ export default function IdeasPage() {
   async function loadIdeas() {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ sort: "discovery" });
+      const params = new URLSearchParams({ sort: ideaSort });
       if (category !== "All") params.set("category", category);
       if (savedOnly) params.set("saved", "true");
       const response = await fetch("/api/ideas?" + params.toString(), { cache: "no-store", signal: AbortSignal.timeout(25_000) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Unable to load Idea Radar.");
-      setIdeas(data.ideas ?? []);
+      const categoryCounts = new Map<string, number>();
+      const topIdeas = (data.ideas ?? []).filter((idea: Idea) => {
+        const count = categoryCounts.get(idea.category) ?? 0;
+        if (count >= 3) return false;
+        categoryCounts.set(idea.category, count + 1);
+        return true;
+      });
+      setIdeas(topIdeas);
     } catch (error) {
       setMessage(requestError(error, "Unable to load Idea Radar."));
     } finally { setLoading(false); }
@@ -181,7 +187,7 @@ export default function IdeasPage() {
     void loadIdeas();
     void loadTrends();
     void loadClusters();
-  }, [category, savedOnly]);
+  }, [category, savedOnly, ideaSort]);
 
   async function refresh() {
     setRefreshing(true); setMessage("");
@@ -231,37 +237,6 @@ export default function IdeasPage() {
       ideaCategory: idea.category,
       angle: userPerspective[idea.id] || "",
     }));
-  }
-
-  async function generatePost(idea: Idea, requestedAngleId: string) {
-    setBusy("post:" + idea.id); setGeneratedPost(""); setGeneratedContext(null); setQualityChecks([]); setMessage("");
-    try {
-      const response = await fetch("/api/ideas", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "generate-post", ideaId: idea.id, angleId: requestedAngleId, perspective: userPerspective[idea.id] || "" }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Post generation failed.");
-      setGeneratedPost(data.post || "");
-      setQualityChecks(data.quality ?? []);
-      const selected = idea.idea_radar_angles.find((item) => item.id === requestedAngleId);
-      setGeneratedContext({
-        ideaId: idea.id, ideaTitle: idea.title, angleId: requestedAngleId,
-        angle: selected?.angle || "Selected angle",
-        mode: "selected",
-        sourceVerified: data.sourceVerified === true,
-        sourceLabel: data.sourceContentSource === "discovery_excerpt" ? "Discovery excerpt only; publisher page could not be verified" : "Original publisher article verified",
-        sourceUrl: data.sourceUrl || idea.source_url,
-        sourceName: data.source || idea.source_name || "Idea Radar",
-        sourceSummary: data.sourceSummary || idea.description || "",
-        sourceProvenance: data.sourceVerified && ["article", "youtube_transcript", "youtube_description", "youtube_metadata"].includes(data.sourceContentSource)
-          ? { contentSource: data.sourceContentSource }
-          : null,
-      });
-      await loadIdeas();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Post generation failed.");
-    } finally { setBusy(""); }
   }
 
   async function generateBestPost(idea: Idea) {
@@ -315,7 +290,7 @@ export default function IdeasPage() {
             </p>
           </div>
           <button onClick={refresh} disabled={refreshing} className="rounded-full bg-neutral-900 px-5 py-3 text-sm font-medium text-white disabled:opacity-50">
-            {refreshing ? "Refreshing..." : "Refresh Radar"}
+            {refreshing ? "Reloading..." : "Reload ideas"}
           </button>
         </div>
 
@@ -399,7 +374,7 @@ export default function IdeasPage() {
 
                   <div className="mt-4 space-y-3 border-t border-neutral-200 pt-3">
                     <div className="text-xs font-semibold text-neutral-700">Supporting stories · ranked by editorial potential</div>
-                    {[...(trend.stories || [])].sort((a,b) => (assessments[b.id]?.score ?? b.opportunity?.score ?? 0) - (assessments[a.id]?.score ?? a.opportunity?.score ?? 0)).slice(0, expandedTrend === trend.topicId ? 12 : 3).map(story => {
+                    {[...(trend.stories || [])].sort((a,b) => (assessments[b.id]?.score ?? b.opportunity?.score ?? 0) - (assessments[a.id]?.score ?? a.opportunity?.score ?? 0)).slice(0, 3).map(story => {
                       const opportunity = assessments[story.id] || story.opportunity;
                       return <article key={story.id} className="rounded-xl border border-neutral-200 bg-[#f8f8f5] p-3">
                         <div className="flex items-start justify-between gap-3"><h3 className="font-semibold leading-5 text-neutral-900">{story.title}</h3>{opportunity && <span title={opportunity.reason} className="shrink-0 rounded-lg bg-[#e5efe8] px-2 py-1 text-xs font-semibold text-[#175c49]">{opportunity.score}/100</span>}</div>
@@ -412,7 +387,6 @@ export default function IdeasPage() {
                     {!trend.stories?.length && <p className="text-xs text-neutral-500">No supporting story details available.</p>}
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    {(trend.stories?.length || 0) > 3 && <button type="button" onClick={() => setExpandedTrend(current => current === trend.topicId ? null : trend.topicId)} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium">{expandedTrend === trend.topicId ? "Show top 3" : "Show all " + trend.stories.length + " stories"}</button>}
                     <button type="button" onClick={() => void generateTrendPost(trend)} disabled={!!trendActionBusy || !trend.storyIds?.length} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">{trendActionBusy === trend.topicId ? "Preparing…" : "Send combined trend to PostCard"}</button>
                   </div>
                 </div>
@@ -466,7 +440,7 @@ export default function IdeasPage() {
           )}
         </section>
 
-        <div className="flex flex-wrap gap-2 border-b border-neutral-300 py-5">
+        <div className="flex flex-wrap items-center gap-2 border-b border-neutral-300 py-5">
           {["All", ...IDEA_CATEGORY_GROUPS.map((group) => group.label)].map((item) => (
             <button key={item} onClick={() => { setCategory(item); setMessage(""); }}
               className={category === item ? "rounded-full bg-neutral-900 px-3 py-2 text-xs text-white" : "rounded-full border border-neutral-300 px-3 py-2 text-xs text-neutral-600 hover:border-neutral-900"}>
@@ -477,6 +451,14 @@ export default function IdeasPage() {
             className={savedOnly ? "rounded-full bg-neutral-900 px-3 py-2 text-xs text-white" : "rounded-full border border-neutral-300 px-3 py-2 text-xs text-neutral-600"}>
             Saved
           </button>
+          <label className="ml-auto flex items-center gap-2 text-xs font-medium text-neutral-600">Sort by
+            <select value={ideaSort} onChange={(event) => setIdeaSort(event.target.value as "opportunity" | "discovery" | "newest")} className="rounded-lg border border-neutral-300 bg-white px-3 py-2">
+              <option value="opportunity">LinkedIn editorial opportunity</option>
+              <option value="discovery">Discovery relevance</option>
+              <option value="newest">Newest</option>
+            </select>
+          </label>
+          <span className="w-full text-xs text-neutral-500">Showing up to 3 ideas per category, ordered by {ideaSort === "opportunity" ? "estimated LinkedIn editorial opportunity" : ideaSort === "discovery" ? "discovery relevance" : "newest items first"}. Scores are editorial estimates, not predicted engagement.</span>
         </div>
 
         {message && <div className="my-5 rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm text-neutral-700">{message}</div>}
@@ -554,6 +536,7 @@ export default function IdeasPage() {
                       </span>
                     )}
                     <span className="rounded-full border border-neutral-200 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-500">{idea.source_url ? "Current" : "Evergreen"}</span>
+                    {idea.opportunity && <span title={idea.opportunity.reason} className="rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-semibold text-emerald-800">{idea.opportunity.score}/100 editorial estimate</span>}
                   </div>
                   <span className="text-[11px] text-neutral-400">{formatDate(idea.published_at)}</span>
                 </div>
@@ -591,32 +574,11 @@ export default function IdeasPage() {
                     className="rounded-full bg-neutral-900 px-3 py-2 text-xs font-medium text-white hover:bg-neutral-700 disabled:opacity-50">
                     {busy === "best:" + idea.id ? "Creating best post..." : "Create my best post"}
                   </button>
-                  <button onClick={() => action(idea.id, "angles")} disabled={busy === idea.id + "angles"}
-                    className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium disabled:opacity-50">
-                    {busy === idea.id + "angles" ? "Exploring..." : "Explore 3 angles"}
-                  </button>
                   <button onClick={() => action(idea.id, "save")} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium">{idea.actions.includes("saved") ? "Saved" : "Save"}</button>
                   <button onClick={() => action(idea.id, "hide")} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium">Hide</button>
                   <button onClick={() => action(idea.id, "used")} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium">Mark Used</button>
                 </div>
 
-                {idea.idea_radar_angles?.length > 0 && (
-                  <div className="mt-6 space-y-3">
-                    <div className="text-[10px] font-medium uppercase tracking-[0.16em] text-neutral-400">Choose a perspective, or use Create my best post for automatic selection</div>
-                    {idea.idea_radar_angles.slice(0, 3).map((angle) => (
-                      <label key={angle.id} className={selectedAngle[idea.id] === angle.id ? "block cursor-pointer rounded-xl border border-neutral-900 bg-neutral-50 p-3" : "block cursor-pointer rounded-xl border border-neutral-200 p-3 hover:border-neutral-400"}>
-                        <div className="flex gap-3">
-                          <input type="radio" name={"idea-radar-angle-" + idea.id} checked={selectedAngle[idea.id] === angle.id}
-                            disabled={busy.startsWith("post:") && busy !== "post:" + idea.id}
-                            onChange={() => { setSelectedAngle((current) => ({ ...current, [idea.id]: angle.id })); void generatePost(idea, angle.id); }}
-                            className="mt-1" />
-                          <div><div className="text-sm font-medium">{angle.angle}</div><div className="mt-1 text-xs leading-5 text-neutral-500">{angle.why}</div></div>
-                        </div>
-                      </label>
-                    ))}
-                    {busy === "post:" + idea.id && <div className="text-xs text-neutral-500">Writing your LinkedIn post...</div>}
-                  </div>
-                )}
               </article>
             ))}
           </div>

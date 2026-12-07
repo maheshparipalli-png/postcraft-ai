@@ -9,6 +9,8 @@ import { rankStories } from "@/lib/idea-radar/opportunity";
 import { resolveIdeaSourceContext } from "@/lib/idea-radar/source-context";
 import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
 import { verifySourceUrl } from "@/lib/research/verify-source";
+import { IDEA_RADAR_CURRENT_MAX_AGE_DAYS } from "@/lib/idea-radar/freshness";
+import { decodeHtmlEntities } from "@/lib/text/decode-html";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -37,7 +39,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unable to load trend data." }, { status: 500 });
   }
 
-  const temporalStories = (stories ?? []).map((story) => ({
+  const freshnessCutoff = Date.now() - IDEA_RADAR_CURRENT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+  const freshStories = (stories ?? []).filter((story) => {
+    const publishedAt = Date.parse(story.published_at || "");
+    return Number.isFinite(publishedAt) && publishedAt >= freshnessCutoff;
+  });
+  const temporalStories = freshStories.map((story) => ({
     ...story,
     topic_intelligence: story.topic_intelligence || classifyTopics({
       title: story.title,
@@ -54,7 +61,7 @@ export async function GET(request: Request) {
     stories: rankStories(trend.storyIds.flatMap((id) => {
       const story = storyById.get(id);
       return story ? [{
-        id: story.id, title: story.title, description: story.description || "",
+        id: story.id, title: decodeHtmlEntities(story.title), description: decodeHtmlEntities(story.description || ""),
         sourceName: story.source_name || story.source_domain || "Unknown publisher",
         sourceUrl: story.source_url || "", publishedAt: story.published_at || story.created_at || null,
       }] : [];
@@ -69,7 +76,7 @@ export async function GET(request: Request) {
       generatedAt: new Date().toISOString(),
       mode: "temporal-v3",
       intelligence: {
-        hierarchy: "article â†’ story cluster â†’ event â†’ topic â†’ category â†’ trend",
+        hierarchy: "article > story cluster > event > topic > category > trend",
         eventAware: true,
         crossSourceCorroboration: true,
       },

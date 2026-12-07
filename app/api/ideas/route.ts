@@ -9,6 +9,9 @@ import { resolveIdeaSourceContext } from "@/lib/idea-radar/source-context";
 import { getIdeaCategoriesForGroup } from "@/lib/idea-radar/sources";
 import { hasDistinctEditorialAngles, selectSourceGroundedAngle } from "@/lib/idea-radar/angle-selection.mjs";
 import { rankForDiscovery, buildDiscoveryIntelligence } from "@/lib/idea-radar/discovery-intelligence.mjs";
+import { assessOpportunity } from "@/lib/idea-radar/opportunity";
+import { isFreshIdeaRadarItem, IDEA_RADAR_CURRENT_MAX_AGE_DAYS } from "@/lib/idea-radar/freshness";
+import { decodeHtmlEntities } from "@/lib/text/decode-html";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -32,16 +35,24 @@ export async function GET(request: Request) {
   const category = params.get("category");
   const status = params.get("status");
   const savedOnly = params.get("saved") === "true";
-  const discoverySort = params.get("sort") === "discovery";
+  const requestedSort = params.get("sort");
+  const sort = requestedSort === "discovery" || requestedSort === "opportunity" ? requestedSort : "newest";
   const clusterView = params.get("view") === "clusters";
   const admin = createAdminClient();
 
   // Current stories and evergreen ideas share one feed; content_type remains
   // available in analysis for badges, ranking and future feed controls.
   let query = admin.from("idea_radar_ideas")
-    .select("id,title,description,why_interesting,insight,category,source_name,source_url,published_at,status,created_at,analysis,idea_radar_angles(id,angle,why,evidence)")
+    .select("id,feed_item_id,title,description,why_interesting,insight,category,source_name,source_url,published_at,status,created_at,analysis,idea_radar_angles(id,angle,why,evidence)")
     .order("created_at", { ascending: false })
-    .limit(200);
+    .limit(savedOnly ? 1000 : 200);
+
+  if (!savedOnly) {
+    // Filter at query time so old articles cannot crowd recent candidates out
+    // of the database page. Evergreen ideas (no linked feed row) stay visible.
+    const cutoff = new Date(Date.now() - IDEA_RADAR_CURRENT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    query = query.or(`feed_item_id.is.null,published_at.gte.${cutoff}`);
+  }
 
   if (category) {
     const groupedCategories = getIdeaCategoriesForGroup(category);
@@ -70,9 +81,26 @@ export async function GET(request: Request) {
 
   const filtered = (ideas ?? [])
     .filter((idea) => !actionMap[idea.id]?.includes("hidden"))
-    .filter((idea) => !savedOnly || actionMap[idea.id]?.includes("saved"));
+    .filter((idea) => !savedOnly || actionMap[idea.id]?.includes("saved"))
+    // A second guard keeps the UI safe if a source provides malformed dates.
+    .filter((idea) => savedOnly || isFreshIdeaRadarItem(idea));
 
-  const ranked = discoverySort ? rankForDiscovery(filtered) : filtered;
+  const scored = filtered.map((idea) => ({
+    ...idea,
+    opportunity: assessOpportunity({
+      id: idea.id,
+      title: idea.title,
+      description: idea.description,
+      sourceName: idea.source_name,
+      sourceUrl: idea.source_url,
+      publishedAt: idea.published_at,
+    }),
+  }));
+  const ranked = sort === "discovery"
+    ? rankForDiscovery(scored)
+    : sort === "opportunity"
+      ? [...scored].sort((a, b) => b.opportunity.score - a.opportunity.score || new Date(b.published_at || b.created_at).getTime() - new Date(a.published_at || a.created_at).getTime())
+      : scored;
   const discovery = buildDiscoveryIntelligence(filtered);
 
   if (clusterView) {
@@ -85,13 +113,18 @@ export async function GET(request: Request) {
   return NextResponse.json({
     ideas: ranked.map((idea) => ({
       ...idea,
+      title: decodeHtmlEntities(idea.title),
+      description: decodeHtmlEntities(idea.description),
+      why_interesting: decodeHtmlEntities(idea.why_interesting),
+      insight: decodeHtmlEntities(idea.insight),
+      source_name: decodeHtmlEntities(idea.source_name || ""),
       discovery: discovery.byId.get(idea.id) ?? null,
       actions: actionMap[idea.id] ?? [],
     })),
     discovery: {
       enabled: true,
       clusterCount: discovery.clusters.length,
-      sortAvailable: "discovery",
+      sortAvailable: ["opportunity", "discovery", "newest"],
     },
   });
 }

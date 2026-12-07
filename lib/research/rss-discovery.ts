@@ -2,6 +2,7 @@ import { publicFetch } from "@/lib/research/public-fetch";
 import { parseFeed } from "@/lib/idea-radar/feed";
 import type { ResearchItem } from "@/lib/research/news";
 import type { ContentInterest } from "@/lib/content-interests";
+import { decodeHtmlEntities } from "@/lib/text/decode-html";
 
 type RssSource = {
   name: string;
@@ -21,6 +22,11 @@ const RSS_SOURCES: RssSource[] = [
   { name: "OpenAI News", url: "https://openai.com/news/rss.xml", interests: ["AI & Technology", "Science", "Business", "Education"] },
   { name: "BBC World News", url: "https://feeds.bbci.co.uk/news/world/rss.xml", interests: ["Geopolitics"] },
   { name: "HubSpot Marketing", url: "https://blog.hubspot.com/marketing/rss.xml", interests: ["Marketing & Sales", "Business", "Entrepreneurship"] },
+  { name: "WIRED AI", url: "https://www.wired.com/feed/tag/ai/latest/rss", interests: ["AI & Technology", "Science", "Business"] },
+  { name: "BBC Technology", url: "https://feeds.bbci.co.uk/news/technology/rss.xml", interests: ["AI & Technology", "Science", "Business"] },
+  { name: "The Verge", url: "https://www.theverge.com/rss/index.xml", interests: ["AI & Technology", "Science", "Business", "Marketing & Sales"] },
+  { name: "NPR Technology", url: "https://feeds.npr.org/1019/rss.xml", interests: ["AI & Technology", "Science", "Business", "Healthcare"] },
+  { name: "ScienceDaily AI", url: "https://www.sciencedaily.com/rss/computers_math/artificial_intelligence.xml", interests: ["AI & Technology", "Science", "Healthcare", "Education"] },
 ];
 
 const MAX_FEED_ITEMS = 15;
@@ -53,16 +59,14 @@ function normalizedTitle(value: string): string {
 }
 
 function cleanSummary(value: string, title: string): string {
-  return value
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;|&#160;/gi, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
+  let cleaned = decodeHtmlEntities(value.replace(/<[^>]*>/g, " "))
     .replace(/\s+/g, " ")
-    .trim()
-    .replace(new RegExp("^" + title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*", "i"), "")
-    .slice(0, 1200);
+    .replace(/\uFFFD/g, "")
+    .trim();
+  if (cleaned.toLowerCase().startsWith(title.toLowerCase())) {
+    cleaned = cleaned.slice(title.length).trim();
+  }
+  return cleaned.slice(0, 1200);
 }
 
 async function readSource(source: RssSource): Promise<{ items: ResearchItem[]; error?: string; available: boolean }> {

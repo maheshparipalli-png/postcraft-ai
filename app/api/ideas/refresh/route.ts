@@ -27,7 +27,7 @@ async function addAngles(admin: ReturnType<typeof createAdminClient>, ideaId: st
 
 const runRefresh = createRefreshGuard();
 
-export async function POST(request: Request) {
+async function handleRefresh(request: Request) {
   if (!isIdeaRadarJob(request)) {
     return NextResponse.json({ error: "Idea Radar maintenance requires job authorization." }, { status: 403 });
   }
@@ -37,6 +37,14 @@ export async function POST(request: Request) {
     console.error("Idea Radar maintenance failed.");
     return NextResponse.json({ error: "Idea Radar maintenance failed. Retry the job." }, { status: 503 });
   }
+}
+
+export async function GET(request: Request) {
+  return handleRefresh(request);
+}
+
+export async function POST(request: Request) {
+  return handleRefresh(request);
 }
 
 async function refresh() {
