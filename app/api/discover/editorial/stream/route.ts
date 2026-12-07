@@ -8,6 +8,7 @@ import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
 import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
 import { assessLinkedInSuitability } from "@/lib/ai/linkedin-suitability";
 import { verifyDiscoverAssessment } from "@/lib/research/discover-proof";
+import { reviewedDraftTakeaway } from "@/lib/ai/post-output.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -144,12 +145,13 @@ export async function POST(request: Request) {
           const editorial = await generateEditorialDraft(story, (token) => {
             event(controller, encoder, "token", { token });
           }, preferredAngle);
+          const reviewedAngle = { ...editorial.selectedAngle, angle: reviewedDraftTakeaway(editorial.post), why: "Taken from the source-reviewed LinkedIn draft." };
           event(controller, encoder, "status", {
             message: "Building a factual PostCard from the verified article…",
           });
 
           const cardContent = await generateOptionalEditorialCard(() =>
-            generateEditorialCardPoints(story, editorial.selectedAngle.angle, editorial.post),
+            generateEditorialCardPoints(story, editorial.selectedAngle.angle, editorial.post, { maxAttempts: 1, timeoutMs: 15_000 }),
           );
           if (cardContent.cardWarning) {
             console.warn("[PostCraft] optional_postcard_unavailable");
@@ -171,9 +173,9 @@ export async function POST(request: Request) {
               transcriptLanguage: verified?.transcriptLanguage || null,
               transcriptJobId: verified?.transcriptJobId || null,
             },
-            angle: editorial.selectedAngle,
-            angles: editorial.angles,
-            evidence: editorial.evidence,
+            angle: reviewedAngle,
+            angles: [reviewedAngle],
+            evidence: [{ claim: reviewedAngle.angle, support: reviewedAngle.evidence, type: "interpretation" }],
             post: editorial.post,
             discoveryInsight: editorial.discoveryInsight,
             ...cardContent,

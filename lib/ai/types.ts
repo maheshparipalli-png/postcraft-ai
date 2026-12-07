@@ -4,6 +4,8 @@ export type AIGenerateOptions = {
   format?: AIFormat;
   temperature?: number;
   numPredict?: number;
+  /** Optional total request budget for interactive stages. */
+  timeoutMs?: number;
 };
 
 export type AIProvider = {

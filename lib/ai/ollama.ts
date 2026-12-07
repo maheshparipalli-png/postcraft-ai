@@ -84,7 +84,7 @@ export function createOllamaProvider(config?: OllamaConfig): AIProvider {
         },
         body: JSON.stringify(getRequestBody(model, prompt, options, stream)),
         cache: "no-store",
-        signal: AbortSignal.timeout(150_000),
+        signal: AbortSignal.timeout(Math.min(150_000, options.timeoutMs ?? 150_000)),
       });
     } catch (error) {
       console.error("[Ollama] Request failed", {

@@ -18,7 +18,7 @@ export function createAnthropicProvider(config: { baseUrl?: string | null; apiKe
         messages: [{ role: "user", content: prompt }],
       }),
       cache: "no-store",
-      signal: AbortSignal.timeout(150_000),
+      signal: AbortSignal.timeout(Math.min(150_000, options.timeoutMs ?? 150_000)),
     });
 
     const data = await response.json().catch(() => null);

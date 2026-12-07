@@ -104,8 +104,9 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
 
   async function request(prompt: string, options: AIGenerateOptions, stream: boolean, onToken?: (token: string) => void) {
     const startedAt = Date.now(); let attempt = 0; let lastError: unknown;
+    const budgetMs = Math.min(TOTAL_BUDGET_MS, Math.max(1000, options.timeoutMs ?? TOTAL_BUDGET_MS));
     while (attempt <= maxRetries) {
-      const remaining = TOTAL_BUDGET_MS - (Date.now() - startedAt);
+      const remaining = budgetMs - (Date.now() - startedAt);
       if (remaining <= 1000) break;
       const timeoutMs = Math.min(REQUEST_TIMEOUT_MS, remaining);
       try { return await requestOnce(prompt, options, stream, onToken, timeoutMs); }
@@ -119,7 +120,7 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
         }
         if (!(error instanceof AIProviderError) || !error.retryable || attempt >= maxRetries) throw error;
         attempt += 1;
-        const delay = Math.min(retryDelay(attempt - 1), Math.max(0, TOTAL_BUDGET_MS - (Date.now() - startedAt) - 1000));
+        const delay = Math.min(retryDelay(attempt - 1), Math.max(0, budgetMs - (Date.now() - startedAt) - 1000));
         if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
       }
     }

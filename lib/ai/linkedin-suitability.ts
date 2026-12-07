@@ -27,7 +27,7 @@ export async function assessLinkedInSuitability(input: {
   summary: string;
   content?: string;
   publishedAt?: string | null;
-}): Promise<LinkedInSuitability> {
+}, timeoutMs?: number): Promise<LinkedInSuitability> {
   const provider = await getAIProvider();
   const prompt = `You are a strict editorial eligibility gate for a tool that helps professionals draft LinkedIn posts.
 ${LINKEDIN_SUITABILITY_POLICY}
@@ -39,7 +39,7 @@ Return ONLY JSON: {"eligible":true,"reason":"short source-grounded rationale","p
 SOURCE_DATA\n${JSON.stringify({ title: input.title.slice(0, 500), source: input.source.slice(0, 200), url: input.url.slice(0, 2000), publishedAt: input.publishedAt || null, summary: input.summary.slice(0, 5000), content: (input.content || "").slice(0, 9000) })}\nEND_SOURCE_DATA`;
   let parsed: LinkedInSuitability | null = null;
   try {
-    const raw = await provider.generateText(prompt, { temperature: 0, numPredict: 1600, format: "json" });
+    const raw = await provider.generateText(prompt, { temperature: 0, numPredict: 1600, format: "json", timeoutMs });
     parsed = parseLinkedInSuitabilityOutput(raw);
   } catch (error) {
     if (!isAIProviderError(error) || !["invalid_json", "malformed_response"].includes(error.kind)) throw error;
@@ -48,7 +48,7 @@ SOURCE_DATA\n${JSON.stringify({ title: input.title.slice(0, 500), source: input.
     // Some automatic routes use reasoning models that exhaust small budgets
     // or ignore JSON. A different, bounded response contract avoids the same failure.
     const retry = prompt.replace(/Return ONLY JSON:[\s\S]*?\n\nSOURCE_DATA/, "Return a single line: ELIGIBLE: <specific source-backed professional connection> OR INELIGIBLE: <specific reason>. No other text.\n\nSOURCE_DATA");
-    const raw = await provider.generateText(retry, { temperature: 0, numPredict: 4000 });
+    const raw = await provider.generateText(retry, { temperature: 0, numPredict: 4000, timeoutMs });
     parsed = parseLinkedInSuitabilityOutput(raw);
   }
   if (!parsed) {
@@ -71,7 +71,7 @@ export async function filterLinkedInEligible<T extends {
   summary: string;
   content?: string;
   publishedAt?: string | null;
-}>(items: T[], concurrency = 3) {
+}>(items: T[], concurrency = 3, timeoutMs?: number) {
   const eligible: T[] = [];
   const assessments = new Map<string, LinkedInSuitability>();
   let rejected = 0;
@@ -80,7 +80,7 @@ export async function filterLinkedInEligible<T extends {
     const batch = items.slice(start, start + concurrency);
     const results = await Promise.all(batch.map(async (item) => {
       try {
-        const assessment = await assessLinkedInSuitability(item);
+        const assessment = await assessLinkedInSuitability(item, timeoutMs);
         return assessment.eligible ? { item, assessment } : null;
       } catch (error) {
         unavailable += 1;

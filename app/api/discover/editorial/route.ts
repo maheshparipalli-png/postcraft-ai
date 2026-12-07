@@ -5,6 +5,7 @@ import { getEditorialFailure } from "@/lib/ai/editorial-error";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
 import { assessLinkedInSuitability } from "@/lib/ai/linkedin-suitability";
 import { verifyDiscoverAssessment } from "@/lib/research/discover-proof";
+import { reviewedDraftTakeaway } from "@/lib/ai/post-output.mjs";
 import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
 
 export const runtime = "nodejs";
@@ -123,6 +124,7 @@ export async function POST(request: Request) {
     if (priorAssessment) console.info("[PostCraft] reused_discover_source_assessment");
 
     const editorial = await generateEditorialDraft(story);
+    const reviewedAngle = { ...editorial.selectedAngle, angle: reviewedDraftTakeaway(editorial.post), why: "Taken from the source-reviewed LinkedIn draft." };
 
     return NextResponse.json({
       article: {
@@ -133,9 +135,9 @@ export async function POST(request: Request) {
         content: story.summary,
         sourceVerified: !sourceAccessFallback,
       },
-      angle: editorial.selectedAngle,
-      angles: editorial.angles,
-      evidence: editorial.evidence,
+      angle: reviewedAngle,
+      angles: [reviewedAngle],
+      evidence: [{ claim: reviewedAngle.angle, support: reviewedAngle.evidence, type: "interpretation" }],
       post: editorial.post,
       ranking: {
         reason: sourceAccessFallback

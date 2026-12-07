@@ -159,6 +159,10 @@ export async function POST(request: Request) {
         return false;
       }
 
+      // Routine consumer shopping notices are not professional news. Product
+      // launches and substantive business developments still go through AI.
+      if (/\b(?:back in stock|where to buy|how to buy|best deals|discount code|coupon code)\b/i.test(title)) return false;
+
       if (publishedUrls.has(normalizeUrl(url))) {
         return false;
       }
@@ -199,7 +203,7 @@ export async function POST(request: Request) {
       }
     }));
     const usableSources = assessedSources.filter((item): item is NonNullable<typeof item> => item !== null);
-    const suitability = await filterLinkedInEligible(usableSources);
+    const suitability = await filterLinkedInEligible(usableSources, 4, 22_000);
     const usableResearch = suitability.eligible.map(({ item }) => item);
 
     if (!usableResearch.length) {

@@ -59,6 +59,7 @@ export default function Home() {
   const router = useRouter();
   const [topic, setTopic] = useState("AI & Technology");
   const [ideas, setIdeas] = useState<Idea[]>([]);
+  const [discoverLoading, setDiscoverLoading] = useState(false);
   const [selectedIdea, setSelectedIdea] = useState<Idea | null>(null);
   const [angle, setAngle] = useState("");
   const [editorialAngles, setEditorialAngles] = useState<Array<{ angle: string; why?: string; evidence?: string }>>([]);
@@ -159,6 +160,7 @@ export default function Home() {
 
   // URL callback parameters and saved-post hydration are intentionally handled after mount.
 async function discoverIdeas() {
+    setDiscoverLoading(true);
     setError("");
     setIdeas([]);
     setSelectedIdea(null);
@@ -189,7 +191,8 @@ async function discoverIdeas() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Discovery failed");
     } finally {
-      }
+      setDiscoverLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -1018,6 +1021,13 @@ async function analyzeManualSource() {
           </div>
         </section>
 
+        {discoverLoading && !selectedIdea && <section role="status" aria-live="polite" className="border-t border-neutral-300/80 py-12">
+          <h2 className="font-serif text-2xl">Finding stories for you.</h2>
+          <p className="mt-3 text-sm text-neutral-600">Checking recent sources and their professional relevance. This may take a minute.</p>
+        </section>}
+        {!discoverLoading && !ideas.length && !selectedIdea && !post && error && <section className="border-t border-neutral-300/80 py-8">
+          <button type="button" onClick={() => void discoverIdeas()} className="rounded-full bg-neutral-900 px-4 py-2 text-sm text-white">Retry Discover</button>
+        </section>}
         {ideas.length > 0 && <section className="border-t border-neutral-300/80 py-12 sm:py-16">
           <div className="grid gap-10 lg:grid-cols-[190px_1fr]">
             <div>
@@ -1153,8 +1163,9 @@ async function analyzeManualSource() {
                     )}
                   </div>
                   <div className="self-start border-l border-neutral-300 pl-5">
-                    <div className="text-[10px] uppercase tracking-[0.15em] text-neutral-400">Recommended angle</div>
+                    <div className="text-[10px] uppercase tracking-[0.15em] text-neutral-400">Reviewed editorial takeaway</div>
                     <p className="mt-2 max-w-sm text-sm leading-6 text-neutral-800">{angle || "Editorial angle"}</p>
+                    {selectedIdea && !angleLoading && <button type="button" onClick={() => void selectIdea(selectedIdea)} className="mt-3 text-xs text-neutral-600 underline underline-offset-4">Regenerate draft</button>}
                   </div>
                 </div>
 
