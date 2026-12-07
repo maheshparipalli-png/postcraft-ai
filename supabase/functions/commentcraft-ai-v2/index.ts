@@ -19,22 +19,34 @@ const positions = new Set(['best', 'Agree', 'Partially Agree', 'Disagree', 'Add 
 const styles = new Set(['Natural', 'Thought-Provoking', 'Bold', 'Witty', 'Storytelling', 'Crunchy']);
 const lengths = new Set(['Quick', 'Standard', 'Thoughtful']);
 
-function b64(value: string) { return Uint8Array.from(atob(value), c => c.charCodeAt(0)); }
+function b64(value: string) {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4);
+  return Uint8Array.from(atob(padded), c => c.charCodeAt(0));
+}
 
 async function decrypt(value: string, secret: string) {
-  const key = await crypto.subtle.importKey('raw', b64(secret), {name:'AES-GCM'}, false, ['decrypt']);
-  const [iv, ciphertext] = value.split('.');
-  if (!iv || !ciphertext) throw new Error('Stored FreeLLMAPI credential is invalid.');
-  const clear = await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(iv)}, key, b64(ciphertext));
+  const [ivText, tagText, ciphertextText, extra] = value.split('.');
+  if (!ivText || !tagText || !ciphertextText || extra !== undefined) {
+    throw new Error('Stored FreeLLMAPI credential is invalid.');
+  }
+  const keyBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret.trim()));
+  const key = await crypto.subtle.importKey('raw', keyBytes, {name:'AES-GCM'}, false, ['decrypt']);
+  const ciphertext = b64(ciphertextText);
+  const tag = b64(tagText);
+  const authenticatedCiphertext = new Uint8Array(ciphertext.length + tag.length);
+  authenticatedCiphertext.set(ciphertext);
+  authenticatedCiphertext.set(tag, ciphertext.length);
+  const clear = await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(ivText)}, key, authenticatedCiphertext);
   return new TextDecoder().decode(clear);
 }
 
 async function getProvider() {
-  const url=Deno.env.get('SUPABASE_URL'), serviceRoleKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), secret=Deno.env.get('FREELLMAPI_ENCRYPTION_KEY');
+  const url=Deno.env.get('SUPABASE_URL'), serviceRoleKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), secret=Deno.env.get('FREELLMAPI_ENCRYPTION_KEY') || Deno.env.get('AI_CONFIG_ENCRYPTION_KEY');
   if (!url || !serviceRoleKey || !secret) return null;
   const client=createClient(url,serviceRoleKey,{auth:{persistSession:false,autoRefreshToken:false}});
-  const {data,error}=await client.from('ai_provider_configs').select('base_url,model,encrypted_api_key,last_test_status,is_active').eq('provider','freellmapi').maybeSingle();
-  if (error || !data?.encrypted_api_key || data.last_test_status!=='success' || data.is_active!==true) return null;
+  const {data,error}=await client.from('ai_provider_configs').select('base_url,model,encrypted_api_key,is_active').eq('provider','freellmapi').maybeSingle();
+  if (error || !data?.encrypted_api_key || data.is_active!==true) return null;
   const baseUrl=typeof data.base_url==='string' ? data.base_url.replace(/\/$/,'') : FREE_LLM_BASE_URL;
   if (baseUrl!==FREE_LLM_BASE_URL) return null;
   return {baseUrl,model:typeof data.model==='string'&&data.model.trim()?data.model.trim():'auto:smart',apiKey:await decrypt(data.encrypted_api_key,secret)};
