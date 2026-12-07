@@ -1,11 +1,16 @@
 import { plainText, publicHttpUrl, parseRecordedViews, type SocialSignal } from "./social-signals";
 import { verifySourceUrl } from "@/lib/research/verify-source";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchInstagramMedia, getInstagramConfig } from "./instagram-provider.mjs";
 
 const hnBase = "https://hacker-news.firebaseio.com/v0/";
 async function json(url: string, headers?: Record<string,string>) {
   const response = await fetch(url, { headers, cache: "no-store", signal: AbortSignal.timeout(9500) });
-  if (!response.ok) throw new Error("Provider unavailable (HTTP " + response.status + ")");
+  if (!response.ok) {
+    const error = new Error("Social provider returned HTTP " + response.status) as Error & { status: number };
+    error.status = response.status;
+    throw error;
+  }
   return response.json();
 }
 function number(value: unknown): number | undefined {
@@ -60,5 +65,36 @@ export async function fetchXSignals(): Promise<SocialSignal[]> {
     const creator=String(users.get(item.author_id||"")||"X user");
     const summary=plainText(item.text,1600);
     return [{id:item.id,platform:"x",title:summary.slice(0,110)+(summary.length>110?"...":""),summary,creator,url:"https://x.com/i/web/status/"+item.id,publishedAt:item.created_at||"",observedAt:new Date().toISOString(),metrics:{likes:number(item.public_metrics?.like_count),comments:number(item.public_metrics?.reply_count),reposts:number(item.public_metrics?.retweet_count),views:number(item.public_metrics?.impression_count)},evidence:"platform-text" as const,metricSource:"X API recent search"}];
+  });
+}
+
+export function getInstagramProviderConfig() {
+  return getInstagramConfig();
+}
+
+export async function fetchInstagramSignals(): Promise<SocialSignal[]> {
+  const { media } = await fetchInstagramMedia();
+  const seen = new Set<string>();
+  const observedAt = new Date().toISOString();
+  return media.flatMap((item: { id?: string; hashtag?: string; caption?: string; comments_count?: number; like_count?: number; permalink?: string; timestamp?: string }) => {
+    if (!item.id || seen.has(item.id)) return [];
+    seen.add(item.id);
+    const url = publicHttpUrl(item.permalink);
+    if (!url || new URL(url).hostname !== "www.instagram.com" && new URL(url).hostname !== "instagram.com") return [];
+    const summary = plainText(item.caption, 1800);
+    if (summary.length < 50) return [];
+    return [{
+      id: `ig-${String(item.hashtag || "tag").toLowerCase()}-${item.id}`,
+      platform: "instagram" as const,
+      title: summary.slice(0, 110) + (summary.length > 110 ? "..." : ""),
+      summary,
+      creator: "Instagram creator",
+      url,
+      publishedAt: item.timestamp || "",
+      observedAt,
+      metrics: { likes: number(item.like_count), comments: number(item.comments_count) },
+      evidence: "platform-text" as const,
+      metricSource: "Instagram API hashtag search",
+    }];
   });
 }

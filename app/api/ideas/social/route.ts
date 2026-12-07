@@ -7,18 +7,23 @@ import { assessOpportunity, parseAiAssessments, type Opportunity } from "@/lib/i
 import { getAIProvider } from "@/lib/ai/provider";
 import { parseJsonObject } from "@/lib/ai/json";
 import { rankSocialSignals, type SocialSignal } from "@/lib/idea-radar/social-signals";
-import { fetchHackerNewsSignals, fetchStoredYouTubeSignals, fetchOfficialYouTubeSignals, fetchXSignals, getHackerNewsPost } from "@/lib/idea-radar/social-providers";
+import { getSocialProviderStatus } from "@/lib/idea-radar/social-provider-status.mjs";
+import { fetchHackerNewsSignals, fetchStoredYouTubeSignals, fetchOfficialYouTubeSignals, fetchXSignals, fetchInstagramSignals, getInstagramProviderConfig, getHackerNewsPost } from "@/lib/idea-radar/social-providers";
 export const maxDuration=60;
 type ProviderStatus={platform:string;status:"available"|"unavailable"|"not-configured";detail:string};
 type Feed = {signals: (SocialSignal & {relativeActivity:number|null;opportunity:Opportunity})[]; statuses:ProviderStatus[]; updatedAt:string};
 let cache: { expires:number; payload:Feed } | null=null;
 let pending: Promise<Feed>|null=null;
 async function gather(){
-  const jobs=[fetchHackerNewsSignals(), process.env.YOUTUBE_DATA_API_KEY ? fetchOfficialYouTubeSignals().catch(()=>fetchStoredYouTubeSignals()) : fetchStoredYouTubeSignals(), process.env.X_BEARER_TOKEN ? fetchXSignals():Promise.resolve([])];
+  const instagramConfig = getInstagramProviderConfig();
+  const jobs=[fetchHackerNewsSignals(), process.env.YOUTUBE_DATA_API_KEY ? fetchOfficialYouTubeSignals().catch(()=>fetchStoredYouTubeSignals()) : fetchStoredYouTubeSignals(), process.env.X_BEARER_TOKEN ? fetchXSignals():Promise.resolve([]), fetchInstagramSignals()];
   const results=await Promise.allSettled(jobs);
   const platforms=["hacker-news","youtube","x"];
-  const statuses:ProviderStatus[]=results.map((result,i)=>({platform:platforms[i],status:platforms[i]==="x"&&!process.env.X_BEARER_TOKEN?"not-configured":result.status==="fulfilled"&&result.value.length?"available":"unavailable",detail:platforms[i]==="x"&&!process.env.X_BEARER_TOKEN?"Requires authorized X API access; usage may incur charges.":result.status==="fulfilled"&&result.value.length?result.value[0].metricSource:"No available results from this source."}));
-  statuses.push({platform:"instagram",status:"not-configured",detail:"Requires Meta App Review and approved hashtag search access."});
+  const statuses:ProviderStatus[]=results.slice(0,3).map((result,i)=>platforms[i]==="x"
+    ? getSocialProviderStatus({ platform: "x", configured: Boolean(process.env.X_BEARER_TOKEN?.trim()), result, itemCount: result.status==="fulfilled" ? result.value.length : 0 })
+    : ({platform:platforms[i],status:result.status==="fulfilled"&&result.value.length?"available":"unavailable",detail:result.status==="fulfilled"&&result.value.length?result.value[0].metricSource:"No available results from this source."}));
+  const instagramResult = results[3];
+  statuses.push(getSocialProviderStatus({ platform: "instagram", configured: instagramConfig.missing.length===0, missing: instagramConfig.missing, result: instagramResult, itemCount: instagramResult.status==="fulfilled" ? instagramResult.value.length : 0 }));
   const items=results.flatMap(r=>r.status==="fulfilled"?r.value:[]);
   const signals=rankSocialSignals(items).map(item=>({...item,opportunity:assessOpportunity({id:item.id,title:item.title,description:item.summary,sourceUrl:item.url,publishedAt:item.publishedAt})}));
   const payload={signals,statuses,updatedAt:new Date().toISOString()};
@@ -72,8 +77,9 @@ export async function POST(request:Request){
         if(data) source={id,platform:"youtube",title:data.title,summary:data.description||"",creator:data.source_name,url:data.source_url,publishedAt:data.published_at||"",observedAt:"",metrics:{},evidence:"metadata",metricSource:"Stored YouTube search"};
       }
     } else if(body.platform==="x"&&process.env.X_BEARER_TOKEN) source=(await fetchXSignals()).find(item=>item.id===id)||null;
+    else if(body.platform==="instagram"&&getInstagramProviderConfig().missing.length===0) source=(await fetchInstagramSignals()).find(item=>item.id===id)||null;
     if(!source)return NextResponse.json({error:"The selected social item is no longer available."},{status:404});
-    const platformText=source.platform==="x"||(source.platform==="hacker-news"&&source.url===source.discussionUrl);
+    const platformText=source.platform==="x"||source.platform==="instagram"||(source.platform==="hacker-news"&&source.url===source.discussionUrl);
     const context=platformText?{title:source.title,source:source.creator,url:source.url,summary:source.summary,content:source.summary,verified:false,contentSource:"discovery_excerpt"}:await resolveIdeaSourceContext({title:source.title,description:source.summary,source_name:source.creator,source_url:source.url});
     if(context.content.trim().length<180)return NextResponse.json({error:"There is not enough accessible source material for a reliable LinkedIn draft. Open the original content or choose another item."},{status:422});
     const editorial=await generateEditorialDraft({topic:"Social Radar",headline:context.title,source:context.source,summary:context.summary,content:context.content,url:context.url});
