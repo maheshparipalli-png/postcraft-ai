@@ -60,7 +60,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 async function loadSuperAdminDetails(admin: ReturnType<typeof createAdminClient>, id: string) {
   const [scheduleResult, publicationsResult, draftsResult, commentPostsResult, auditResult, authUserResult] = await Promise.all([
     admin.from("postcraft_schedules").select("enabled,publish_time,timezone,mode,created_at,updated_at").eq("user_id", id).maybeSingle(),
-    admin.from("postcraft_publications").select("id,linkedin_post_id,source_title,source_url,published_at").eq("user_id", id).order("published_at", { ascending: false }).limit(20),
+    admin.from("postcraft_publications").select("id,linkedin_post_id,source_title,source_url,published_at").eq("user_id", id).eq("publish_status", "published").order("published_at", { ascending: false }).limit(20),
     admin.from("postcraft_daily_drafts").select("id,draft_date,status,source_title,verification_status,published_at,created_at").eq("user_id", id).order("draft_date", { ascending: false }).limit(20),
     admin.from("commentcraft_posts").select("id,source_url,author_name,status,created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(20),
     admin.from("admin_audit_logs").select("id,admin_user_id,action,reason,metadata,created_at").eq("target_user_id", id).order("created_at", { ascending: false }).limit(50),

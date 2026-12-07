@@ -3,6 +3,7 @@ import { discoverAcrossInterests, selectInterestAwareCandidates } from "@/lib/re
 import { createClient } from "@/lib/supabase/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { normalizeInterests } from "@/lib/content-interests";
+import { activePublicationStatuses } from "@/lib/linkedin/publication-state";
 
 function isAggregatorStory(source: string | null | undefined, url: string | null | undefined) {
   if (typeof source === "string" && /^(google news|bing news|yahoo news)$/i.test(source.trim())) return true;
@@ -122,7 +123,7 @@ export async function POST(request: Request) {
     };
     let publishedUrls = new Set<string>();
     if (user) {
-      const { data: history } = await supabase.from("postcraft_publications").select("source_url").eq("user_id", user.id);
+      const { data: history } = await supabase.from("postcraft_publications").select("source_url").eq("user_id", user.id).in("publish_status", activePublicationStatuses);
       publishedUrls = new Set((history || []).map((row) => normalizeUrl(row.source_url)).filter(Boolean));
     }
 

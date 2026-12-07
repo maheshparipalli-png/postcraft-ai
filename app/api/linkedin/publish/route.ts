@@ -7,6 +7,7 @@ import { fetchImageDataUrl } from "@/lib/research/linkedin-image";
 import { sanitizeLinkedInPost } from "@/lib/ai/editorial";
 import { normalizePublicationText, safeSourceUrl, POST_LIMIT } from "@/lib/postcard/composer";
 import { validatePostCardPng } from "@/lib/postcard/validate-image";
+import { activePublicationStatuses, failedReservationStatus, linkedinResponseIsUncertain, publicationDuplicateMessage } from "@/lib/linkedin/publication-state";
 
 const linkedinHeaders = (accessToken: string) => ({
   Authorization: `Bearer ${accessToken}`,
@@ -83,6 +84,9 @@ async function publishDocument(accessToken: string, owner: string, dataUrl: stri
 }
 
 export async function POST(request: NextRequest) {
+  let dbClient: Awaited<ReturnType<typeof createClient>> | null = null;
+  let reservationId: string | null = null;
+  let postRequestStarted = false;
   try {
     const cookie = request.cookies.get(linkedinCookieName())?.value;
     const session = cookie ? decryptLinkedInSession(cookie) : null;
@@ -108,6 +112,7 @@ export async function POST(request: NextRequest) {
     if (documentDataUrl && !documentTitle) return NextResponse.json({ error: "Add a title for the LinkedIn carousel document." }, { status: 400 });
 
     const supabase = await createClient();
+    dbClient = supabase;
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
     if (session.userId !== user.id) return NextResponse.json({ error: "LinkedIn connection does not belong to this account. Please reconnect LinkedIn." }, { status: 403 });
@@ -151,19 +156,38 @@ export async function POST(request: NextRequest) {
 
     const { data: existing, error: duplicateLookupError } = await supabase
       .from("postcraft_publications")
-      .select("id, linkedin_post_id")
+      .select("id, linkedin_post_id, publish_status")
       .eq("user_id", user.id)
       .eq("content_hash", contentHash)
+      .in("publish_status", activePublicationStatuses)
       .limit(1);
     if (duplicateLookupError) throw duplicateLookupError;
-    let duplicateSource = false;
+    let sourceMatch: { publish_status?: string } | null = null;
     if (!existing?.length && normalizedSourceUrl) {
       const { data: sourceMatches, error: sourceLookupError } = await supabase.from("postcraft_publications")
-        .select("id").eq("user_id", user.id).eq("source_url", normalizedSourceUrl).limit(1);
+        .select("id, publish_status").eq("user_id", user.id).eq("source_url", normalizedSourceUrl).in("publish_status", activePublicationStatuses).limit(1);
       if (sourceLookupError) throw sourceLookupError;
-      duplicateSource = Boolean(sourceMatches?.length);
+      sourceMatch = sourceMatches?.[0] || null;
     }
-    if (existing?.length || duplicateSource) return NextResponse.json({ error: "Duplicate content detected. This article or a substantially identical post has already been published." }, { status: 409 });
+    const duplicate = existing?.[0] || sourceMatch;
+    if (duplicate) {
+      return NextResponse.json({ error: publicationDuplicateMessage(duplicate.publish_status) }, { status: 409 });
+    }
+
+    const { data: reservation, error: reservationError } = await supabase.from("postcraft_publications").insert({
+      user_id: user.id,
+      source_url: normalizedSourceUrl,
+      source_title: sourceTitle,
+      post_text: commentary,
+      content_hash: contentHash,
+      publish_status: "publishing",
+      published_at: null,
+    }).select("id").single();
+    if (reservationError?.code === "23505") {
+      return NextResponse.json({ error: "This post or source is already published or has an active publishing attempt. Check LinkedIn before retrying." }, { status: 409 });
+    }
+    if (reservationError) throw reservationError;
+    reservationId = reservation.id;
 
     const content: Record<string, unknown> = {};
     if (imageDataUrl) {
@@ -184,6 +208,7 @@ export async function POST(request: NextRequest) {
     };
     if (imageDataUrl || documentDataUrl) postBody.content = content;
 
+    postRequestStarted = true;
     const response = await fetch("https://api.linkedin.com/rest/posts", {
       method: "POST",
       headers: linkedinHeaders(session.accessToken),
@@ -193,21 +218,26 @@ export async function POST(request: NextRequest) {
     if (!response.ok) {
       let detail = responseText;
       try { detail = JSON.parse(responseText)?.message || detail; } catch { /* plain text */ }
+      const uncertain = linkedinResponseIsUncertain(response.status);
+      const { error: reservationUpdateError } = await supabase.from("postcraft_publications")
+        .update({ publish_status: uncertain ? "uncertain" : "failed" })
+        .eq("id", reservationId)
+        .eq("user_id", user.id);
+      if (reservationUpdateError) console.error("Could not update failed LinkedIn reservation:", reservationUpdateError);
+      if (uncertain) {
+        return NextResponse.json({ ok: false, status: "uncertain", error: "LinkedIn returned a server error, so PostCraft cannot confirm whether it published. Check LinkedIn before retrying." }, { status: 502 });
+      }
       return NextResponse.json({ error: `LinkedIn publishing failed: ${detail}` }, { status: response.status });
     }
     const linkedinPostId = response.headers.get("x-restli-id") || null;
-    const { error: historyError } = await supabase.from("postcraft_publications").insert({
-      user_id: user.id,
+    const { data: historyRow, error: historyError } = await supabase.from("postcraft_publications").update({
       linkedin_post_id: linkedinPostId,
-      source_url: normalizedSourceUrl,
-      source_title: sourceTitle,
-      post_text: commentary,
-      content_hash: contentHash,
       published_at: new Date().toISOString(),
-    });
+      publish_status: "published",
+    }).eq("id", reservationId).eq("user_id", user.id).select("id").maybeSingle();
     let warning: string | null = null;
-    if (historyError) {
-      console.error("Could not save publication history:", historyError);
+    if (historyError || !historyRow) {
+      console.error("Could not save publication history:", historyError || "LinkedIn reservation row was not updated.");
       warning = "LinkedIn accepted the post, but PostCraft could not save its publication history. Do not retry this post; verify it on LinkedIn first.";
     } else if (!linkedinPostId) {
       warning = "LinkedIn accepted the post but did not return a post ID. PostCraft could not verify its LinkedIn link. Do not retry; check your LinkedIn profile first.";
@@ -249,6 +279,16 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ ok: true, id: linkedinPostId, format: documentDataUrl ? "document" : imageDataUrl ? "image" : "text", warning });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Could not publish to LinkedIn." }, { status: 500 });
+    if (dbClient && reservationId) {
+      const publishStatus = failedReservationStatus(postRequestStarted);
+      const { error: reservationUpdateError } = await dbClient.from("postcraft_publications")
+        .update({ publish_status: publishStatus })
+        .eq("id", reservationId);
+      if (reservationUpdateError) console.error("Could not recover LinkedIn reservation state:", reservationUpdateError);
+    }
+    const message = postRequestStarted
+      ? "PostCraft could not confirm LinkedIn’s response. Check your LinkedIn profile before retrying."
+      : error instanceof Error ? error.message : "Could not prepare this LinkedIn post.";
+    return NextResponse.json({ error: message, status: postRequestStarted ? "uncertain" : undefined }, { status: 500 });
   }
 }

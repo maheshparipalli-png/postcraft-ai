@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
+import { activePublicationStatuses, publicationDuplicateMessage } from "@/lib/linkedin/publication-state";
 
 function normalizeUrl(value: string | null) {
   if (!value) return null;
@@ -28,15 +29,16 @@ export async function POST(request: Request) {
 
     const contentHash = createHash("sha256").update(commentary.toLowerCase().replace(/\s+/g, " ").trim()).digest("hex");
     const normalizedSourceUrl = normalizeUrl(sourceUrl);
-    const query = supabase.from("postcraft_publications").select("id").eq("user_id", user.id);
-    const { data: byHash, error: hashError } = await query.eq("content_hash", contentHash).limit(1);
+    const activeStatuses = activePublicationStatuses;
+    const query = supabase.from("postcraft_publications").select("id, publish_status").eq("user_id", user.id);
+    const { data: byHash, error: hashError } = await query.eq("content_hash", contentHash).in("publish_status", activeStatuses).limit(1);
     if (hashError) throw hashError;
-    if (byHash?.length) return NextResponse.json({ duplicate: true, message: "An identical post has already been published." });
+    if (byHash?.length) return NextResponse.json({ duplicate: true, message: publicationDuplicateMessage(byHash[0].publish_status) });
 
     if (normalizedSourceUrl) {
-      const { data: bySource, error: sourceError } = await supabase.from("postcraft_publications").select("id").eq("user_id", user.id).eq("source_url", normalizedSourceUrl).limit(1);
+      const { data: bySource, error: sourceError } = await supabase.from("postcraft_publications").select("id, publish_status").eq("user_id", user.id).eq("source_url", normalizedSourceUrl).in("publish_status", activeStatuses).limit(1);
       if (sourceError) throw sourceError;
-      if (bySource?.length) return NextResponse.json({ duplicate: true, message: "This source article has already been used in a published post." });
+      if (bySource?.length) return NextResponse.json({ duplicate: true, message: publicationDuplicateMessage(bySource[0].publish_status) });
     }
 
     return NextResponse.json({ duplicate: false, message: "No matching published article or identical post was found." });

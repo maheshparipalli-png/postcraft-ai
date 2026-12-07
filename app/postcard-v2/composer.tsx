@@ -340,7 +340,7 @@ export default function PostCardComposer({ importId, draftId, linkedinError, leg
         sourceUrl: draft.sources.find(source => source.url)?.url || "", sourceTitle: draft.title });
       setExpanded(true);
       previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      setMessage(draft.carousel?.enabled ? "Preview ready. The reviewed text and carousel PDF are prepared for publishing." : "Preview ready. This exact text and image are prepared for publishing.");
+      setMessage(draft.carousel?.enabled ? "Preview ready. The reviewed text and this exact carousel PDF are prepared; LinkedIn may display them differently." : "Preview ready. This reviewed text and selected image are prepared; LinkedIn may display them differently.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not create the final preview."); }
     finally { setBusy(""); }
   }
@@ -382,10 +382,15 @@ export default function PostCardComposer({ importId, draftId, linkedinError, leg
     setBusy("publish"); setMessage(""); setReviewOpen(false);
     const id = draft.id;
     try {
-      const response = await fetch("/api/linkedin/publish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-        composerVersion: 2, postId: draft.workspacePostId, commentary: snapshot.text, sourceUrl: snapshot.sourceUrl || null, sourceTitle: snapshot.sourceTitle,
-        imageDataUrl: snapshot.imageDataUrl, imageAltText: snapshot.altText, documentDataUrl: snapshot.documentDataUrl, documentTitle: snapshot.documentTitle, includeSourceImage: false,
-      }) });
+      let response: Response;
+      try {
+        response = await fetch("/api/linkedin/publish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+          composerVersion: 2, postId: draft.workspacePostId, commentary: snapshot.text, sourceUrl: snapshot.sourceUrl || null, sourceTitle: snapshot.sourceTitle,
+          imageDataUrl: snapshot.imageDataUrl, imageAltText: snapshot.altText, documentDataUrl: snapshot.documentDataUrl, documentTitle: snapshot.documentTitle, includeSourceImage: false,
+        }) });
+      } catch {
+        throw new Error("PostCraft lost the publishing response. Check your LinkedIn profile before retrying.");
+      }
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Publishing could not be confirmed. Check LinkedIn before retrying.");
       const published:ComposerDraft={...draft,status:"published",publicationId:data.id||undefined};
@@ -502,7 +507,7 @@ export default function PostCardComposer({ importId, draftId, linkedinError, leg
             </section>
             <section className={section}>
               <h2 className="font-serif text-xl">Before publishing</h2>
-              <ul className="mt-3 space-y-2 text-xs leading-5">{issues.length ? issues.map(issue => <li key={issue} className="text-amber-800">• {issue}</li>) : <li className="text-[#175c49]">✓ Content and visual checks passed.</li>}<li className={previewed ? "text-[#175c49]" : "text-neutral-500"}>{previewed ? (draft.carousel?.enabled ? "✓ Exact text and carousel PDF preview prepared." : "✓ Exact text and image preview prepared.") : "• Generate the final preview to review the publication."}</li><li className="text-neutral-500">Duplicate and account checks run when publishing.</li></ul>
+              <ul className="mt-3 space-y-2 text-xs leading-5">{issues.length ? issues.map(issue => <li key={issue} className="text-amber-800">• {issue}</li>) : <li className="text-[#175c49]">✓ Content and visual checks passed.</li>}<li className={previewed ? "text-[#175c49]" : "text-neutral-500"}>{previewed ? (draft.carousel?.enabled ? "✓ Reviewed text and exact carousel PDF snapshot prepared; feed layout is an approximation." : "✓ Reviewed text and exact image snapshot prepared; feed layout is an approximation.") : "• Generate the final preview to review the publication."}</li><li className="text-neutral-500">Duplicate and account checks run when publishing.</li></ul>
               <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={saveNow} className={button} disabled={!!busy}>Save browser draft</button><button type="button" onClick={()=>void saveAccount()} className={button+" text-[#175c49]"} disabled={!!busy}>{busy==="account"?"Saving to account…":"Save to account"}</button>{draft.accountRevision&&<span className="self-center text-xs text-neutral-500">Account copy v{draft.accountRevision} · save again after local edits</span>}{!connected ? <button type="button" onClick={connectLinkedIn} disabled={!!busy || draft.status === "published"} className={primary}>Connect LinkedIn</button> : <button type="button" onClick={() => setReviewOpen(true)} disabled={!!busy || !previewed || issues.length > 0} className={primary}>Review & publish</button>}</div>
               {reviewOpen && previewed && <div role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm"><strong>Confirm LinkedIn publication</strong><p className="mt-1 text-xs leading-5">This will publish the reviewed text{draft.carousel?.enabled ? " and carousel PDF document" : draft.visual.enabled ? " and image" : ""} publicly to your connected LinkedIn profile. No additional AI rewriting will occur.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" className={primary} onClick={() => void publish()} disabled={!!busy || issues.length > 0}>Publish to LinkedIn</button><button type="button" className={button} onClick={() => setReviewOpen(false)}>Cancel</button></div></div>}
               {draft.publicationId && <p className="mt-3 break-all text-xs text-neutral-500">Publication ID: {draft.publicationId}</p>}

@@ -30,7 +30,7 @@ export default async function AdminDashboardPage() {
     admin.from("billing_subscriptions").select("*", { count: "exact", head: true }).in("status", ["past_due", "suspended"]),
     admin.from("profiles").select("*", { count: "exact", head: true }).eq("account_status", "suspended"),
     admin.from("postcraft_schedules").select("*", { count: "exact", head: true }).eq("enabled", true),
-    admin.from("postcraft_publications").select("*", { count: "exact", head: true }),
+    admin.from("postcraft_publications").select("*", { count: "exact", head: true }).eq("publish_status", "published"),
     admin.from("postcraft_daily_drafts").select("*", { count: "exact", head: true }),
     admin.from("commentcraft_comments").select("*", { count: "exact", head: true }),
     admin.from("profiles").select("user_id,display_name,role,created_at").order("created_at", { ascending: false }).limit(8),
