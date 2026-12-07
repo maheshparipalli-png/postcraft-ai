@@ -1339,7 +1339,7 @@ export function evaluatePostQuality(post: string, story: Story, angle: string): 
   }
 
   const hasForbiddenFormatting =
-    /(?:^|\n)\s*(?:#{1,6}\s|[-*\u2022]\s|\d+[.)]\s)|\*\*|__|[\x60]|https?:\/\/|[\u{1F300}-\u{1FAFF}]|[^\x09\x0A\x0D\x20-\x7E]/u.test(post);
+    /(?:^|\n)\s*(?:#{1,6}\s|[-*\u2022]\s|\d+[.)]\s)|\*\*|__|[\x60]|https?:\/\/|[\p{Extended_Pictographic}\p{S}\p{Cc}\p{Cf}]/u.test(post);
 
   const sourceText = normalizeQualityText(
     story.topic + " " + story.headline + " " + story.summary + " " + (story.content || "") + " " + angle,
@@ -1393,7 +1393,7 @@ export function evaluatePostQuality(post: string, story: Story, angle: string): 
       key: "specialCharacters",
       label: "Formatting checked",
       passed: !hasForbiddenFormatting,
-      detail: hasForbiddenFormatting ? "Markdown, URLs, bullets, emoji, control characters, or non-ASCII symbols detected." : "Plain text formatting check passed.",
+      detail: hasForbiddenFormatting ? "Markdown, URLs, bullets, emoji, decorative symbols, or hidden control characters detected." : "Plain text formatting check passed.",
     },
     {
       key: "relevance",
@@ -1601,7 +1601,7 @@ ${failureDetails}
 Rules:
 - Output ONLY a finished LinkedIn post, never a plan, critique, checklist, or instructions.
 - Return the exact JSON shape {"post":"finished LinkedIn post"}.
-- Aim for 100-180 words; a shorter complete post is acceptable. Stay under 3,000 characters. Use complete sentences, plain ASCII text, no Markdown, URLs, hashtags, bullets, emojis, headings, or process language.
+- Aim for 100-180 words; a shorter complete post is acceptable. Stay under 3,000 characters. Use complete sentences and readable plain text in the source language, with no Markdown, URLs, hashtags, bullets, emojis, headings, or process language.
 - Preserve the central thesis and supported facts while fixing the failed checks.
 - The failed perspective check means the draft is too close to the source. Do not merely swap synonyms or rearrange the same summary.
 - Rebuild the central argument around the selected thesis. Use a concrete detail from the source to explain a specific consequence, trade-off, mechanism or decision; connect two details when the source supports that relationship.
@@ -1700,7 +1700,7 @@ REGENERATION REQUIREMENT
 The previous candidate failed validation. Generate a completely fresh candidate from the same source data.
 Return ONLY this exact JSON object:
 {"post":"finished LinkedIn post"}
-The post should be 100-180 words when the source supports that depth; a shorter complete post is acceptable. Keep it under 3,000 characters, plain ASCII, complete, story-grounded, non-duplicative, and free of prompts, instructions, headings, URLs, hashtags, emojis, or drafting/process language.
+The post should be 100-180 words when the source supports that depth; a shorter complete post is acceptable. Keep it under 3,000 characters, readable plain text in the source language, complete, story-grounded, non-duplicative, and free of prompts, instructions, headings, URLs, hashtags, emojis, or drafting/process language.
 Do not repeat the previous wording or sentence structure.
 Include one explicit interpretation sentence that uses a concrete source detail to explain its consequence for a professional reader. Connect two details when supported, and use distinctive terms from the selected thesis naturally.
 Do not invent facts or personal experience.
