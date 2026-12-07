@@ -1538,7 +1538,7 @@ export async function generateEditorialPost(
       const raw = await aiProvider.generateText(review + '\nReturn only JSON: {"supported":true,"unsupportedClaims":[]} or {"supported":false,"unsupportedClaims":["specific assertion and explanation"]}.', { temperature: 0, numPredict: 1800, format: "json", timeoutMs: requestBudget(30_000) });
       decision = parseGroundingDecision(raw);
     } catch (error) {
-      if (!isAIProviderError(error) || !["malformed_response", "invalid_json", "timeout"].includes(error.kind)) throw error;
+      if (!isAIProviderError(error) || !["malformed_response", "invalid_json", "timeout", "gateway_unavailable"].includes(error.kind)) throw error;
     }
     if (!decision) {
       const raw = await aiProvider.generateText(review + "\nReturn exactly one line: SUPPORTED or UNSUPPORTED: <specific unsupported assertion and explanation>. No other text.", { temperature: 0, numPredict: 4000, timeoutMs: requestBudget(40_000) });

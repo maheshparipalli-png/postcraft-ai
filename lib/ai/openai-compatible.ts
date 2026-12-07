@@ -114,7 +114,7 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
         lastError = error;
         // Some upstream models routed by FreeLLMAPI reject a structured response
         // option. Retry once without that option; the caller still validates output.
-        if (config.fallbackResponseFormat && options.format && error instanceof AIProviderError && error.kind === "bad_request" && /response.?format|json.?object|structured|unsupported (?:parameter|field)/i.test(error.message)) {
+        if (config.fallbackResponseFormat && options.format && error instanceof AIProviderError && error.kind === "bad_request" && /response.?format|json.?object|structured|failed to (?:generate|validate) json|unsupported (?:parameter|field)/i.test(error.message)) {
           options = { ...options, format: undefined };
           continue;
         }
