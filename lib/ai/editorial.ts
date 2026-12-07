@@ -1542,6 +1542,7 @@ Do not wrap it in Markdown fences. Do not return any text before or after the JS
       {
         temperature: 0.25,
         numPredict: 650,
+        format: "json",
       },
     );
 
@@ -1632,6 +1633,7 @@ ${post}
       {
         temperature: 0.15,
         numPredict: 650,
+        format: "json",
       },
     );
 
