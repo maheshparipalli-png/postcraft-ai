@@ -12,6 +12,7 @@ export function getEditorialFailure(error: unknown) {
       "Length checked": "post length",
       "No generic filler": "generic phrasing",
       "No prompt leakage": "drafting instructions in the post",
+      "Source-backed claims": "source-backed claims",
     };
     const failedChecks = [...message.matchAll(/^FAIL\s*\|\s*([^|]+)\s*\|/gim)]
       .map((match) => publicLabels[match[1].trim()])
