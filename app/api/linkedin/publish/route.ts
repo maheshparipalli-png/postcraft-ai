@@ -205,7 +205,13 @@ export async function POST(request: NextRequest) {
       content_hash: contentHash,
       published_at: new Date().toISOString(),
     });
-    if (historyError) console.error("Could not save publication history:", historyError);
+    let warning: string | null = null;
+    if (historyError) {
+      console.error("Could not save publication history:", historyError);
+      warning = "LinkedIn accepted the post, but PostCraft could not save its publication history. Do not retry this post; verify it on LinkedIn first.";
+    } else if (!linkedinPostId) {
+      warning = "LinkedIn accepted the post but did not return a post ID. PostCraft could not verify its LinkedIn link. Do not retry; check your LinkedIn profile first.";
+    }
 
     if (quoteHash) {
       const { error: quoteUsageError } = await supabase.from("postcard_quote_usage").upsert({
@@ -218,7 +224,6 @@ export async function POST(request: NextRequest) {
       if (quoteUsageError) console.error("Could not record published PostCard quote cooldown:", quoteUsageError);
     }
 
-    let warning: string | null = null;
     if (postId) {
       const { error: postUpdateError } = await supabase
         .from("posts")
@@ -227,7 +232,7 @@ export async function POST(request: NextRequest) {
         .eq("user_id", user.id);
       if (postUpdateError) {
         console.error("Could not mark post as published:", postUpdateError);
-        warning = "The post was published, but its workspace status could not be updated.";
+        warning = warning || "The post was published, but its workspace status could not be updated.";
       }
     }
 
@@ -239,7 +244,7 @@ export async function POST(request: NextRequest) {
       });
       if (workspaceError) {
         console.error("Could not save published V2 post to workspace:", workspaceError);
-        warning = "Published to LinkedIn, but Workspace could not save the post.";
+        warning = warning || "Published to LinkedIn, but Workspace could not save the post.";
       }
     }
     return NextResponse.json({ ok: true, id: linkedinPostId, format: documentDataUrl ? "document" : imageDataUrl ? "image" : "text", warning });
