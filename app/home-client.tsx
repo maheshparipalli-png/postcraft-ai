@@ -10,7 +10,7 @@ import SignOutButton from "./SignOutButton";
 import MarketingHome from "./ui/marketing-home";
 
 
-type Idea = { title: string; description: string; whyItMatters: string; sourceIndexes: number[]; source: string; url: string; imageUrl?: string | null; publishedAt: string; interest?: string };
+type Idea = { title: string; description: string; whyItMatters: string; sourceIndexes: number[]; source: string; url: string; imageUrl?: string | null; publishedAt: string; interest?: string; sourceAssessment?: string | null };
 type SourceProvenance = {
   contentSource: "article" | "youtube_transcript" | "youtube_description" | "youtube_metadata";
   transcriptStatus?: "available" | "processing" | "unavailable" | "failed" | null;
@@ -397,6 +397,7 @@ async function analyzeManualSource() {
           summary: idea.description,
           interest: idea.interest || topic,
           perspective: preferredPerspective,
+          sourceAssessment: idea.sourceAssessment,
         }),
         signal: controller.signal,
       });

@@ -4,6 +4,7 @@ import { generateEditorialDraft } from "@/lib/ai/editorial";
 import { getEditorialFailure } from "@/lib/ai/editorial-error";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
 import { assessLinkedInSuitability } from "@/lib/ai/linkedin-suitability";
+import { verifyDiscoverAssessment } from "@/lib/research/discover-proof";
 import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
 
 export const runtime = "nodejs";
@@ -62,11 +63,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "The original source URL is required." }, { status: 400 });
     }
 
-    let verified: VerifiedSource | null = null;
+    const priorAssessment = verifyDiscoverAssessment(body?.sourceAssessment, access.user?.id || "", url, process.env.AI_CONFIG_ENCRYPTION_KEY || "");
+    let verified: VerifiedSource | null = priorAssessment;
     let sourceAccessFallback = false;
 
     try {
-      verified = await verifySourceUrl(url);
+      if (!verified) verified = await verifySourceUrl(url);
     } catch (error) {
       // Some publishers block server-side requests (403/429/5xx) even though
       // the article is valid and readable by the user. Discovery already has a
@@ -104,7 +106,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const suitability = await assessLinkedInSuitability({
+    const suitability = priorAssessment ? null : await assessLinkedInSuitability({
       title: story.headline,
       source: story.source,
       url: story.url,
@@ -112,12 +114,13 @@ export async function POST(request: Request) {
       content: story.content,
       publishedAt: verified?.publishedAt,
     });
-    if (!suitability.eligible) {
+    if (suitability && !suitability.eligible) {
       return NextResponse.json(
         { error: "This source does not have a sufficiently clear, evidence-based professional connection for a LinkedIn post. Choose another story.", suitability: suitability.reason },
         { status: 422 },
       );
     }
+    if (priorAssessment) console.info("[PostCraft] reused_discover_source_assessment");
 
     const editorial = await generateEditorialDraft(story);
 

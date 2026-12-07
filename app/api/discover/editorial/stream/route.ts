@@ -7,6 +7,7 @@ import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-sour
 import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
 import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
 import { assessLinkedInSuitability } from "@/lib/ai/linkedin-suitability";
+import { verifyDiscoverAssessment } from "@/lib/research/discover-proof";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,12 +69,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "The original source URL is required." }, { status: 400 });
   }
 
-  let verified: VerifiedSource | null = null;
+  const priorAssessment = verifyDiscoverAssessment(body?.sourceAssessment, access.user?.id || "", url, process.env.AI_CONFIG_ENCRYPTION_KEY || "");
+  let verified: VerifiedSource | null = priorAssessment;
   let sourceAccessFallback = false;
 
   try {
     try {
-      verified = await verifySourceUrl(url);
+      if (!verified) verified = await verifySourceUrl(url);
     } catch (error) {
       if (!canUseDiscoveryFallback(error, fallbackSummary)) throw error;
       sourceAccessFallback = true;
@@ -115,7 +117,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const suitability = await assessLinkedInSuitability({
+    const suitability = priorAssessment ? null : await assessLinkedInSuitability({
       title: story.headline,
       source: story.source,
       url: story.url,
@@ -123,12 +125,13 @@ export async function POST(request: Request) {
       content: story.content,
       publishedAt: verified?.publishedAt,
     });
-    if (!suitability.eligible) {
+    if (suitability && !suitability.eligible) {
       return NextResponse.json(
         { error: "This source does not have a sufficiently clear, evidence-based professional connection for a LinkedIn post. Choose another story.", suitability: suitability.reason },
         { status: 422 },
       );
     }
+    if (priorAssessment) console.info("[PostCraft] reused_discover_source_assessment");
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({

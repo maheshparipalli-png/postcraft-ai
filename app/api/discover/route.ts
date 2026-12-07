@@ -8,6 +8,7 @@ import { filterLinkedInEligible } from "@/lib/ai/linkedin-suitability";
 import { verifySourceUrl } from "@/lib/research/verify-source";
 import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
 import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
+import { signDiscoverAssessment } from "@/lib/research/discover-proof";
 
 export const maxDuration = 300;
 
@@ -185,13 +186,13 @@ export async function POST(request: Request) {
     // writer does. An RSS excerpt alone can make a paywall or off-topic page
     // appear eligible. Keep video transcript retrieval in the writing stage.
     const assessedSources = await Promise.all(evidenceReadyResearch.map(async (item) => {
-      const excerpt = { item, title: item.title, source: item.source, url: item.url, summary: item.snippet, publishedAt: item.publishedAt };
+      const excerpt = { item, title: item.title, source: item.source, url: item.url, summary: item.snippet, publishedAt: item.publishedAt, verifiedSource: null as Awaited<ReturnType<typeof verifySourceUrl>> | null };
       if (isYouTubeUrl(item.url)) return excerpt;
       try {
         const verified = await verifySourceUrl(item.url);
         const story = { headline: verified.title, summary: verified.summary || item.snippet, content: verified.content || item.snippet };
         if (!hasSufficientSourceEvidence(story, 180)) return null;
-        return { ...excerpt, title: verified.title || item.title, source: verified.source || item.source, summary: story.summary, content: story.content };
+        return { ...excerpt, title: verified.title || item.title, source: verified.source || item.source, summary: story.summary, content: story.content, verifiedSource: { ...verified, summary: story.summary, content: story.content } };
       } catch (error) {
         console.info("[PostCraft] discover_source_unavailable", { url: item.url, error: error instanceof Error ? error.message : String(error) });
         return null;
@@ -217,9 +218,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const ideas = usableResearch.slice(0, Math.min(8, usableResearch.length)).map((item, index) => ({
-      title: item.title,
-      description: item.snippet,
+    const ideas = suitability.eligible.slice(0, 8).map(({ item, verifiedSource }, index) => ({
+      title: verifiedSource?.title || item.title,
+      description: verifiedSource?.summary || item.snippet,
       whyItMatters: suitability.assessments.get(item.url)?.professionalRelevance || getWhyItStandsOut(item.title, item.snippet, item.interest),
       sourceIndexes: [index],
       interest: item.interest,
@@ -227,9 +228,10 @@ export async function POST(request: Request) {
       url: item.url,
       imageUrl: item.imageUrl || null,
       publishedAt: item.publishedAt,
+      sourceAssessment: verifiedSource ? signDiscoverAssessment(user.id, item.url, verifiedSource, process.env.AI_CONFIG_ENCRYPTION_KEY || "") : null,
     }));
 
-    return NextResponse.json({ count: usableResearch.length, ideas, interests, failedInterests, selectedBy: "interest coverage + editorial quality ranking" });
+    return NextResponse.json({ count: ideas.length, ideas, interests, failedInterests, selectedBy: "interest coverage + editorial quality ranking" });
   } catch (error) {
     console.error("Discover API error:", error);
     const message =
