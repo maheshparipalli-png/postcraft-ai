@@ -1,9 +1,27 @@
 export function getEditorialFailure(error: unknown) {
   const message = error instanceof Error ? error.message : "Could not prepare the editorial draft.";
   if (/could not pass PostCraft's quality checks after repair and regeneration/i.test(message)) {
+    const publicLabels: Record<string, string> = {
+      "Output contract": "finished-post format",
+      "No duplication": "repeated wording",
+      "Distinct opening and close": "repeated opening or ending",
+      "Formatting checked": "post formatting",
+      "Topic relevance": "connection to the source",
+      "Original perspective": "distinct professional perspective",
+      "Complete text": "a complete final thought",
+      "Length checked": "post length",
+      "No generic filler": "generic phrasing",
+      "No prompt leakage": "drafting instructions in the post",
+    };
+    const failedChecks = [...message.matchAll(/^FAIL\s*\|\s*([^|]+)\s*\|/gim)]
+      .map((match) => publicLabels[match[1].trim()])
+      .filter((label): label is string => Boolean(label));
+    const checkSummary = failedChecks.length
+      ? " It still needs work on: " + [...new Set(failedChecks)].join(", ") + "."
+      : "";
     return {
       status: 422,
-      message: "PostCraft could not prepare a publish-ready draft from this item. The source may not contain enough usable detail, or the draft did not meet the quality checks. Review the original source and try another item or retry later.",
+      message: "PostCraft could not prepare a publish-ready draft from this item." + checkSummary + " Review the original source and retry, or choose another story if it lacks enough usable detail.",
     };
   }
 
