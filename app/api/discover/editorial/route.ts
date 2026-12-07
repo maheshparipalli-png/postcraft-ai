@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialDraft } from "@/lib/ai/editorial";
+import { getEditorialFailure } from "@/lib/ai/editorial-error";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
 
 export const runtime = "nodejs";
@@ -124,9 +125,10 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("Discover editorial API error:", error);
-    const message =
-      error instanceof Error ? error.message : "Could not prepare the editorial draft.";
+    const failure = getEditorialFailure(error);
+    const message = failure.message;
     const status =
+      failure.status === 422 ||
       message.includes("could not be opened") ||
       message.includes("source URL") ||
       message.includes("aggregator")

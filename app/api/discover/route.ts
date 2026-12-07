@@ -59,7 +59,7 @@ function getWhyItStandsOut(title: string, snippet: string, topic: string) {
   }
 
   const subject = title.trim().replace(/\s+-\s+[^-]+$/, "");
-  return `The story gives us a specific development to examine: â€œ${subject}â€. The strongest angle should stay close to what the source actually reports.`;
+  return `The story gives us a specific development to examine: "${subject}". The strongest angle should stay close to what the source actually reports.`;
 }
 
 export async function POST(request: Request) {

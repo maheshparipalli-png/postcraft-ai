@@ -496,7 +496,7 @@ export default function IdeasPage() {
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {qualityChecks.map((check) => (
                     <div key={check.key} className="flex items-start gap-2 text-xs">
-                      <span className={check.passed ? "mt-0.5 text-green-700" : "mt-0.5 text-red-600"}>{check.passed ? "âœ“" : "!"}</span>
+                      <span className={check.passed ? "mt-0.5 text-green-700" : "mt-0.5 text-red-600"}>{check.passed ? "OK" : "!"}</span>
                       <div><div className="font-medium text-neutral-900">{check.label}</div><div className="mt-0.5 text-neutral-500">{check.detail}</div></div>
                     </div>
                   ))}
@@ -523,7 +523,7 @@ export default function IdeasPage() {
                   origin: "idea-radar",
                 }));
               }} className="rounded-full bg-neutral-900 px-4 py-2 text-xs font-medium text-white">
-                Send to PostCard â†’
+                Send to PostCard -&gt;
               </button>
             </div>
           </section>
@@ -563,7 +563,7 @@ export default function IdeasPage() {
                 <div className="mt-4"><div className="text-[10px] font-medium uppercase tracking-[0.16em] text-neutral-400">Underlying insight</div><p className="mt-2 text-sm leading-6 text-neutral-700">{/AI analysis is temporarily disabled|Separate what the source confirms from interpretation/i.test(idea.insight) ? "Not analyzed yet. PostCraft will identify a source-grounded perspective when you generate a post or explore angles." : idea.insight}</p></div>
                 <div className="mt-5 flex items-center justify-between gap-3 border-t border-neutral-200 pt-4">
                   <span className="text-xs text-neutral-500">{idea.source_name}</span>
-                  {idea.source_url ? <Link href={idea.source_url} target="_blank" rel="noreferrer" className="text-xs font-medium underline underline-offset-4">Open source â†’</Link> : <span className="text-xs text-neutral-400">Evergreen library</span>}
+                  {idea.source_url ? <Link href={idea.source_url} target="_blank" rel="noreferrer" className="text-xs font-medium underline underline-offset-4">Open source -&gt;</Link> : <span className="text-xs text-neutral-400">Evergreen library</span>}
                 </div>
                 <div className="mt-5 flex flex-wrap gap-2">
                   <button onClick={() => openInPostCard(idea)}

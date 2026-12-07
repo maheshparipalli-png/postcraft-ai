@@ -2,7 +2,7 @@
 import { normalizeGeneratedText } from "@/lib/text/normalize-generated";
 import { getAIProvider } from "@/lib/ai/provider";
 import { extractFinishedPost } from "@/lib/ai/post-output.mjs";
-import { angleHasConcreteGrounding, getAngleSpecificTerms, editorialEvidenceExcerpt, splitEditorialSentences } from "@/lib/ai/editorial-evidence";
+import { angleHasConcreteGrounding, getAngleSpecificTerms, editorialEvidenceExcerpt, hasAngleEcho, splitEditorialSentences } from "@/lib/ai/editorial-evidence";
 
 type Story = { topic: string; headline: string; source: string; summary: string; content?: string; url?: string };
 export type Evidence = { claim: string; support: string; type: "fact" | "interpretation" | "uncertainty" };
@@ -690,8 +690,8 @@ STRICT SEPARATION RULES:
 - The takeaway may state a broader implication, but must not simply repeat the LinkedIn perspective.
 - Do not use a broad thesis or hook as a factual point.
 - Do not use first-person language.
-- Each point must be 8â€“16 words.
-- The takeaway must be 10â€“18 words.
+- Each point must be 8-16 words.
+- The takeaway must be 10-18 words.
 - Stay strictly grounded in the supplied article. Do not invent facts.
 - Use plain text only. No bullets, numbering, quotes, hashtags, emojis, or headings.
 - Return ONLY valid JSON in this form: {"points":["point one","point two","point three"],"takeaway":"short takeaway"}`;
@@ -714,7 +714,7 @@ The previous PostCard failed this validation: ${lastReason}
 - Remove perspective, interpretation, prediction, thesis, or abstract framing from the points.
 - Keep the editorial perspective ONLY in the LinkedIn post.
 - Return exactly three points even when repairing; never omit a point because of its length.
-- Keep each point to 8â€“16 words and the takeaway to 10â€“18 words.
+- Keep each point to 8-16 words and the takeaway to 10-18 words.
 - Replace any point that does not contain at least two meaningful terms grounded in the supplied article content.`;
 
     // Use source-only context after a perspective-leak failure.
@@ -808,7 +808,7 @@ export function sanitizeLinkedInPost(value: string) {
     .replace(/\*(.*?)\*/g, "$1")
     .replace(/`(.*?)`/g, "$1")
     .replace(/^\s*#{1,6}\s+/gm, "")
-    .replace(/^\s*[-*â€¢]\s*$/gm, "")
+    .replace(/^\s*[-*\u2022]\s*$/gm, "")
     .replace(/^\s*\d+[.)]\s*$/gm, "")
     .replace(/\n+\s*(?:Source|Original source|Article source|Read the original article|Original article)\s*:?[^\n]*(?:https?:\/\/\S+)?\s*$/i, "")
     .replace(/\bhttps?:\/\/\S+/gi, "")
@@ -1181,7 +1181,7 @@ function postHasEditorialInsight(post: string, story: Story, angle: string) {
 }
 
 export type PostQualityCheck = {
-  key: "outputContract" | "duplication" | "specialCharacters" | "relevance" | "perspective" | "completeness" | "length" | "filler" | "metaWriting";
+  key: "outputContract" | "duplication" | "angleEcho" | "specialCharacters" | "relevance" | "perspective" | "completeness" | "length" | "filler" | "metaWriting";
   label: string;
   passed: boolean;
   detail: string;
@@ -1282,7 +1282,7 @@ export function evaluatePostQuality(post: string, story: Story, angle: string): 
   }
 
   const hasForbiddenFormatting =
-    /(?:^|\n)\s*(?:#{1,6}\s|[-*â€¢]\s|\d+[.)]\s)|\*\*|__|[\x60]|https?:\/\/|[\u{1F300}-\u{1FAFF}]|[^\x09\x0A\x0D\x20-\x7E]/u.test(post);
+    /(?:^|\n)\s*(?:#{1,6}\s|[-*\u2022]\s|\d+[.)]\s)|\*\*|__|[\x60]|https?:\/\/|[\u{1F300}-\u{1FAFF}]|[^\x09\x0A\x0D\x20-\x7E]/u.test(post);
 
   const sourceText = normalizeQualityText(
     story.topic + " " + story.headline + " " + story.summary + " " + (story.content || "") + " " + angle,
@@ -1303,7 +1303,7 @@ export function evaluatePostQuality(post: string, story: Story, angle: string): 
   const complete =
     Boolean(trimmedPost) &&
     !/[,:;\-]\s*$/.test(trimmedPost) &&
-    !/(?:\.\.\.|â€¦)\s*$/.test(trimmedPost) &&
+    !/(?:\.\.\.|\u2026)\s*$/.test(trimmedPost) &&
     !/\b(?:and|or|but|because|with|to|of|the|a|an|this|these|those|the)\s*$/i.test(trimmedPost) &&
     !/The implication follows from these details:/i.test(trimmedPost);
 
@@ -1323,6 +1323,14 @@ export function evaluatePostQuality(post: string, story: Story, angle: string): 
       label: "No duplication",
       passed: maxSimilarity < 0.82,
       detail: maxSimilarity < 0.82 ? "No closely repeated sentences detected." : "Some sentences are too similar.",
+    },
+    {
+      key: "angleEcho",
+      label: "Distinct opening and close",
+      passed: !hasAngleEcho(post, angle),
+      detail: hasAngleEcho(post, angle)
+        ? "The opening or closing restates the selected angle instead of adding a new thought."
+        : "The opening and closing add to the selected angle rather than restating it.",
     },
     {
       key: "specialCharacters",
@@ -1356,7 +1364,7 @@ export function evaluatePostQuality(post: string, story: Story, angle: string): 
       key: "length",
       label: "Length checked",
       passed: wordCount >= 125 && wordCount <= 150 && post.length <= 3000,
-      detail: wordCount + " words; target is 125â€“150 and under 3,000 characters.",
+      detail: wordCount + " words; target is 125-150 and under 3,000 characters.",
     },
     {
       key: "filler",
@@ -1394,7 +1402,7 @@ export async function generateEditorialPost(
 
   const ledger = evidence.length
     ? evidence
-        .map((e, i) => `${i}. ${e.claim} [${e.type}] â€” ${e.support}`)
+        .map((e, i) => `${i}. ${e.claim} [${e.type}] - ${e.support}`)
         .join("\n")
     : "No separate evidence ledger was supplied. Use only the story headline, summary, and available source content.";
 
@@ -1453,6 +1461,9 @@ WRITING REQUIREMENTS
 - Use only enough source facts to establish the argument, then develop the implication. Do not spend the whole post explaining what the article says.
 - Make the post's central point meaningfully different from the article's wording; do not turn the summary into a polished paraphrase.
 - Use concrete details from the story and selected thesis.
+- Treat every factual detail as supported only when it appears explicitly in the story/article text or evidence ledger. Do not upgrade a general statement into a specific process, geography, outcome, motive, or level of control.
+- Keep interpretation visibly interpretive with careful wording such as "may", "could", or "suggests"; never present an inferred conclusion as a reported fact.
+- Do not use the selected thesis verbatim as the opening or final takeaway. Develop it with distinct language and a new supporting implication.
 - Do not invent facts, statistics, quotes, examples, motives, credentials, or personal experience.
 - No generic filler, corporate jargon, artificial drama, or press-release language.
 - No Markdown, headings, bullets, URLs, hashtags, emojis, or decorative symbols.

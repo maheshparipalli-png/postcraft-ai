@@ -33,7 +33,7 @@ export function rankSocialSignals(signals: SocialSignal[], now = Date.now()) {
   }).sort((a,b) => (b.relativeActivity ?? -1) - (a.relativeActivity ?? -1));
 }
 export function plainText(value: unknown, max = 2500) {
-  return typeof value === "string" ? value.replace(/<[^>]*>/g, " ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/\s+/g," ").trim().slice(0,max) : "";
+  return typeof value === "string" ? value.replace(/<[^>]*>/g, " ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&#39;|&apos;/gi,"'").replace(/&quot;/gi,'"').replace(/&nbsp;/gi," ").replace(/&#(x[\da-f]+|\d+);/gi, (entity, code) => { const number = code[0].toLowerCase() === "x" ? Number.parseInt(code.slice(1), 16) : Number.parseInt(code, 10); try { return Number.isFinite(number) && number >= 0 && number <= 0x10ffff ? String.fromCodePoint(number) : " "; } catch { return " "; } }).replace(/\s+/g," ").trim().slice(0,max) : "";
 }
 export function publicHttpUrl(value: unknown): string {
   try { const u=new URL(String(value)); return ["http:", "https:"].includes(u.protocol) && !u.username && !u.password ? u.href : ""; } catch { return ""; }

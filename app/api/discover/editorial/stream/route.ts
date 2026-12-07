@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialDraft, generateEditorialCardPoints } from "@/lib/ai/editorial";
+import { getEditorialFailure } from "@/lib/ai/editorial-error";
 import { generateOptionalEditorialCard } from "@/lib/ai/editorial-card";
 import { verifySourceUrl, type VerifiedSource } from "@/lib/research/verify-source";
 import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
@@ -167,10 +168,9 @@ export async function POST(request: Request) {
 
           controller.close();
         } catch (error) {
-          const message =
-            error instanceof Error ? error.message : "Could not prepare the editorial draft.";
+          const failure = getEditorialFailure(error);
           console.error("Discover editorial stream API error:", error);
-          event(controller, encoder, "error", { error: message });
+          event(controller, encoder, "error", { error: failure.message });
           controller.close();
         }
       },
@@ -185,7 +185,7 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("Discover editorial stream setup error:", error);
-    const message = error instanceof Error ? error.message : "Could not prepare the editorial draft.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    const failure = getEditorialFailure(error);
+    return NextResponse.json({ error: failure.message }, { status: failure.status });
   }
 }

@@ -50,6 +50,27 @@ export function hasSufficientSourceEvidence(story: EditorialEvidenceStory, minim
   return source.length >= minimumLength;
 }
 
+/**
+ * Detect when the post's opening or closing simply restates the selected thesis.
+ * Match distinctive terms only, and require at least four anchors to avoid
+ * flagging a natural mention of a short angle.
+ */
+export function hasAngleEcho(post: string, angle: string) {
+  const angleTerms = new Set(normalizeTerms(angle));
+  if (angleTerms.size < 4) return false;
+
+  const sentences = splitEditorialSentences(post);
+  const boundarySentences = [sentences[0], sentences.at(-1)].filter(
+    (sentence): sentence is string => Boolean(sentence),
+  );
+  return boundarySentences.some((sentence) => {
+    const sentenceTerms = new Set(normalizeTerms(sentence));
+    let shared = 0;
+    for (const term of angleTerms) if (sentenceTerms.has(term)) shared += 1;
+    return shared >= 4 && shared / angleTerms.size >= 0.78;
+  });
+}
+
 /** Split ordinary prose while retaining terminal punctuation and closing quotes/brackets. */
 export function splitEditorialSentences(text: string): string[] {
   return (text.match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g) || [])
