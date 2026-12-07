@@ -9,6 +9,7 @@ import { verifySourceUrl } from "@/lib/research/verify-source";
 import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
 import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
 import { signDiscoverAssessment } from "@/lib/research/discover-proof";
+import { headlineEditorialExclusion } from "@/lib/ai/linkedin-suitability-output.mjs";
 
 export const maxDuration = 300;
 
@@ -161,7 +162,7 @@ export async function POST(request: Request) {
 
       // Routine consumer shopping notices are not professional news. Product
       // launches and substantive business developments still go through AI.
-      if (/\b(?:back in stock|where to buy|how to buy|best deals|discount code|coupon code)\b/i.test(title)) return false;
+      if (headlineEditorialExclusion(title)) return false;
 
       if (publishedUrls.has(normalizeUrl(url))) {
         return false;

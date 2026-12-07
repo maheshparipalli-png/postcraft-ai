@@ -1,6 +1,6 @@
 import { getAIProvider } from "@/lib/ai/provider";
 import { AIProviderError, isAIProviderError } from "@/lib/ai/errors";
-import { parseLinkedInSuitabilityOutput } from "@/lib/ai/linkedin-suitability-output.mjs";
+import { parseLinkedInSuitabilityOutput, headlineEditorialExclusion } from "@/lib/ai/linkedin-suitability-output.mjs";
 
 export type LinkedInSuitability = {
   eligible: boolean;
@@ -28,6 +28,8 @@ export async function assessLinkedInSuitability(input: {
   content?: string;
   publishedAt?: string | null;
 }, timeoutMs?: number): Promise<LinkedInSuitability> {
+  const exclusion = headlineEditorialExclusion(input.title);
+  if (exclusion) return { eligible: false, reason: exclusion, professionalRelevance: "" };
   const provider = await getAIProvider();
   const prompt = `You are a strict editorial eligibility gate for a tool that helps professionals draft LinkedIn posts.
 ${LINKEDIN_SUITABILITY_POLICY}
