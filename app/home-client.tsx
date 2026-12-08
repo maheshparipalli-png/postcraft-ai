@@ -688,7 +688,6 @@ async function analyzeManualSource() {
               <div className="mt-0.5 text-[11px] uppercase tracking-[0.2em] text-neutral-500">AI editorial studio</div>
             </div>
             <div className="flex items-center gap-3">
-              <Link href="/auto-post" className="text-neutral-500 transition hover:text-neutral-900">Auto-post</Link>
               <Link href="/postcard-v2" className="text-neutral-500 transition hover:text-neutral-900">PostCard</Link>
               <Link href="/comment" className="text-neutral-500 transition hover:text-neutral-900">CommentCraft</Link>
             <Link href="/workspace" className="text-xs text-neutral-500 transition hover:text-neutral-900">
@@ -891,7 +890,6 @@ async function analyzeManualSource() {
               <nav className="hidden items-center gap-3 sm:flex" aria-label="Main navigation">
                 <Link href="/" className="text-xs text-neutral-500 transition hover:text-neutral-900">Home</Link>
                 <Link href="/create" className="text-xs text-neutral-500 transition hover:text-neutral-900">Write</Link>
-                <Link href="/auto-post" className="text-xs text-neutral-500 transition hover:text-neutral-900">Auto-post</Link>
                 <Link href="/postcard-v2" className="text-xs text-neutral-500 transition hover:text-neutral-900">PostCard</Link>
                 <Link href="/comment" className="text-xs text-neutral-500 transition hover:text-neutral-900">CommentCraft</Link>
                 <Link href="/workspace" className="text-xs text-neutral-500 transition hover:text-neutral-900">Workspace</Link>

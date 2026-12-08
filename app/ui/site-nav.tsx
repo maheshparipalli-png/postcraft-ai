@@ -132,7 +132,7 @@ export default function SiteNav() {
 
   if (pathname === "/login") return null;
 
-  const publishActive = pathname === "/auto-post" || pathname === "/auto-publish";
+  const publishActive = pathname === "/auto-publish";
   const helpActive = pathname === "/help" || pathname.startsWith("/help/");
   const accountActive = pathname === "/billing";
 
@@ -202,11 +202,6 @@ export default function SiteNav() {
                   </button>
                   {publishOpen && (
                     <div className="absolute right-0 top-full mt-2 w-48 overflow-hidden rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg" role="menu">
-                      <Link href="/auto-post" onClick={() => setPublishOpen(false)} className={pathname === "/auto-post" ? "block rounded-lg bg-neutral-100 px-3 py-2.5 text-xs font-semibold" : "block rounded-lg px-3 py-2.5 text-xs hover:bg-neutral-50"}>
-                        Auto-post
-                        <span className="mt-0.5 block text-[10px] font-normal text-neutral-500">Prepare &amp; review</span>
-                      </Link>
-
                     </div>
                   )}
                 </div>
@@ -346,7 +341,6 @@ export default function SiteNav() {
 
                 <div className="mt-2 border-t border-neutral-200 pt-2">
                   <div className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Publish</div>
-                  <Link href="/auto-post" onClick={() => setMobileOpen(false)} className={pathname === "/auto-post" ? "block rounded-lg bg-neutral-900 px-3 py-2.5 text-sm text-white" : "block rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100"}>Auto-post</Link>
 
                 </div>
 

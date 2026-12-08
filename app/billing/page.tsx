@@ -281,7 +281,6 @@ export default function BillingPage() {
           </div>
           <nav className="flex flex-wrap items-center justify-end gap-4 text-xs" aria-label="Settings navigation">
             <Link href="/workspace" className="text-neutral-500 transition hover:text-neutral-900">Workspace</Link>
-            <Link href="/auto-post" className="text-neutral-500 transition hover:text-neutral-900">Auto-post</Link>
           </nav>
         </header>
 
@@ -417,7 +416,6 @@ export default function BillingPage() {
           </div>
         </section>
 
-        <footer className="flex items-center justify-between border-t border-neutral-300/80 py-8 text-[10px] uppercase tracking-[0.16em] text-neutral-400"><span>PostCraft AI</span><Link href="/auto-post" className="hover:text-neutral-900">Open daily post workflow →</Link></footer>
       </div>
     </main>
   );

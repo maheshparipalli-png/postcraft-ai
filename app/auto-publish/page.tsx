@@ -1,3 +1,1 @@
-import { redirect } from "next/navigation";
-// The separate scheduler screen is no longer present. Keep old bookmarks functional.
-export default function AutoPublishRedirect(){redirect("/auto-post");}
+export default function AutoPublishUnavailable(){return <main className="mx-auto max-w-3xl p-10"><h1>Publishing tools</h1><p>Auto Post is unavailable.</p><a href="/">Return to PostCraft</a></main>;}

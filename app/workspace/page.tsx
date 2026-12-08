@@ -112,7 +112,6 @@ export default function WorkspacePage() {
             <Link href="/" className="text-neutral-500 hover:text-neutral-900">Home</Link>
             <Link href="/create" className="text-neutral-500 hover:text-neutral-900">Write</Link>
             <Link href="/postcard-v2" className="text-neutral-500 hover:text-neutral-900">PostCard drafts</Link>
-            <Link href="/auto-post" className="text-neutral-500 hover:text-neutral-900">Auto-post</Link>
             <Link href="/comment" className="text-neutral-500 hover:text-neutral-900">CommentCraft</Link>
             <Link href="/billing" className="text-neutral-500 hover:text-neutral-900">Billing</Link>
           </nav>
