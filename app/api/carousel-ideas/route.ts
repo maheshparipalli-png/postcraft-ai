@@ -14,9 +14,9 @@ export const maxDuration = 300;
 const TABLE = "postcraft_carousel_idea_shortlists";
 const FRESH_DAYS = 30;
 const REPEAT_DAYS = 14;
-const MAX_CANDIDATES = 24;
+const MAX_CANDIDATES = 12;
 const SOURCE_TEXT_MIN = 700;
-const MAX_SOURCE_FOR_MODEL = 6_000;
+const MAX_SOURCE_FOR_MODEL = 3_500;
 const SCORING_BATCH_SIZE = 6;
 const BUILD_LOCK_MS = 8 * 60 * 1000;
 
@@ -172,14 +172,15 @@ async function createDailyShortlist(userId: string, shortlistDate: string): Prom
     sourceText: candidate.sourceText,
   }));
   const provider = await getAIProvider();
-  const reviews: CarouselQualityReview[] = [];
-  for (let start = 0; start < scoringInput.length; start += SCORING_BATCH_SIZE) {
-    const batch = scoringInput.slice(start, start + SCORING_BATCH_SIZE);
-    const raw = await provider.generateText(qualityPrompt(batch), { temperature: 0.1, numPredict: 2_800, format: "json" });
+  const batches = [];
+  for (let start = 0; start < scoringInput.length; start += SCORING_BATCH_SIZE) batches.push(scoringInput.slice(start, start + SCORING_BATCH_SIZE));
+  const reviews: CarouselQualityReview[][] = await Promise.all(batches.map(async (batch) => {
+    const raw = await provider.generateText(qualityPrompt(batch), { temperature: 0.1, numPredict: 2_400, format: "json" });
     const parsed = parseJsonObject(raw, "Daily carousel editorial review");
-    reviews.push(...parseCarouselQualityReviews(parsed, batch.map((candidate) => ({ id: candidate.id, sourceText: candidate.sourceText }))));
-  }
-  const reviewById = new Map(reviews.map((review) => [review.id, review]));
+    return parseCarouselQualityReviews(parsed, batch.map((candidate) => ({ id: candidate.id, sourceText: candidate.sourceText })));
+  }));
+  const allReviews = reviews.flat();
+  const reviewById = new Map(allReviews.map((review) => [review.id, review]));
   const verifiedReviews: VerifiedCarouselCandidate[] = candidates.flatMap((candidate) => {
     const review = reviewById.get(candidate.idea.id);
     return review ? [{ id: candidate.idea.id, title: candidate.title, publisher: candidate.publisher, url: candidate.url, publishedAt: candidate.publishedAt, sourceText: candidate.sourceText, review }] : [];
