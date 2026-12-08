@@ -66,7 +66,7 @@ Use exactly one cover first, four story or insight slides in the middle, and one
       try {
         const candidate = validateCarouselGeneration(parseJsonObject(raw, "LinkedIn carousel"), randomUUID);
         if (candidate) {
-          groundingIssues = sources ? findCarouselGroundingIssues(candidate, `${sources}\n\n${commentary}`) : [];
+          groundingIssues = findCarouselGroundingIssues(candidate, `${sources}\n\n${commentary}`);
           valid = groundingIssues.length ? null : candidate;
         }
       } catch {
@@ -74,6 +74,9 @@ Use exactly one cover first, four story or insight slides in the middle, and one
       }
     }
     if (!valid) {
+      if (groundingIssues.length) {
+        return NextResponse.json({ error: "The draft could not preserve the source details accurately after a correction attempt. Please retry or adjust the source text; no carousel was created." }, { status: 422 });
+      }
       return NextResponse.json({ error: "The AI returned an incomplete slide outline twice. Please try again; your source is still available." }, { status: 422 });
     }
     return NextResponse.json({ ...valid, format, template });
