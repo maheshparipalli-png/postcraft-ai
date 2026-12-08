@@ -32,11 +32,9 @@ export default function SiteNav() {
   const [linkedinConnected, setLinkedinConnected] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [publishOpen, setPublishOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
-  const publishRef = useRef<HTMLDivElement>(null);
   const helpRef = useRef<HTMLDivElement>(null);
   const adminRef = useRef<HTMLDivElement>(null);
 
@@ -95,15 +93,12 @@ export default function SiteNav() {
   }, []);
 
   useEffect(() => {
-    if (!accountOpen && !publishOpen && !helpOpen && !adminOpen) return;
+    if (!accountOpen && !helpOpen && !adminOpen) return;
 
     function handlePointerDown(event: MouseEvent) {
       const target = event.target as Node;
       if (accountOpen && accountRef.current && !accountRef.current.contains(target)) {
         setAccountOpen(false);
-      }
-      if (publishOpen && publishRef.current && !publishRef.current.contains(target)) {
-        setPublishOpen(false);
       }
       if (helpOpen && helpRef.current && !helpRef.current.contains(target)) {
         setHelpOpen(false);
@@ -116,7 +111,6 @@ export default function SiteNav() {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setAccountOpen(false);
-        setPublishOpen(false);
         setHelpOpen(false);
         setAdminOpen(false);
       }
@@ -128,11 +122,10 @@ export default function SiteNav() {
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [accountOpen, publishOpen, helpOpen, adminOpen]);
+  }, [accountOpen, helpOpen, adminOpen]);
 
   if (pathname === "/login") return null;
 
-  const publishActive = pathname === "/auto-publish";
   const helpActive = pathname === "/help" || pathname.startsWith("/help/");
   const accountActive = pathname === "/billing";
 
@@ -185,27 +178,6 @@ export default function SiteNav() {
                   );
                 })}
 
-                <div ref={publishRef} className="relative">
-                  <button
-                    type="button"
-                    aria-expanded={publishOpen}
-                    aria-haspopup="menu"
-                    onClick={() => {
-                      setPublishOpen((open) => !open);
-                      setHelpOpen(false);
-                      setAccountOpen(false);
-                    }}
-                    className={publishActive || publishOpen
-                      ? "rounded-full bg-neutral-900 px-3.5 py-2 text-xs font-medium text-white"
-                      : "rounded-full px-3.5 py-2 text-xs font-medium text-neutral-600 transition hover:bg-neutral-200/70 hover:text-neutral-950"}
-                  >                    Publish <span className="ml-1 text-[10px]">{publishOpen ? "⌃" : "⌄"}</span>
-                  </button>
-                  {publishOpen && (
-                    <div className="absolute right-0 top-full mt-2 w-48 overflow-hidden rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg" role="menu">
-                    </div>
-                  )}
-                </div>
-
                 <div ref={helpRef} className="relative">
                   <button
                     type="button"
@@ -213,7 +185,6 @@ export default function SiteNav() {
                     aria-haspopup="menu"
                     onClick={() => {
                       setHelpOpen((open) => !open);
-                      setPublishOpen(false);
                       setAccountOpen(false);
                     }}
                     className={helpActive || helpOpen
@@ -288,7 +259,6 @@ export default function SiteNav() {
                     <button type="button" aria-expanded={adminOpen} aria-haspopup="menu"
                       onClick={() => {
                         setAdminOpen((open) => !open);
-                        setPublishOpen(false);
                         setHelpOpen(false);
                         setAccountOpen(false);
                       }}
@@ -338,11 +308,6 @@ export default function SiteNav() {
                     </Link>
                   );
                 })}
-
-                <div className="mt-2 border-t border-neutral-200 pt-2">
-                  <div className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Publish</div>
-
-                </div>
 
                 <div className="mt-2 border-t border-neutral-200 pt-2">
                   <div className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Account</div>
