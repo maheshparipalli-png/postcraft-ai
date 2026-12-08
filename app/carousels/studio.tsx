@@ -21,6 +21,11 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   return <label className="block space-y-1.5"><span className="block text-xs font-semibold text-neutral-700">{label}</span>{children}</label>;
 }
 
+function withDeadline<T>(promise: Promise<T>, milliseconds: number, message: string) {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([promise, new Promise<T>((_, reject) => { timer = setTimeout(() => reject(new Error(message)), milliseconds); })]).finally(() => clearTimeout(timer!));
+}
+
 export default function CarouselStudio({ importId, draftId }: { importId: string; draftId: string }) {
   const router = useRouter();
   const [userId, setUserId] = useState("");
@@ -43,7 +48,7 @@ export default function CarouselStudio({ importId, draftId }: { importId: string
     let active = true;
     async function initialize() {
       try {
-        const auth = await createClient().auth.getUser();
+        const auth = await withDeadline(createClient().auth.getUser(), 12000, "Sign-in check took too long. Reload Carousel Studio and try again.");
         const user = auth.data.user;
         if (!user) throw new Error("Sign in to use Carousel Studio.");
         if (!active) return;
@@ -51,13 +56,14 @@ export default function CarouselStudio({ importId, draftId }: { importId: string
         const saved = readDrafts(user.id).filter(row => row.carousel?.enabled);
         setLocalDrafts(saved);
         try { setFavorites(JSON.parse(localStorage.getItem("postcraft-carousel-favorites:" + user.id) || "[]").filter((id: unknown) => typeof id === "string")); } catch { setFavorites([]); }
-        const remote = await fetch("/api/postcard-v2/drafts?type=carousel", { cache: "no-store" }).then(async res => res.ok ? res.json() : null).catch(() => null);
-        if (active && Array.isArray(remote?.drafts)) setAccountDrafts(remote.drafts.map((row: { id: string; title: string; revision: number; updatedAt: string }) => ({ id: row.id, title: row.title, revision: row.revision, updatedAt: row.updatedAt })));
+        void fetch("/api/postcard-v2/drafts?type=carousel", { cache: "no-store", signal: AbortSignal.timeout(10000) }).then(async res => res.ok ? res.json() : null).then(remote => {
+          if (active && Array.isArray(remote?.drafts)) setAccountDrafts(remote.drafts.map((row: { id: string; title: string; revision: number; updatedAt: string }) => ({ id: row.id, title: row.title, revision: row.revision, updatedAt: row.updatedAt })));
+        }).catch(() => {});
         if (draftId) {
           const local = saved.find(row => row.id === draftId);
           if (local) openDraft(local);
           else {
-            const remoteDraft = await fetch("/api/postcard-v2/drafts?id=" + encodeURIComponent(draftId), { cache: "no-store" }).then(async res => res.ok ? res.json() : null).catch(() => null);
+            const remoteDraft = await fetch("/api/postcard-v2/drafts?id=" + encodeURIComponent(draftId), { cache: "no-store", signal: AbortSignal.timeout(12000) }).then(async res => res.ok ? res.json() : null).catch(() => null);
             if (remoteDraft?.draft && isSavedDraft(remoteDraft.draft) && validRevision(remoteDraft.revision)) openDraft({ ...remoteDraft.draft, accountRevision: remoteDraft.revision });
             else setMessage("That carousel draft is not available in this browser or your account.");
           }
