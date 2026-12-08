@@ -16,6 +16,7 @@ export function getEditorialFailure(error: unknown) {
       "No generic filler": "generic phrasing",
       "No prompt leakage": "drafting instructions in the post",
       "Source-backed claims": "source-backed claims",
+      "Headline promise fulfilled": "the headline's promised list or count",
     };
     const failedChecks = [...message.matchAll(/^FAIL\s*\|\s*([^|]+)\s*\|/gim)]
       .map((match) => publicLabels[match[1].trim()])
