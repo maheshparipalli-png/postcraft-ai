@@ -1,7 +1,7 @@
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
 import { normalizeGeneratedText } from "@/lib/text/normalize-generated";
 import { getAIProvider } from "@/lib/ai/provider";
-import { buildEditorialReviewerPrompt, buildEditorialWriterPrompt } from "@/lib/ai/editorial-prompts";
+import { buildEditorialRepairPrompt, buildEditorialReviewerPrompt, buildEditorialWriterPrompt } from "@/lib/ai/editorial-prompts";
 import { generateSourceCard } from "@/lib/ai/factual-card";
 import { extractFinishedPost, parseGroundingDecision, hasForbiddenPostFormatting, findUnsupportedQuotes } from "@/lib/ai/post-output.mjs";
 import { isAIProviderError, AIProviderError } from "@/lib/ai/errors";
@@ -1336,8 +1336,16 @@ export async function generateEditorialPost(
   let lastProviderError: unknown = null;
   for (let attempt = 0; attempt < maxAttempts && Date.now() < deadline; attempt += 1) {
     const feedback = best ? failures(best).map((check) => check.label + ": " + check.detail).join("\n") : "";
-    const retryPrompt = attempt === 0 ? basePrompt : `${basePrompt}\n\nWrite a fresh, simpler draft using only concrete details. If a previous interpretation was unsupported, remove it entirely and use a modest, conditional professional consideration instead. Do not repeat a rejected claim.\n${feedback ? "Checks to address:\n" + feedback : "The previous response was unreadable. Return only the finished post."}`;
     const structured = attempt % 2 === 0;
+    const retryPrompt = attempt === 0
+      ? basePrompt
+      : structured
+        ? buildEditorialRepairPrompt({
+            ...promptInput,
+            post: best?.post || "",
+            failures: feedback || "The previous response was unreadable or incomplete. Return a complete, source-grounded LinkedIn post.",
+          })
+        : basePrompt + "\n\nWrite a fresh, simpler draft using only concrete details. If a previous interpretation was unsupported, remove it entirely and use a modest, conditional professional consideration instead. Do not repeat a rejected claim." + (feedback ? "\nChecks to address:\n" + feedback : "\nThe previous response was unreadable. Return only the finished post.");
     let raw: string;
     try {
       raw = await aiProvider.generateText(retryPrompt + (structured ? '\nReturn ONLY JSON: {"post":"finished post"}. No prose outside the object.' : "\nReturn only the finished LinkedIn text, starting with its first sentence. No preamble or explanation."), {
