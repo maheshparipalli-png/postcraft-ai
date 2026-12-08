@@ -104,4 +104,27 @@ describe('Batched Comment Intelligence V2', () => {
     const result=await runBatchedCommentIntelligenceV2({source,llmJson:fakeLLM([generation,{assessments:[{...review.assessments[0],factualSafety:5}]}])});
     assert.equal(result.noStrongOpportunity,true); assert.equal(result.comments.length,0);
   });
+  it('keeps different contributions and chooses the strongest reviewed paraphrase', async () => {
+    const second = {...draft, commentText:'Let drivers choose how the main controls work for them, instead of expecting everyone to manage the same layout.'};
+    const third = {...draft, opportunity:{...draft.opportunity,contribution:'Involve disabled drivers in testing'},commentText:'Bring disabled drivers into prototype testing before the design is locked. Their feedback can reveal problems that are difficult to spot on a drawing.'};
+    const stronger = {...review.assessments[0], id:2, duplicateOf:1, novelty:10, humanFeel:10};
+    const result = await runBatchedCommentIntelligenceV2({source,llmJson:fakeLLM([{...generation,drafts:[draft,second,third]},{assessments:[review.assessments[0],stronger,{...review.assessments[0],id:3}]}])});
+    assert.deepEqual(result.comments.map(comment=>comment.comment_text),[second.commentText,third.commentText]);
+  });
+  it('suppresses an obvious lexical paraphrase even without a reviewer duplicate flag', async()=>{
+    const first={...draft,commentText:'Let drivers choose adjustable seating, steering, pedals and controls before buying their vehicle.'};
+    const second={...draft,commentText:'Before buying a vehicle, drivers should choose adjustable seating, steering, pedals and controls.'};
+    const result=await runBatchedCommentIntelligenceV2({source,llmJson:fakeLLM([{...generation,drafts:[first,second]},{assessments:[review.assessments[0],{...review.assessments[0],id:2}]}])});
+    assert.equal(result.comments.length,1);
+  });
+  it('enforces selected length and preserves an eligible alternative',async()=>{
+    const lengthy={...draft,commentText:Array(40).fill('word').join(' ')};
+    const result=await runBatchedCommentIntelligenceV2({source,length:'Quick',llmJson:fakeLLM([{...generation,drafts:[lengthy,draft]},review])});
+    assert.equal(result.comments.length,1);assert.equal(result.comments[0].comment_text,draft.commentText);
+  });
+  it('rejects invented evidence claims even if the reviewer scores them highly',async()=>{
+    const unsupported={...draft,commentText:'Research shows that standardized controls reduce accidents for disabled drivers.'};
+    const result=await runBatchedCommentIntelligenceV2({source,llmJson:fakeLLM([{...generation,drafts:[unsupported,draft]},{assessments:[review.assessments[0],{...review.assessments[0],id:2}]}])});
+    assert.deepEqual(result.comments.map(comment=>comment.comment_text),[draft.commentText]);
+  });
 });
