@@ -12,7 +12,13 @@ type Recommendation = {
   scores: { sourceQuality: number; evidenceDepth: number; professionalRelevance: number; carouselPotential: number; distinctiveness: number; timeliness: number };
   totalScore: number;
 };
-type Shortlist = { status: "missing" | "building" | "ready" | "empty" | "failed"; recommendations: Recommendation[]; reviewedCandidateCount?: number; errorCode?: string };
+type Shortlist = { status: "missing" | "building" | "ready" | "empty" | "failed"; recommendations: Recommendation[]; reviewedCandidateCount?: number; updatedAt?: string; errorCode?: string };
+const BUILD_LOCK_MS = 8 * 60 * 1000;
+
+function isStaleBuild(shortlist: Shortlist) {
+  const updatedAt = Date.parse(shortlist.updatedAt || "");
+  return shortlist.status === "building" && Number.isFinite(updatedAt) && Date.now() - updatedAt >= BUILD_LOCK_MS;
+}
 
 const labels: Record<Recommendation["type"], string> = {
   "how-to": "How-to / framework", "business-lesson": "Business lesson", data: "Data / comparison",
@@ -74,7 +80,7 @@ export default function CarouselIdeas() {
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || "Today's carousel shortlist could not be loaded.");
         setShortlist(data as Shortlist);
-        if ((data as Shortlist).status === "missing") await curate(false, controller.signal);
+        if ((data as Shortlist).status === "missing" || isStaleBuild(data as Shortlist)) await curate(false, controller.signal);
         else if ((data as Shortlist).status === "building") await poll(controller.signal);
       } catch (cause) {
         if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Today's carousel shortlist could not be prepared.");
