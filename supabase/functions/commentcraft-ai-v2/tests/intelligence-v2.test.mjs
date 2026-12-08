@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { runCommentIntelligenceV2 } from '../../_shared/comment-intelligence-v2/runtime.mjs';
+import { runCommentIntelligenceV2, runBatchedCommentIntelligenceV2 } from '../../_shared/comment-intelligence-v2/runtime.mjs';
 
 function fakeLLM(responses) {
   let index = 0;
@@ -84,5 +84,24 @@ describe('Comment Intelligence V2 runtime', () => {
     assert.equal(result.comments.length, 1);
     assert.equal(result.comments[0].comment_text.startsWith('The interesting part'), true);
     assert.ok(result.comments[0].rank_score > 8);
+  });
+});
+
+describe('Batched Comment Intelligence V2', () => {
+  const source = 'Anand Mahindra offered Sheetal Devi a car. She wanted to drive it herself. If you could make one accessibility feature standard in Indian cars, what would you choose?';
+  const draft = { opportunity: {type:'practical-implication',target:'accessible driving',contribution:'Offer adjustable controls',rationale:'Answers the question',confidence:.9},commentText:'I would start with adjustable controls. Drivers should be able to configure the car around their own movement and reach.',whyItWorks:'Answers the actual question' };
+  const generation = {analysis:{postType:'news-or-reaction',coreMessage:'Accessible driving'},drafts:[draft,draft],noStrongOpportunity:false};
+  const review = {assessments:[{id:1,sourceRelevance:9,specificity:9,novelty:8,humanFeel:9,conversationValue:9,voiceFit:8,factualSafety:10,aiPatternRisk:1,overall:9,verdict:'keep'}]};
+  it('generates and independently reviews unique drafts in exactly two calls', async () => {
+    let count=0;
+    const result=await runBatchedCommentIntelligenceV2({source,llmJson:async()=>[generation,review][count++]});
+    assert.equal(count,2); assert.equal(result.comments.length,1); assert.equal(result.comments[0].comment_text,draft.commentText);
+  });
+  it('does not claim no opportunity if the reviewer is missing assessments',async()=>{
+    await assert.rejects(runBatchedCommentIntelligenceV2({source,llmJson:fakeLLM([generation,{assessments:[]}])}),/incomplete quality review/);
+  });
+  it('rejects candidates that fail the independent quality gate',async()=>{
+    const result=await runBatchedCommentIntelligenceV2({source,llmJson:fakeLLM([generation,{assessments:[{...review.assessments[0],factualSafety:5}]}])});
+    assert.equal(result.noStrongOpportunity,true); assert.equal(result.comments.length,0);
   });
 });

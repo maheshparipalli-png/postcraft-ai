@@ -1,12 +1,12 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { runCommentIntelligenceV2 } from '../_shared/comment-intelligence-v2/runtime.mjs';
+import { runBatchedCommentIntelligenceV2 } from '../_shared/comment-intelligence-v2/runtime.mjs';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey',
 };
-const MODEL = 'gemini-3.8-flash';
+const MODEL = 'gemini-3.5-flash-lite';
 const FREE_LLM_BASE_URL = 'https://freellmapi.ninety6ai.online/v1';
 
 type RequestBody = { post?: string; platform?: string; position?: string; style?: string; length?: string; voice?: string | Record<string, unknown> | null; imageDataUrl?: string };
@@ -15,7 +15,8 @@ const MAX_REQUEST_BYTES = 4_000_000;
 const MAX_POST_CHARS = 60_000;
 const MAX_IMAGE_DATA_CHARS = 3_500_000;
 const MAX_VOICE_CHARS = 2_500;
-const AI_PROVIDER_TIMEOUT_MS = 18_000;
+const PRIMARY_TIMEOUT_MS = 8_000;
+const FALLBACK_TIMEOUT_MS = 12_000;
 const positions = new Set(['best', 'Agree', 'Partially Agree', 'Disagree', 'Add a Different Perspective', 'Challenge the Assumption', 'Ask a Question']);
 const styles = new Set(['Natural', 'Thought-Provoking', 'Bold', 'Witty', 'Storytelling', 'Crunchy']);
 const lengths = new Set(['Quick', 'Standard', 'Thoughtful']);
@@ -63,9 +64,10 @@ function parseJson(text: string) {
 
 async function callGemini(prompt:string) {
   const apiKey=Deno.env.get('GEMINI_API_KEY'); if(!apiKey) throw new Error('AI service is not configured.');
-  const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+MODEL+':generateContent?key='+apiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.35,maxOutputTokens:3000}}),signal:AbortSignal.timeout(AI_PROVIDER_TIMEOUT_MS)});
+  const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+MODEL+':generateContent?key='+apiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.25,maxOutputTokens:4000,thinkingConfig:{thinkingLevel:'minimal'}}}),signal:AbortSignal.timeout(FALLBACK_TIMEOUT_MS)});
   const data=await response.json().catch(()=>({})); if(!response.ok) throw new Error(data?.error?.message||'Gemini request failed with status '+response.status);
-  return parseJson(data?.candidates?.[0]?.content?.parts?.[0]?.text??'');
+  const parts = data?.candidates?.[0]?.content?.parts ?? [];
+  return parseJson(parts.filter((part: { thought?: boolean }) => !part.thought).map((part: { text?: string }) => part.text ?? '').join(''));
 }
 
 async function extractImageText(imageDataUrl:string) {
@@ -138,15 +140,23 @@ async function authorizeCaller(request: Request): Promise<{ ok: true } | { ok: f
 
 async function callFreeLLM(prompt:string) {
   const provider=await getProvider(); if(!provider) return null;
-  const response=await fetch(provider.baseUrl+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+provider.apiKey},body:JSON.stringify({model:provider.model,messages:[{role:'system',content:'Return only complete valid JSON. No Markdown fences. Do not invent facts.'},{role:'user',content:prompt}],max_tokens:3000,temperature:.35}),signal:AbortSignal.timeout(AI_PROVIDER_TIMEOUT_MS)});
+  const response=await fetch(provider.baseUrl+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+provider.apiKey},body:JSON.stringify({model:provider.model,messages:[{role:'system',content:'Return only complete valid JSON. No Markdown fences. Do not invent facts.'},{role:'user',content:prompt}],response_format:{type:'json_object'},max_tokens:4000,temperature:.25}),signal:AbortSignal.timeout(PRIMARY_TIMEOUT_MS)});
   const data=await response.json().catch(()=>({})); if(!response.ok) throw new Error('FreeLLMAPI returned HTTP '+response.status+'.');
   return parseJson(data?.choices?.[0]?.message?.content??'');
 }
 
-async function llmJson(prompt:string) {
-  try { const result=await callFreeLLM(prompt); if(result) return result; }
-  catch(error) { console.error('FreeLLMAPI V2 stage failed; using Gemini:',error instanceof Error?error.message:error); if(!Deno.env.get('GEMINI_API_KEY')) throw error; }
-  return callGemini(prompt);
+function createRequestLlm() {
+  let useFallback = false;
+  return async (prompt:string, validate?: (result: unknown) => boolean) => {
+    if (!useFallback && Deno.env.get('GEMINI_API_KEY')) {
+      try { const result=await callGemini(prompt); if (validate && !validate(result)) throw new Error('Incomplete structured response'); return result; }
+      catch(error) { console.error('Gemini CommentCraft V2 stage failed; using FreeLLMAPI:',error instanceof Error?error.message:error); }
+      useFallback = true;
+    }
+    const result = await callFreeLLM(prompt);
+    if (!result || (validate && !validate(result))) throw new Error('AI service temporarily unavailable: incomplete structured response.');
+    return result;
+  };
 }
 
 Deno.serve(async request => {
@@ -227,9 +237,9 @@ Deno.serve(async request => {
     if (source.length > MAX_POST_CHARS) source = source.slice(0, MAX_POST_CHARS);
 
     stage = 'comment_intelligence';
-    const result = await runCommentIntelligenceV2({
+    const result = await runBatchedCommentIntelligenceV2({
       source,
-      llmJson,
+      llmJson: createRequestLlm(),
       voice,
       position,
       style,
@@ -239,7 +249,7 @@ Deno.serve(async request => {
     return new Response(JSON.stringify(result), { status: 200, headers: { ...jsonHeaders, 'X-Request-ID': requestId } });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    const temporarilyUnavailable = /high demand|temporarily unavailable|HTTP (429|5\d\d)|timed? ?out|aborted/i.test(detail);
+    const temporarilyUnavailable = stage === 'comment_intelligence' || /high demand|temporarily unavailable|HTTP (429|5\d\d)|timed? ?out|aborted/i.test(detail);
     console.error('Comment Intelligence V2 failed', { requestId, stage, error: detail });
     return new Response(JSON.stringify({
       error: temporarilyUnavailable
