@@ -1,6 +1,17 @@
 export type CarouselIdeaFormat = "process" | "event" | "story" | "data";
 export type CarouselIdeaCandidate = { title: string; summary: string; source: string; url?: string };
 
+const editorialPlaceholders = [
+  /^a recent source-backed development\. review the linked reporting and identify the practical consequence before publishing\.?$/i,
+  /^separate what the source confirms from interpretation; build the post around the decision, trade-off, or implication supported by the reporting\.?$/i,
+];
+
+export function cleanCarouselIdeaText(value: unknown) {
+  if (typeof value !== "string") return "";
+  const text = value.trim();
+  return editorialPlaceholders.some((pattern) => pattern.test(text)) ? "" : text;
+}
+
 const patterns: Record<CarouselIdeaFormat, RegExp> = {
   process: /\b(how to|step-by-step|steps?|framework|process|checklist|guide|playbook|method|workflow|principles?)\b/i,
   event: /\b(acquisition|launch|layoff|partnership|expansion|restructur|investment|funding|market entry|announced|business decision|company decision)\b/i,

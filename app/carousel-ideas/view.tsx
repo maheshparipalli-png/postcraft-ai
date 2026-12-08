@@ -1,157 +1,144 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendToCarouselStudio } from "@/lib/postcard/handoff";
-import { carouselFormatScore, type CarouselIdeaFormat } from "@/lib/postcard/carousel-ideas";
 
-type Format = "all" | "process" | "event" | "story" | "data";
-type Candidate = {
-  id: string;
-  title: string;
-  summary: string;
-  source: string;
-  url: string;
-  publishedAt: string | null;
-  origin: "idea-radar" | "discover";
-  category?: string;
-  why?: string;
-  opportunity?: { score?: number; label?: string };
+type Recommendation = {
+  id: string; title: string; publisher: string; url: string; publishedAt: string | null;
+  type: "how-to" | "business-lesson" | "data" | "short-story" | "motivational-story";
+  summary: string; angle: string; reason: string; evidenceQuotes: string[];
+  scores: { sourceQuality: number; evidenceDepth: number; professionalRelevance: number; carouselPotential: number; distinctiveness: number; timeliness: number };
+  totalScore: number;
+};
+type Shortlist = { status: "missing" | "building" | "ready" | "empty" | "failed"; recommendations: Recommendation[]; reviewedCandidateCount?: number; errorCode?: string };
+
+const labels: Record<Recommendation["type"], string> = {
+  "how-to": "How-to / framework", "business-lesson": "Business lesson", data: "Data / comparison",
+  "short-story": "Short story", "motivational-story": "Motivational story",
 };
 
-const formats: { id: Format; label: string; description: string }[] = [
-  { id: "all", label: "All ideas", description: "Choose a source with enough evidence to build a useful carousel." },
-  { id: "process", label: "How-to & frameworks", description: "Steps, methods, checklists and practical frameworks." },
-  { id: "event", label: "Business lessons", description: "A real company or market event, with a lesson readers can apply." },
-  { id: "story", label: "Short stories", description: "A person, decision or turning point with a clear beginning and outcome." },
-  { id: "data", label: "Data & comparisons", description: "Numbers, benchmarks or comparisons that can be explained with a source." },
-];
-
-function displayDate(value: string | null) {
-  if (!value) return "Date unavailable";
+function dateLabel(value: string | null) {
+  if (!value) return "Date not stated";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-}
-
-function scoreCandidate(item: Candidate, format: CarouselIdeaFormat) {
-  return carouselFormatScore({ ...item, summary: [item.summary, item.why].filter(Boolean).join("\n\n") }, format);
+  return Number.isNaN(date.getTime()) ? "Date not stated" : date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
 export default function CarouselIdeas() {
   const router = useRouter();
-  const [ideas, setIdeas] = useState<Candidate[]>([]);
-  const [format, setFormat] = useState<Format>("all");
+  const [shortlist, setShortlist] = useState<Shortlist | null>(null);
   const [loading, setLoading] = useState(true);
-  const [discovering, setDiscovering] = useState(false);
+  const [workingId, setWorkingId] = useState("");
   const [error, setError] = useState("");
+  const started = useRef(false);
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const response = await fetch("/api/ideas?sort=opportunity", { cache: "no-store", signal: AbortSignal.timeout(25_000) });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || "Could not load Idea Radar candidates.");
-        const mapped: Candidate[] = (Array.isArray(data.ideas) ? data.ideas : []).map((item: Record<string, unknown>) => ({
-          id: String(item.id || item.source_url || item.title), title: String(item.title || "Untitled idea"),
-          summary: [item.description, item.insight].filter((part): part is string => typeof part === "string" && !!part.trim()).join("\n\n"),
-          source: String(item.source_name || "Idea Radar"), url: String(item.source_url || ""),
-          publishedAt: typeof item.published_at === "string" ? item.published_at : null,
-          origin: "idea-radar", category: String(item.category || ""), why: typeof item.why_interesting === "string" ? item.why_interesting : "",
-          opportunity: item.opportunity as Candidate["opportunity"],
-        }));
-        if (active) setIdeas(mapped);
-      } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : "Could not load ideas.");
-      } finally { if (active) setLoading(false); }
-    })();
-    return () => { active = false; };
+  const poll = useCallback(async (signal?: AbortSignal) => {
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      if (signal?.aborted) return;
+      const response = await fetch("/api/carousel-ideas", { cache: "no-store", signal });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Today's carousel shortlist could not be loaded.");
+      const next = data as Shortlist;
+      setShortlist(next);
+      if (next.status !== "building" && next.status !== "missing") return;
+      await new Promise(resolve => window.setTimeout(resolve, 2500));
+    }
+    throw new Error("Today's source review is taking longer than expected. You can retry it shortly.");
   }, []);
 
-  async function discoverFresh() {
-    setDiscovering(true); setError("");
+  const curate = useCallback(async (retry = false, signal?: AbortSignal) => {
+    setError("");
+    setShortlist(current => ({ status: "building", recommendations: current?.recommendations || [] }));
     try {
-      const response = await fetch("/api/discover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}), signal: AbortSignal.timeout(180_000) });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Fresh discovery could not be completed.");
-      const incoming: Candidate[] = (Array.isArray(data.ideas) ? data.ideas : []).map((item: Record<string, unknown>, index: number) => ({
-        id: String(item.url || item.title || index), title: String(item.title || "Untitled story"),
-        summary: [item.description, item.whyItMatters].filter((part): part is string => typeof part === "string" && !!part.trim()).join("\n\n"),
-        source: String(item.source || "Discover"), url: String(item.url || ""),
-        publishedAt: typeof item.publishedAt === "string" ? item.publishedAt : null,
-        origin: "discover", category: typeof item.interest === "string" ? item.interest : "",
-      }));
-      setIdeas((current) => {
-        const keys = new Set(current.map((item) => (item.url || item.title).toLowerCase()));
-        return [...incoming.filter((item) => !keys.has((item.url || item.title).toLowerCase())), ...current];
+      const response = await fetch("/api/carousel-ideas", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: retry ? "retry" : "curate" }), signal,
       });
-      if (!incoming.length) setError("No fresh stories met the current source and quality checks.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Fresh discovery failed."); }
-    finally { setDiscovering(false); }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Today's carousel shortlist could not be prepared.");
+      setShortlist(data as Shortlist);
+      if ((data as Shortlist).status === "building") await poll(signal);
+    } catch (cause) {
+      if (!signal?.aborted) setShortlist(current => ({ status: "failed", recommendations: current?.recommendations || [] }));
+      throw cause;
+    }
+  }, [poll]);
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const controller = new AbortController();
+    (async () => {
+      try {
+        const response = await fetch("/api/carousel-ideas", { cache: "no-store", signal: controller.signal });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Today's carousel shortlist could not be loaded.");
+        setShortlist(data as Shortlist);
+        if ((data as Shortlist).status === "missing") await curate(false, controller.signal);
+        else if ((data as Shortlist).status === "building") await poll(controller.signal);
+      } catch (cause) {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Today's carousel shortlist could not be prepared.");
+      } finally { if (!controller.signal.aborted) setLoading(false); }
+    })();
+    return () => controller.abort();
+  }, [curate, poll]);
+
+  async function createCarousel(item: Recommendation) {
+    setWorkingId(item.id); setError("");
+    try {
+      const response = await fetch("/api/carousel-ideas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "source", ideaId: item.id }), signal: AbortSignal.timeout(45_000) });
+      const source = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(source.error || "The article could not be verified again.");
+      const carouselFormat = item.type === "short-story" || item.type === "motivational-story" ? "short-story" : item.type === "business-lesson" ? "news-insight" : "explainer";
+      const carouselTemplate = item.type === "short-story" || item.type === "motivational-story" ? "illustrated" : item.type === "data" ? "infographic" : "editorial";
+      router.push(sendToCarouselStudio({
+        headline: source.title, sourceTitle: source.title, sourceUrl: source.url, source: source.publisher,
+        body: source.content, linkedinPost: source.content, sourceSummary: source.content,
+        angle: source.angle, origin: "carousel-ideas", ideaId: item.id, autoBuildCarousel: true,
+        carouselFormat, carouselTemplate, sourceVerified: true, sourceProvenance: { contentSource: "article", sourceVerified: true },
+        sources: [{ title: source.title, publisher: source.publisher, url: source.url, summary: source.content, contentSource: "article", sourceVerified: true }],
+      }));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open Carousel Studio."); }
+    finally { setWorkingId(""); }
   }
 
-  const visibleIdeas = useMemo(() => {
-    if (format === "all") return ideas.slice(0, 18);
-    const ranked = ideas.map((item) => ({ item, score: scoreCandidate(item, format) }))
-      .filter((entry) => entry.score >= 3)
-      .sort((a, b) => b.score - a.score || (b.item.opportunity?.score || 0) - (a.item.opportunity?.score || 0));
-    return ranked.slice(0, 12).map(({ item }) => item);
-  }, [format, ideas]);
-
-  function openStudio(item: Candidate) {
-    const sourceSummary = [item.summary, item.why].filter(Boolean).join("\n\n");
-    const score = (value: CarouselIdeaFormat) => scoreCandidate(item, value);
-    const inferredFormat: CarouselIdeaFormat = (["event", "story", "data"] as CarouselIdeaFormat[])
-      .reduce((best, candidate) => score(candidate) > score(best) ? candidate : best, "process");
-    const chosenFormat = format === "all" ? inferredFormat : format;
-    const carouselFormat = chosenFormat === "story" ? "short-story" : chosenFormat === "event" ? "news-insight" : "explainer";
-    router.push(sendToCarouselStudio({
-      headline: item.title, body: sourceSummary, source: item.source, sourceTitle: item.title,
-      sourceUrl: item.url, sourceSummary, origin: "carousel-ideas", autoBuildCarousel: true,
-      ideaId: item.id, ideaCategory: item.category, carouselFormat,
-      carouselTemplate: chosenFormat === "data" ? "infographic" : "editorial",
-    }));
-  }
-
-  const selectedFormat = formats.find((item) => item.id === format)!;
-  return <main className="mx-auto min-h-[70vh] max-w-7xl px-5 py-12 md:px-8">
-    <div className="mb-10 flex flex-wrap items-end justify-between gap-5">
+  const recommendations = shortlist?.recommendations || [];
+  return <main className="mx-auto min-h-[70vh] max-w-6xl px-5 py-12 md:px-8">
+    <div className="mb-9 flex flex-wrap items-end justify-between gap-5">
       <div>
-        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-emerald-800">Carousel Ideas</p>
-        <h1 className="font-serif text-4xl tracking-tight text-neutral-950 md:text-5xl">Find a story worth swiping through.</h1>
-        <p className="mt-4 max-w-3xl text-lg leading-8 text-neutral-600">Explore timely stories and practical ideas, then turn a selected source into a LinkedIn carousel. Each card keeps its source attached for review.</p>
+        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-emerald-800">Carousel Ideas · Daily editorial shortlist</p>
+        <h1 className="font-serif text-4xl tracking-tight text-neutral-950 md:text-5xl">A few stories worth swiping through.</h1>
+        <p className="mt-4 max-w-3xl text-lg leading-8 text-neutral-600">PostCraft reviews current source material, checks its evidence and LinkedIn relevance, then shows up to three distinct ideas. Some days there may be fewer—or none—if nothing meets the bar.</p>
       </div>
       <Link href="/carousels" className="rounded-full border border-neutral-300 px-5 py-3 font-medium text-neutral-900 hover:bg-neutral-100">Open Carousel Studio →</Link>
     </div>
 
-    <section className="mb-8 rounded-2xl border border-neutral-200 bg-white p-5 md:p-7">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div><h2 className="text-xl font-semibold text-neutral-950">Start with a format</h2><p className="mt-1 text-sm text-neutral-600">Format matches are ranked using visible source details and simple editorial signals.</p></div>
-        <button type="button" onClick={discoverFresh} disabled={discovering} className="rounded-full bg-emerald-800 px-5 py-3 font-semibold text-white disabled:opacity-60">{discovering ? "Finding fresh stories…" : "Find fresh stories"}</button>
-      </div>
-      <div className="mt-5 flex flex-wrap gap-2" role="tablist" aria-label="Carousel content format">
-        {formats.map((item) => <button key={item.id} type="button" role="tab" aria-selected={format === item.id} onClick={() => setFormat(item.id)} className={`rounded-full px-4 py-2 text-sm font-medium ${format === item.id ? "bg-neutral-950 text-white" : "border border-neutral-300 text-neutral-700 hover:bg-neutral-100"}`}>{item.label}</button>)}
-      </div>
-      <p className="mt-4 text-sm text-neutral-600">{selectedFormat.description}</p>
-    </section>
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white px-5 py-4">
+      <div><p className="font-semibold text-neutral-950">Today’s best candidates</p><p className="mt-1 text-sm text-neutral-600">Ranked by source quality, evidence, professional relevance, carousel potential, distinctiveness and freshness.</p></div>
+      {shortlist?.status === "ready" && <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-900">{recommendations.length} selected · {shortlist.reviewedCandidateCount || 0} reviewed</span>}
+      {shortlist?.status === "empty" && <button type="button" onClick={() => void curate(true).catch(cause => setError(cause instanceof Error ? cause.message : "Retry failed."))} className="rounded-full border border-neutral-300 px-4 py-2 text-sm font-medium">Review again</button>}
+    </div>
 
-    {error && <div role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}</div>}
-    <div className="mb-4 flex items-center justify-between"><h2 className="text-2xl font-semibold text-neutral-950">{format === "all" ? "Recent candidates" : `${selectedFormat.label} candidates`}</h2><span className="text-sm text-neutral-500">{visibleIdeas.length} shown</span></div>
-    {loading ? <p className="py-12 text-neutral-600">Loading Idea Radar…</p> : visibleIdeas.length === 0 ? <section className="rounded-2xl border border-dashed border-neutral-300 bg-white p-8 text-neutral-700"><h3 className="font-semibold">No strong matches in this format yet</h3><p className="mt-2">Try another format or find fresh stories. The format matcher avoids claiming a fit when the source offers too little evidence.</p></section> :
-      <div className="grid gap-5 md:grid-cols-2">
-        {visibleIdeas.map((item) => <article key={`${item.origin}-${item.id}`} className="flex flex-col rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
-          <div className="flex items-start justify-between gap-4"><p className="text-xs font-semibold uppercase tracking-wider text-emerald-800">{item.source} · {item.origin === "discover" ? "Discover" : "Idea Radar"}</p>{item.opportunity?.label && <span className="shrink-0 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-900">{item.opportunity.label}</span>}</div>
-          <h3 className="mt-3 font-serif text-2xl leading-snug text-neutral-950">{item.title}</h3>
-          <p className="mt-2 text-xs text-neutral-500">Published {displayDate(item.publishedAt)}</p>
-          <p className="mt-4 whitespace-pre-line text-[15px] leading-7 text-neutral-700">{item.summary || "No summary is available yet. Review the source before building a carousel."}</p>
-          {item.why && <p className="mt-4 text-sm leading-6 text-neutral-600">{item.why}</p>}
-          <div className="mt-auto flex flex-wrap items-center gap-4 pt-6">
-            {item.url && <a href={item.url} target="_blank" rel="noreferrer" className="font-medium text-neutral-800 underline underline-offset-4">Review source ↗</a>}
-            <button type="button" onClick={() => openStudio(item)} disabled={[item.summary, item.why].join("\n\n").trim().length < 40} title={[item.summary, item.why].join("\n\n").trim().length < 40 ? "This item needs more source detail before it can be turned into a carousel." : undefined} className="rounded-full bg-emerald-800 px-5 py-3 font-semibold text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50">Create carousel →</button>
-          </div>
-        </article>)}
-      </div>}
-    <p className="mt-8 text-sm text-neutral-500">Carousel content is drafted for human review. Check the source, claims and slide sequence before exporting or publishing.</p>
+    {error && <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-red-800"><span>{error}</span><button type="button" onClick={() => void curate(true).catch(cause => setError(cause instanceof Error ? cause.message : "Retry failed."))} className="font-semibold underline">Retry today’s review</button></div>}
+    {loading || shortlist?.status === "building" ? <section aria-live="polite" className="rounded-2xl border border-neutral-200 bg-white p-8"><p className="font-medium text-neutral-900">Reviewing recent source material…</p><p className="mt-2 text-sm leading-6 text-neutral-600">PostCraft is verifying article text, checking evidence and comparing candidate stories for overlap. This may take a minute.</p></section> : null}
+
+    {!loading && shortlist?.status === "failed" && !error && <section className="rounded-2xl border border-amber-200 bg-amber-50 p-6"><h2 className="font-semibold text-amber-950">Today’s review could not finish</h2><p className="mt-2 text-sm leading-6 text-amber-900">The source or editorial checks were unavailable. Retry to rebuild the shortlist; no unreviewed ideas have been shown.</p><button type="button" onClick={() => void curate(true).catch(cause => setError(cause instanceof Error ? cause.message : "Retry failed."))} className="mt-4 rounded-full bg-amber-900 px-4 py-2 text-sm font-semibold text-white">Retry review</button></section>}
+    {!loading && shortlist?.status === "empty" && <section className="rounded-2xl border border-dashed border-neutral-300 bg-white p-8"><h2 className="font-serif text-2xl text-neutral-950">No candidates cleared today’s bar</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">The available sources may be too thin, stale, repetitive or weakly connected to a useful professional carousel. The list refreshes for a new shortlist each day.</p></section>}
+
+    {!loading && shortlist?.status === "ready" && <div className="grid gap-5">
+      {recommendations.map((item, index) => <article key={item.id} className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm md:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-800">#{index + 1} · {labels[item.type]}</p><span className="rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-950">Editorial score {item.totalScore}/100</span></div>
+        <h2 className="mt-3 max-w-4xl font-serif text-2xl leading-snug text-neutral-950 md:text-3xl">{item.title}</h2>
+        <p className="mt-2 text-sm text-neutral-500">{item.publisher} · {dateLabel(item.publishedAt)}</p>
+        <p className="mt-5 max-w-4xl whitespace-pre-line text-[15px] leading-7 text-neutral-700">{item.summary}</p>
+        <div className="mt-5 grid gap-4 md:grid-cols-2">
+          <div className="rounded-xl bg-neutral-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Carousel angle</p><p className="mt-2 text-sm leading-6 text-neutral-800">{item.angle}</p></div>
+          <div className="rounded-xl bg-neutral-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Why it cleared the bar</p><p className="mt-2 text-sm leading-6 text-neutral-800">{item.reason}</p></div>
+        </div>
+        <details className="mt-4 rounded-xl border border-neutral-200 p-4"><summary className="cursor-pointer text-sm font-semibold text-neutral-800">View evidence and quality breakdown</summary><div className="mt-3 flex flex-wrap gap-2">{[["Source", item.scores.sourceQuality, 20], ["Evidence", item.scores.evidenceDepth, 25], ["Relevance", item.scores.professionalRelevance, 20], ["Carousel fit", item.scores.carouselPotential, 15], ["Distinctiveness", item.scores.distinctiveness, 10], ["Freshness", item.scores.timeliness, 10]].map(([label, score, max]) => <span key={String(label)} className="rounded-full bg-neutral-100 px-3 py-1.5 text-xs text-neutral-700">{label}: {score}/{max}</span>)}</div><ul className="mt-4 space-y-3">{item.evidenceQuotes.map((quote, quoteIndex) => <li key={quoteIndex} className="border-l-2 border-emerald-700 pl-3 text-sm leading-6 text-neutral-700">“{quote}”</li>)}</ul></details>
+        <div className="mt-6 flex flex-wrap items-center gap-4">{item.url && <a href={item.url} target="_blank" rel="noreferrer" className="font-medium text-neutral-800 underline underline-offset-4">Review original source ↗</a>}<button type="button" onClick={() => void createCarousel(item)} disabled={!!workingId} className="rounded-full bg-emerald-800 px-5 py-3 font-semibold text-white hover:bg-emerald-900 disabled:cursor-wait disabled:opacity-60">{workingId === item.id ? "Verifying source…" : "Create carousel →"}</button></div>
+      </article>)}
+    </div>}
+    <p className="mt-8 text-sm text-neutral-500">A shortlist is saved for the day to avoid changing recommendations while you review them. Already-shown stories are excluded from the following 14 days when possible.</p>
   </main>;
 }

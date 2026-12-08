@@ -21,11 +21,13 @@ export async function POST(request: Request) {
     const angle = typeof body?.angle === "string" ? body.angle.trim().slice(0, 1200) : "";
     const format = ["explainer", "news-insight", "short-story"].includes(body?.format) ? body.format : "explainer";
     const template = ["editorial", "infographic", "illustrated"].includes(body?.template) ? body.template : "editorial";
-    const sources = Array.isArray(body?.sources) ? body.sources.slice(0, 8).map((item: unknown) => {
+    const sources = Array.isArray(body?.sources) ? body.sources.slice(0, 3).map((item: unknown) => {
       if (!item || typeof item !== "object") return "";
       const source = item as Record<string, unknown>;
-      return [source.title, source.publisher, source.summary].filter((value): value is string => typeof value === "string").join("\n").slice(0, 1800);
-    }).filter(Boolean).join("\n\n").slice(0, 8000) : "";
+      // Keep the verified article text available to the slide writer. Short snippets
+      // were causing it to invent transitions and miss the article's actual evidence.
+      return [source.title, source.publisher, source.url, source.summary].filter((value): value is string => typeof value === "string").join("\n").slice(0, 10_500);
+    }).filter(Boolean).join("\n\n").slice(0, 12_000) : "";
     if (!commentary || commentary.length < 40) return NextResponse.json({ error: "Add a little more LinkedIn post content before building a carousel." }, { status: 400 });
 
     const formatGuidance: Record<string, string> = {
