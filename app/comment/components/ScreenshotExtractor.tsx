@@ -21,8 +21,8 @@ export default function ScreenshotExtractor({image,onUse,disabled}:Props){
       <span className="text-[11px] text-neutral-500">English OCR runs in your browser; image is not uploaded.</span></div>
     {progress&&<p role="status" className="text-xs font-medium text-[#175c49]">{progress}</p>}
     {error&&<p role="alert" className="text-xs text-red-800">{error}</p>}
-    {result&&<div className="space-y-2"><label className="block text-xs font-medium">Review extracted text — confidence {result.confidence}%<textarea value={result.text} onChange={e=>setResult({...result,text:e.target.value})} maxLength={12000} className="mt-1 min-h-32 w-full rounded-lg border border-neutral-300 bg-white p-3 text-sm font-normal"/></label>
-      <p className="text-xs text-amber-800">{result.confidence<75?"Low confidence. Correct the text before using it.":"Check names, numbers, and remove unrelated LinkedIn interface text before using."}</p>
+    {result&&<div className="space-y-2"><label className="block text-xs font-medium">Review extracted text — estimated recognition confidence {result.confidence}%<textarea value={result.text} onChange={e=>setResult({...result,text:e.target.value})} maxLength={12000} className="mt-1 min-h-32 w-full rounded-lg border border-neutral-300 bg-white p-3 text-sm font-normal"/></label>
+      <p className="text-xs text-amber-800">{result.confidence<75?"Low confidence. Compare against the screenshot and correct missing or inaccurate words before using it.":"Compare with the original screenshot. Confidence does not guarantee completeness; check names, numbers and missing lines."}</p>
       <div className="flex gap-2"><button type="button" disabled={!result.text.trim()||disabled} className="rounded-full bg-[#175c49] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50" onClick={()=>{onUse(result.text.trim());setResult(null);}}>Use extracted text</button><button type="button" className="text-xs underline" onClick={()=>setResult(null)}>Discard</button></div></div>}
   </div>;
 }

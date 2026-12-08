@@ -185,8 +185,10 @@ export default function CommentPage() {
         const extracted = await recognizeScreenshot(imageDataUrl, setOcrProgress);
         const normalizedExisting = postForAnalysis.replace(/\s+/g, " ").toLowerCase();
         const normalizedExtracted = extracted.text.replace(/\s+/g, " ").toLowerCase();
-        if (!postForAnalysis || normalizedExisting.includes(normalizedExtracted)) {
+        if (!postForAnalysis) {
           postForAnalysis = extracted.text;
+        } else if (normalizedExisting.includes(normalizedExtracted)) {
+          // Keep the complete pasted source when it already includes the screenshot text.
         } else if (!normalizedExtracted.includes(normalizedExisting)) {
           postForAnalysis = `${postForAnalysis}\n\n${extracted.text}`;
         } else {
