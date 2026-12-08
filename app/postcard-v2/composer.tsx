@@ -156,7 +156,7 @@ export default function PostCardComposer({ importId, draftId, linkedinError, leg
     }, measure);
   }, [draft, profile, measure]);
   const finalText = draft ? publicationText(draft) : "";
-  const carouselSvg = draft?.carousel?.enabled && draft.carousel.slides.length ? carouselSlideSvg(draft.carousel.slides[0], 0, draft.carousel.slides.length) : "";
+  const carouselSvg = draft?.carousel?.enabled && draft.carousel.slides.length ? carouselSlideSvg(draft.carousel.slides[0], 0, draft.carousel.slides.length, { template: draft.carousel.template, accentColor: draft.carousel.accentColor }) : "";
   const fingerprint = draft ? JSON.stringify([finalText, draft.title, draft.sources.map(source => source.url), draft.visual, draft.carousel, card.svg]) : "";
   const previewed = snapshot !== null && snapshot.key === fingerprint;
   const issues = draft ? publicationIssues(draft, card.clipped) : [];

@@ -7,6 +7,13 @@ export function sendToPostCard(payload: Record<string, unknown>) {
   window.sessionStorage.setItem("postcraft-v2-handoff:" + id, JSON.stringify(draft));
   return "/postcard-v2?import=" + encodeURIComponent(id);
 }
+export function sendToCarouselStudio(payload: Record<string, unknown>) {
+  const id = crypto.randomUUID();
+  const draft = normalizeHandoff(payload, id);
+  if (!draft) throw new Error("No content was available to send to Carousel Studio.");
+  window.sessionStorage.setItem("postcraft-v2-handoff:" + id, JSON.stringify(draft));
+  return "/carousels?import=" + encodeURIComponent(id);
+}
 export function readPostCardHandoff(id: string): ComposerDraft | null {
   if (!/^[a-zA-Z0-9-]{1,100}$/.test(id)) return null;
   const value = window.sessionStorage.getItem("postcraft-v2-handoff:" + id);

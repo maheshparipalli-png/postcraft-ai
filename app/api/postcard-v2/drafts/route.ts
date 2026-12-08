@@ -20,6 +20,13 @@ export async function GET(request:Request){
     const draft=validateAccountDraft(data.draft);if(!draft)return unavailable();
     return NextResponse.json({draft:{...draft,accountRevision:data.revision},revision:data.revision,updatedAt:data.updated_at});
   }
+  const carouselOnly=new URL(request.url).searchParams.get("type")==="carousel";
+  if(carouselOnly){
+    const {data,error}=await supabase.from(table).select("draft,draft_id,title,origin,status,revision,updated_at").eq("user_id",userId).order("updated_at",{ascending:false}).limit(ACCOUNT_DRAFT_LIMIT);
+    if(error)return unavailable();
+    const rows=(data||[]).filter(row=>Boolean(validateAccountDraft(row.draft)?.carousel?.enabled));
+    return NextResponse.json({drafts:rows.map(row=>({id:row.draft_id,title:row.title,origin:row.origin,status:row.status,revision:row.revision,updatedAt:row.updated_at}))});
+  }
   const {data,error}=await supabase.from(table).select("draft_id,title,origin,status,revision,updated_at").eq("user_id",userId).order("updated_at",{ascending:false}).limit(ACCOUNT_DRAFT_LIMIT);
   if(error)return unavailable();
   return NextResponse.json({drafts:(data||[]).map(row=>({id:row.draft_id,title:row.title,origin:row.origin,status:row.status,revision:row.revision,updatedAt:row.updated_at}))});

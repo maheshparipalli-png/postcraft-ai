@@ -3,7 +3,7 @@
 import Link from "next/link";
 import SocialRadar from "./social-radar";
 import { useRouter } from "next/navigation";
-import { sendToPostCard } from "@/lib/postcard/handoff";
+import { sendToCarouselStudio, sendToPostCard } from "@/lib/postcard/handoff";
 import { useEffect, useState } from "react";
 import { IDEA_CATEGORY_GROUPS } from "@/lib/idea-radar/sources";
 import type { Opportunity } from "@/lib/idea-radar/opportunity";
@@ -117,7 +117,7 @@ export default function IdeasPage() {
     } finally { setClustersLoading(false); }
   }
 
-  async function generateTrendPost(trend: Trend, story?: TrendStory) {
+  async function generateTrendPost(trend: Trend, story?: TrendStory, carousel = false) {
     setTrendActionBusy(story?.id || trend.topicId);
     setTrendError("");
     try {
@@ -134,7 +134,7 @@ export default function IdeasPage() {
       const evidenceSummary = sources.map((item: { title: string; publisher: string; summary: string; url: string }) =>
         `${item.title}\n${item.publisher}\n${item.summary}${item.url ? `\n${item.url}` : ""}`
       ).join("\n\n");
-      router.push(sendToPostCard({
+      const payload = {
         headline: story ? firstSource?.title || story.title : `Trend: ${trend.topicName}`,
         body: evidenceSummary,
         closing: trend.explanation,
@@ -151,7 +151,8 @@ export default function IdeasPage() {
         angle: data.angle || "",
         trendId: trend.topicId,
         trendLifecycle: trend.lifecycle,
-      }));
+      };
+      router.push(carousel ? sendToCarouselStudio(payload) : sendToPostCard(payload));
     } catch (error) {
       setTrendError(requestError(error, "Unable to generate a LinkedIn post from this trend."));
     } finally {
@@ -222,8 +223,8 @@ export default function IdeasPage() {
     } finally { setBusy(""); }
   }
 
-  function openInPostCard(idea: Idea) {
-    router.push(sendToPostCard({
+  function openInPostCard(idea: Idea, carousel = false) {
+    const payload = {
       headline: idea.title,
       body: idea.description || idea.why_interesting || "",
       closing: idea.insight || "",
@@ -236,7 +237,8 @@ export default function IdeasPage() {
       ideaId: idea.id,
       ideaCategory: idea.category,
       angle: userPerspective[idea.id] || "",
-    }));
+    };
+    router.push(carousel ? sendToCarouselStudio(payload) : sendToPostCard(payload));
   }
 
   async function generateBestPost(idea: Idea) {
@@ -381,13 +383,13 @@ export default function IdeasPage() {
                         <p className="mt-1 text-[11px] text-neutral-500">{story.sourceName}{story.publishedAt ? " · " + new Date(story.publishedAt).toLocaleDateString() : ""}</p>
                         <p className="mt-2 text-sm leading-6 text-neutral-700">{story.description || "No source summary available. Read the original source before drafting."}</p>
                         {opportunity && <p className="mt-2 text-[11px] leading-5 text-neutral-600">{opportunity.method === "ai" ? "AI assessment" : "Initial editorial estimate"}: {opportunity.reason}</p>}
-                        <div className="mt-3 flex items-center gap-3">{story.sourceUrl && <a href={story.sourceUrl} target="_blank" rel="noreferrer" className="text-xs underline underline-offset-2">Read source ↗</a>}<button type="button" disabled={!!trendActionBusy || !story.sourceUrl} onClick={() => void generateTrendPost(trend, story)} className="rounded-full bg-[#175c49] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{trendActionBusy === story.id ? "Preparing…" : "Send this story to PostCard"}</button></div>
+                        <div className="mt-3 flex flex-wrap items-center gap-2">{story.sourceUrl && <a href={story.sourceUrl} target="_blank" rel="noreferrer" className="text-xs underline underline-offset-2">Read source ↗</a>}<button type="button" disabled={!!trendActionBusy || !story.sourceUrl} onClick={() => void generateTrendPost(trend, story)} className="rounded-full bg-[#175c49] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{trendActionBusy === story.id ? "Preparing…" : "Send this story to PostCard"}</button><button type="button" disabled={!!trendActionBusy || !story.sourceUrl} onClick={() => void generateTrendPost(trend, story, true)} className="rounded-full border border-[#175c49] px-3 py-2 text-xs font-semibold text-[#175c49] disabled:opacity-50">Create carousel</button></div>
                       </article>;
                     })}
                     {!trend.stories?.length && <p className="text-xs text-neutral-500">No supporting story details available.</p>}
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <button type="button" onClick={() => void generateTrendPost(trend)} disabled={!!trendActionBusy || !trend.storyIds?.length} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">{trendActionBusy === trend.topicId ? "Preparing…" : "Send combined trend to PostCard"}</button>
+                    <button type="button" onClick={() => void generateTrendPost(trend)} disabled={!!trendActionBusy || !trend.storyIds?.length} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">{trendActionBusy === trend.topicId ? "Preparing…" : "Send combined trend to PostCard"}</button><button type="button" onClick={() => void generateTrendPost(trend, undefined, true)} disabled={!!trendActionBusy || !trend.storyIds?.length} className="rounded-full border border-[#175c49] px-3 py-2 text-xs font-semibold text-[#175c49] disabled:opacity-50">Create carousel</button>
                   </div>
                 </div>
               ))}
@@ -552,6 +554,10 @@ export default function IdeasPage() {
                   <button onClick={() => openInPostCard(idea)}
                     className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium hover:border-neutral-900">
                     Send to PostCard
+                  </button>
+                  <button onClick={() => openInPostCard(idea, true)}
+                    className="rounded-full border border-[#175c49] px-3 py-2 text-xs font-medium text-[#175c49] hover:bg-[#eef5f0]">
+                    Create carousel
                   </button>
                 </div>
                 <details className="mt-4 rounded-xl border border-neutral-200 px-3 py-2">

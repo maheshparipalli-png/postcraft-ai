@@ -12,7 +12,9 @@ export type EvidenceStatus = "verified" | "limited" | "unverified" | "authored";
 export type Source = { title: string; publisher: string; url: string; summary: string; provenanceLabel?: string };
 export type Visual = { enabled: boolean; layout: VisualLayout; format: CardFormat; background: string; headline: string; points: string[]; takeaway: string; altText: string; reviewed: boolean; sourceLabel?: string };
 export type CarouselSlide = { id: string; role: "cover" | "story" | "insight" | "takeaway"; title: string; body: string };
-export type CarouselDocument = { enabled: boolean; documentTitle: string; slides: CarouselSlide[] };
+export type CarouselFormat = "explainer" | "news-insight" | "short-story";
+export type CarouselTemplate = "editorial" | "infographic" | "illustrated";
+export type CarouselDocument = { enabled: boolean; documentTitle: string; slides: CarouselSlide[]; format?: CarouselFormat; template?: CarouselTemplate; accentColor?: string };
 export type ComposerDraft = {
   version: 2; id: string; origin: string; title: string; commentary: string; originalCommentary: string;
   sources: Source[]; evidence: EvidenceStatus; evidenceLabel: string; angle: string; ideaId: string; workspacePostId?: string;
@@ -155,7 +157,7 @@ export function isSavedDraft(value: unknown): value is ComposerDraft {
     typeof visual.headline === "string" && Array.isArray(visual.points) && visual.points.every(item => typeof item === "string") && typeof visual.takeaway === "string" && typeof visual.background === "string" && typeof visual.reviewed === "boolean" &&
     typeof visual.altText === "string" && typeof v.appendSource === "boolean" && typeof v.evidenceLabel === "string" && typeof v.angle === "string" && typeof v.ideaId === "string" && ["portrait","square","landscape"].includes(String(visual.format)) &&
     Object.keys(layouts).includes(String(visual.layout)) && typeof visual.enabled === "boolean" &&
-    (v.carousel === undefined || (() => { const carousel = record(v.carousel); return typeof carousel.enabled === "boolean" && typeof carousel.documentTitle === "string" && Array.isArray(carousel.slides) && carousel.slides.length <= 20 && carousel.slides.every(item => { const slide = record(item); return typeof slide.id === "string" && ["cover", "story", "insight", "takeaway"].includes(String(slide.role)) && typeof slide.title === "string" && typeof slide.body === "string"; }); })()) &&
+    (v.carousel === undefined || (() => { const carousel = record(v.carousel); return typeof carousel.enabled === "boolean" && typeof carousel.documentTitle === "string" && Array.isArray(carousel.slides) && carousel.slides.length <= 20 && (carousel.format === undefined || ["explainer", "news-insight", "short-story"].includes(String(carousel.format))) && (carousel.template === undefined || ["editorial", "infographic", "illustrated"].includes(String(carousel.template))) && (carousel.accentColor === undefined || /^#[0-9a-f]{6}$/i.test(String(carousel.accentColor))) && carousel.slides.every(item => { const slide = record(item); return typeof slide.id === "string" && ["cover", "story", "insight", "takeaway"].includes(String(slide.role)) && typeof slide.title === "string" && typeof slide.body === "string"; }); })()) &&
     (v.status === "draft" || v.status === "published");
 }
 

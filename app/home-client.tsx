@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/client";
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { sendToPostCard } from "@/lib/postcard/handoff";
+import { sendToCarouselStudio, sendToPostCard } from "@/lib/postcard/handoff";
 import { EditorialTransportError, withEditorialTransportRetry } from "@/lib/ai/editorial-transport";
 import type { CardMode } from "@/lib/ai/factual-card";
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
@@ -340,7 +340,7 @@ async function analyzeManualSource() {
 
 
 
-  function openPostCard() {
+  function selectedPostHandoff() {
     if (!selectedIdea || !post.trim()) return;
 
     const headline = (newsTitle || selectedIdea.title || "LinkedIn Post").trim();
@@ -352,7 +352,7 @@ async function analyzeManualSource() {
 
 
 
-    router.push(sendToPostCard({
+    return {
         headline,
         body: visualPoints.join("\n"),
         linkedinPost: fullPost,
@@ -368,7 +368,17 @@ async function analyzeManualSource() {
         angle,
         postId: editingPostId || undefined,
         origin: "discover",
-      }));
+      };
+  }
+
+  function openPostCard() {
+    const payload = selectedPostHandoff();
+    if (payload) router.push(sendToPostCard(payload));
+  }
+
+  function openCarouselStudio() {
+    const payload = selectedPostHandoff();
+    if (payload) router.push(sendToCarouselStudio(payload));
   }
 
   async function selectIdea(idea: Idea, preferredPerspective = "") {
@@ -1234,14 +1244,7 @@ async function analyzeManualSource() {
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={openPostCard}
-                      disabled={!post.trim() || angleLoading}
-                      className="shrink-0 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Send to PostCard →
-                    </button>
+                    <div className="flex flex-wrap gap-2"><button type="button" onClick={openPostCard} disabled={!post.trim() || angleLoading} className="shrink-0 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50">Send to PostCard →</button><button type="button" onClick={openCarouselStudio} disabled={!post.trim() || angleLoading} className="shrink-0 rounded-full border border-[#175c49] px-5 py-3 text-sm font-semibold text-[#175c49] transition hover:bg-[#eef5f0] disabled:cursor-not-allowed disabled:opacity-50">Create carousel →</button></div>
                   </div>
 
                   <div className="mt-6 overflow-hidden rounded-2xl border border-neutral-300/80 bg-[#f1efe9]">

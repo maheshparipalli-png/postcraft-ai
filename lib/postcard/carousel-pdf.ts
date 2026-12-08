@@ -15,11 +15,13 @@ function wrap(value: string, max: number, maxLines: number) {
   return lines;
 }
 
-export function carouselSlideSvg(slide: CarouselSlide, index: number, total: number) {
+export function carouselSlideSvg(slide: CarouselSlide, index: number, total: number, theme: { template?: string; accentColor?: string } = {}) {
   const cover = slide.role === "cover", takeaway = slide.role === "takeaway";
-  const bg = cover ? "#153d35" : takeaway ? "#e5eee8" : "#f7f6f0";
+  const template = theme.template || "editorial";
+  const accentColor = /^#[0-9a-f]{6}$/i.test(theme.accentColor || "") ? theme.accentColor! : "#175c49";
+  const bg = template === "illustrated" ? (cover ? "#203a56" : takeaway ? "#e6f2f5" : "#f3f7f5") : template === "infographic" ? (cover ? "#123c32" : takeaway ? "#e5efe8" : "#f4f6f1") : (cover ? "#153d35" : takeaway ? "#e5eee8" : "#f7f6f0");
   const fg = cover ? "#ffffff" : "#202923";
-  const accent = cover ? "#bfe2ce" : "#175c49";
+  const accent = cover ? "#bfe2ce" : accentColor;
   const titleLines = wrap(slide.title, cover ? 22 : 29, cover ? 4 : 3);
   const bodyLines = wrap(slide.body, 42, 7);
   const titleSize = cover ? 76 : 62;
@@ -27,9 +29,12 @@ export function carouselSlideSvg(slide: CarouselSlide, index: number, total: num
   const bodyStart = titleStart + titleLines.length * (titleSize + 18) + 45;
   const titleSvg = titleLines.map((line, i) => `<text x="96" y="${titleStart + i * (titleSize + 18)}" font-family="Arial, Helvetica, sans-serif" font-size="${titleSize}" font-weight="700" fill="${fg}">${escapeXml(line)}</text>`).join("");
   const bodySvg = bodyLines.map((line, i) => `<text x="100" y="${bodyStart + i * 51}" font-family="Arial, Helvetica, sans-serif" font-size="34" fill="${cover ? "#e8f1eb" : "#46534a"}">${escapeXml(line)}</text>`).join("");
+  const illustration = template === "illustrated" ? `<g opacity=".95"><circle cx="850" cy="250" r="64" fill="#f2be72"/><path d="M760 300 Q810 240 860 300 T960 300" fill="none" stroke="#78a6aa" stroke-width="24" stroke-linecap="round"/><circle cx="980" cy="210" r="18" fill="#b8d4c7"/></g>` : "";
+  const infographic = template === "infographic" ? `<rect x="72" y="275" width="14" height="690" rx="7" fill="${accentColor}" opacity=".16"/><circle cx="79" cy="330" r="18" fill="${accentColor}"/><rect x="130" y="${bodyStart - 40}" width="850" height="${Math.max(130, bodyLines.length * 54 + 46)}" rx="24" fill="#ffffff" opacity=".7"/>` : "";
+  const illustratedFrame = "";
   const roleLabel = slide.role === "cover" ? "THE IDEA" : slide.role === "takeaway" ? "TAKEAWAY" : slide.role === "story" ? "THE STORY" : "KEY INSIGHT";
   const barWidth = Math.round(888 * ((index + 1) / total));
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="${bg}"/><circle cx="1015" cy="110" r="175" fill="${accent}" opacity=".09"/><rect x="96" y="104" width="60" height="8" rx="4" fill="${accent}"/><text x="96" y="166" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="4" fill="${accent}">${roleLabel}</text>${titleSvg}${bodySvg}<rect x="96" y="1192" width="888" height="5" rx="2.5" fill="${cover ? "#ffffff" : "#d7ded8"}" opacity=".35"/><rect x="96" y="1192" width="${barWidth}" height="5" rx="2.5" fill="${accent}"/><text x="96" y="1250" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="600" fill="${cover ? "#dce9e0" : "#657269"}">POSTCRAFT</text><text x="984" y="1250" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="600" fill="${cover ? "#dce9e0" : "#657269"}">${index + 1} / ${total}</text></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="${bg}"/>${illustratedFrame}${illustration}${infographic}<circle cx="1015" cy="110" r="175" fill="${accent}" opacity=".09"/><rect x="96" y="104" width="60" height="8" rx="4" fill="${accent}"/><text x="96" y="166" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="4" fill="${template === "illustrated" && cover ? "#ffffff" : accent}">${roleLabel}</text>${titleSvg}${bodySvg}<rect x="96" y="1192" width="888" height="5" rx="2.5" fill="${cover ? "#ffffff" : "#d7ded8"}" opacity=".35"/><rect x="96" y="1192" width="${barWidth}" height="5" rx="2.5" fill="${accent}"/><text x="96" y="1250" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="600" fill="${cover ? "#dce9e0" : "#657269"}">POSTCRAFT</text><text x="984" y="1250" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="600" fill="${cover ? "#dce9e0" : "#657269"}">${index + 1} / ${total}</text></svg>`;
 }
 
 function svgToPng(svg: string) {
@@ -57,7 +62,7 @@ export async function renderCarouselPdf(carousel: CarouselDocument) {
   pdf.setTitle(carousel.documentTitle.slice(0, 200));
   pdf.setProducer("PostCraft LinkedIn Carousel");
   for (const [index, slide] of carousel.slides.entries()) {
-    const png = await svgToPng(carouselSlideSvg(slide, index, carousel.slides.length));
+    const png = await svgToPng(carouselSlideSvg(slide, index, carousel.slides.length, { template: carousel.template, accentColor: carousel.accentColor }));
     const image = await pdf.embedPng(png);
     const page = pdf.addPage([612, 765]);
     page.drawImage(image, { x: 0, y: 0, width: 612, height: 765 });
