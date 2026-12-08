@@ -8,6 +8,7 @@ import type { ReviewItem } from "@/lib/comment-intelligence-v2/review-queue";
 import MyWordsRefiner from "./components/MyWordsRefiner";
 import { refineComment } from "./lib/api";
 import { generateCommentIntelligenceV2, type CommentV2Response } from "./lib/v2-api";
+import { recognizeScreenshot } from "./lib/ocr";
 import { addHistory, getFavorites, getHistory, removeFavorite, saveFavorite, updateHistoryComment, getReviewQueue, saveReviewQueue, getReviewInterests, saveReviewInterests } from "./lib/storage";
 import type { Comment, HistoryItem, Position, Style } from "./lib/types";
 
@@ -65,6 +66,7 @@ export default function CommentPage() {
   const [result, setResult] = useState<CommentV2Response | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState("");
   const [refining, setRefining] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -165,7 +167,6 @@ export default function CommentPage() {
 
   async function generate() {
     setError("");
-    if(imageDataUrl){setError("Extract and review screenshot text, or remove the screenshot before generating comments.");return;}
 
     const detectedUrl = firstUrl(post.trim());
     const effectiveUrl = activeReview?.url || detectedUrl || sourceUrl.trim();
@@ -179,9 +180,27 @@ export default function CommentPage() {
     setResult(null);
     setComments([]);
     try {
+      let postForAnalysis = post.trim();
+      if (imageDataUrl) {
+        const extracted = await recognizeScreenshot(imageDataUrl, setOcrProgress);
+        const normalizedExisting = postForAnalysis.replace(/\s+/g, " ").toLowerCase();
+        const normalizedExtracted = extracted.text.replace(/\s+/g, " ").toLowerCase();
+        if (!postForAnalysis || normalizedExisting.includes(normalizedExtracted)) {
+          postForAnalysis = extracted.text;
+        } else if (!normalizedExtracted.includes(normalizedExisting)) {
+          postForAnalysis = `${postForAnalysis}\n\n${extracted.text}`;
+        } else {
+          postForAnalysis = extracted.text;
+        }
+        setPost(postForAnalysis);
+        clearImage();
+        if (extracted.confidence < 75) {
+          setError(`Screenshot text was extracted with ${extracted.confidence}% confidence. Review and correct it, then generate comments again.`);
+          return;
+        }
+      }
       const response = await generateCommentIntelligenceV2({
-        post: post.trim() || effectiveUrl || "Image source",
-        imageDataUrl,
+        post: postForAnalysis || effectiveUrl || "Image source",
         sourceUrl: effectiveUrl,
         position,
         style,
@@ -197,7 +216,7 @@ export default function CommentPage() {
         const item: HistoryItem = {
           id: crypto.randomUUID(),
           created_at: new Date().toISOString(),
-          post: post.trim(),
+          post: postForAnalysis,
           url: effectiveUrl,
           platform: "LinkedIn",
           position,
@@ -210,6 +229,7 @@ export default function CommentPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Comment Intelligence could not complete the analysis.");
     } finally {
+      setOcrProgress("");
       setLoading(false);
     }
   }
@@ -385,7 +405,7 @@ export default function CommentPage() {
                   <div className="flex flex-wrap items-center gap-2 border-t border-neutral-100 px-4 py-3">
                     <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const file = e.target.files?.[0]; if (file) void prepareImage(file); }} />
                     <button type="button" onClick={() => fileInputRef.current?.click()} className="border border-neutral-300 px-3 py-2 text-xs font-semibold hover:border-neutral-900">Add image</button>
-                    <span className="text-[11px] text-neutral-400">Paste or add a screenshot, then extract and review the text before generating comments.</span>
+                    <span className="text-[11px] text-neutral-500">OCR runs in your browser. Generate comments reads the screenshot locally, then sends extracted text for analysis; the image itself is not uploaded.</span>
                     {sourceUrl && <span className="w-full truncate text-xs text-neutral-500"><strong>Link detected:</strong> {sourceUrl}</span>}
                   </div>
                   {imageDataUrl && (
@@ -433,7 +453,7 @@ export default function CommentPage() {
                 <div className="mt-4 flex gap-2">
                   <button type="button" onClick={resetComposer} disabled={loading} className="border border-neutral-300 bg-white px-4 py-3 text-xs font-semibold hover:border-neutral-900 disabled:opacity-50">Reset</button>
                   <button type="button" disabled={loading} onClick={() => void generate()} className="flex-1 bg-neutral-900 px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
-                    {loading ? "Understanding the post and finding real response opportunities…" : "Generate comments"}
+                    {loading ? ocrProgress || "Understanding the post and finding real response opportunities…" : "Generate comments"}
                   </button>
                 </div>
               </div>

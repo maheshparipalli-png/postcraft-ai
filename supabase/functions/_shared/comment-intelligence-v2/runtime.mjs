@@ -45,6 +45,7 @@ export async function runCommentIntelligenceV2({
   }
 
   const candidates = [];
+  let candidateFailures = 0;
   const limit = Math.min(Math.max(maxCandidates, 1), 8);
 
   for (const opportunity of opportunities.slice(0, limit)) {
@@ -53,7 +54,7 @@ export async function runCommentIntelligenceV2({
         buildCandidatePrompt({ source, analysis, opportunity, voice, position, style, length })
       );
       const candidateText = typeof draftRaw?.commentText === 'string' ? draftRaw.commentText.trim() : '';
-      if (!candidateText) continue;
+      if (!candidateText) throw new Error('AI returned an empty comment candidate.');
 
       const criticRaw = await llmJson(
         buildCriticPrompt({ source, analysis, opportunity, candidate: candidateText, voice })
@@ -68,8 +69,13 @@ export async function runCommentIntelligenceV2({
         rank_score: rankQuality(quality)
       });
     } catch (error) {
+      candidateFailures++;
       console.error('Comment Intelligence V2 candidate failed:', error instanceof Error ? error.message : error);
     }
+  }
+
+  if (!candidates.length && candidateFailures > 0) {
+    throw new Error('The AI service is temporarily unavailable and could not draft or review any comment candidates. Please retry shortly.');
   }
 
   const ranked = candidates

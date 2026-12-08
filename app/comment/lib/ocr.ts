@@ -26,10 +26,17 @@ export async function recognizeScreenshot(image:string|File,onProgress:(status:s
     }});
     if(expired){await worker.terminate();throw new Error("Recognition timed out.");}
     await worker.setParameters({tessedit_pageseg_mode:engine.PSM.AUTO});
-    const {data}=await worker.recognize(image);
-    const text=data.text.replace(/\r\n/g,"\n").trim();
+    const {data}=await worker.recognize(image,{}, {text:true,blocks:true});
+    const confidentLines=data.blocks?.flatMap(block=>block.paragraphs.flatMap(paragraph=>paragraph.lines))
+      .filter(line=>line.text.trim()&&line.confidence>=60)??[];
+    const text=(confidentLines.length
+      ?confidentLines.map(line=>line.text.trim()).join("\n")
+      :data.text).replace(/\r\n/g,"\n").trim();
     if(text.length<12)throw new Error("No readable post text was found. Try a clearer screenshot or a closer crop.");
-    return {text:text.slice(0,12000),confidence:Math.round(data.confidence)};
+    const confidence=confidentLines.length
+      ?Math.round(confidentLines.reduce((total,line)=>total+line.confidence,0)/confidentLines.length)
+      :Math.round(data.confidence);
+    return {text:text.slice(0,12000),confidence};
   };
   try{
     return await Promise.race([work(),new Promise<never>((_,reject)=>{timer=setTimeout(()=>{expired=true;reject(new Error("Screenshot recognition timed out. Try a smaller crop."));},90000);})]);

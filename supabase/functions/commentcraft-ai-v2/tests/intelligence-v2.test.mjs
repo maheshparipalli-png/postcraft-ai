@@ -21,6 +21,21 @@ describe('Comment Intelligence V2 runtime', () => {
     assert.match(result.message, /No strong response opportunity/);
   });
 
+  it('surfaces total candidate-provider failure instead of claiming the post has no response opportunity', async () => {
+    let call = 0;
+    const llmJson = async () => {
+      call++;
+      if (call === 1) return { postType: 'business-insight', postTypeConfidence: 0.9, coreMessage: 'A practical team change.' };
+      if (call === 2) return { opportunities: [{ type: 'extend', target: 'review overhead', contribution: 'Suggest a way to measure the added review work.', rationale: 'Offers a practical next step.', confidence: 0.9 }] };
+      throw new Error('The model is temporarily unavailable.');
+    };
+
+    await assert.rejects(
+      runCommentIntelligenceV2({ source: 'A team reduced release time by changing its review process.', llmJson }),
+      /AI service is temporarily unavailable/,
+    );
+  });
+
   it('preserves Unicode punctuation and emoji in generated comment text', async () => {
     const comment = 'It’s useful—especially when teams use “clear guardrails.” 🚀';
     const result = await runCommentIntelligenceV2({
