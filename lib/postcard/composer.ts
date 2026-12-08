@@ -98,6 +98,15 @@ export function normalizeHandoff(value: unknown, id: string, now = new Date().to
       headline: string(raw.headline, 500) || title, points: validFactualInput || authorVisual ? points : [],
       takeaway: validFactualInput || authorVisual ? string(raw.closing, 500) : "",
       altText: "", reviewed: false, sourceLabel },
+    ...((raw.carouselFormat === "explainer" || raw.carouselFormat === "news-insight" || raw.carouselFormat === "short-story") ? {
+      carousel: {
+        enabled: false,
+        documentTitle: title || "LinkedIn carousel",
+        slides: [],
+        format: raw.carouselFormat,
+        ...((raw.carouselTemplate === "editorial" || raw.carouselTemplate === "infographic" || raw.carouselTemplate === "illustrated") ? { template: raw.carouselTemplate } : {}),
+      },
+    } : {}),
     appendSource: false, evidenceReviewed: false, status: "draft", updatedAt: now,
   };
 }

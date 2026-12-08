@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { carouselAccentColors, carouselFormats, carouselTemplates } from "@/lib/postcard/carousel-templates";
@@ -26,7 +26,7 @@ function withDeadline<T>(promise: Promise<T>, milliseconds: number, message: str
   return Promise.race([promise, new Promise<T>((_, reject) => { timer = setTimeout(() => reject(new Error(message)), milliseconds); })]).finally(() => clearTimeout(timer!));
 }
 
-export default function CarouselStudio({ importId, draftId }: { importId: string; draftId: string }) {
+export default function CarouselStudio({ importId, draftId, autoBuild = false }: { importId: string; draftId: string; autoBuild?: boolean }) {
   const router = useRouter();
   const [userId, setUserId] = useState("");
   const [tab, setTab] = useState<Tab>("create");
@@ -43,6 +43,7 @@ export default function CarouselStudio({ importId, draftId }: { importId: string
   const [favorites, setFavorites] = useState<string[]>([]);
   const [localDrafts, setLocalDrafts] = useState<ComposerDraft[]>([]);
   const [accountDrafts, setAccountDrafts] = useState<{ id: string; title: string; revision: number; updatedAt: string }[]>([]);
+  const autoBuildStarted = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -122,6 +123,12 @@ export default function CarouselStudio({ importId, draftId }: { importId: string
     } catch (error) { setMessage(error instanceof Error ? error.message : "Carousel generation failed."); }
     finally { setBusy(""); }
   }
+
+  useEffect(() => {
+    if (!autoBuild || autoBuildStarted.current || loading || !draft || draft.origin !== "carousel-ideas" || commentary.trim().length < 40 || busy) return;
+    autoBuildStarted.current = true;
+    void buildCarousel();
+  }, [autoBuild, loading, draft, commentary, busy]);
 
   function selectFormat(value: CarouselFormat) {
     setFormat(value);

@@ -12,7 +12,7 @@ export function sendToCarouselStudio(payload: Record<string, unknown>) {
   const draft = normalizeHandoff(payload, id);
   if (!draft) throw new Error("No content was available to send to Carousel Studio.");
   window.sessionStorage.setItem("postcraft-v2-handoff:" + id, JSON.stringify(draft));
-  return "/carousels?import=" + encodeURIComponent(id);
+  return "/carousels?import=" + encodeURIComponent(id) + (payload.autoBuildCarousel === true ? "&build=1" : "");
 }
 export function readPostCardHandoff(id: string): ComposerDraft | null {
   if (!/^[a-zA-Z0-9-]{1,100}$/.test(id)) return null;

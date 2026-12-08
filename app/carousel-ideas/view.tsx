@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendToCarouselStudio } from "@/lib/postcard/handoff";
+import { carouselFormatScore, type CarouselIdeaFormat } from "@/lib/postcard/carousel-ideas";
 
 type Format = "all" | "process" | "event" | "story" | "data";
 type Candidate = {
@@ -27,29 +28,14 @@ const formats: { id: Format; label: string; description: string }[] = [
   { id: "data", label: "Data & comparisons", description: "Numbers, benchmarks or comparisons that can be explained with a source." },
 ];
 
-const patterns: Record<Exclude<Format, "all">, RegExp> = {
-  process: /\b(how to|steps?|framework|process|checklist|guide|playbook|method|workflow|principles?)\b/i,
-  event: /\b(acquisition|launch|layoff|partnership|expansion|restructur|investment|funding|company|business|market|strategy|decision|announced|event)\b/i,
-  story: /\b(founder|leader|team|employee|customer|career|journey|turned|after|when|decision|story|built|failed|succeeded)\b/i,
-  data: /\b(data|percent|%|study|survey|report|benchmark|compared|comparison|versus|\bvs\b|growth|revenue|users|million|billion|\d+(?:\.\d+)?\s?(?:%|percent|x|million|billion))\b/i,
-};
-
-function formatScore(candidate: Candidate, format: Exclude<Format, "all">) {
-  const text = `${candidate.title} ${candidate.summary} ${candidate.why || ""}`;
-  let score = patterns[format].test(text) ? 2 : 0;
-  if (format === "event" && candidate.origin === "discover") score += 1;
-  if (format === "story" && /story|people|leadership|culture/i.test(candidate.category || "")) score += 1;
-  if (format === "process" && /how|framework|management|leadership|technology/i.test(candidate.category || "")) score += 1;
-  if (format === "data" && /technology|business|finance|market/i.test(candidate.category || "")) score += 1;
-  if (candidate.url) score += 1;
-  if (candidate.summary.trim().length >= 180) score += 1;
-  return score;
-}
-
 function displayDate(value: string | null) {
   if (!value) return "Date unavailable";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+function scoreCandidate(item: Candidate, format: CarouselIdeaFormat) {
+  return carouselFormatScore({ ...item, summary: [item.summary, item.why].filter(Boolean).join("\n\n") }, format);
 }
 
 export default function CarouselIdeas() {
@@ -107,7 +93,7 @@ export default function CarouselIdeas() {
 
   const visibleIdeas = useMemo(() => {
     if (format === "all") return ideas.slice(0, 18);
-    const ranked = ideas.map((item) => ({ item, score: formatScore(item, format) }))
+    const ranked = ideas.map((item) => ({ item, score: scoreCandidate(item, format) }))
       .filter((entry) => entry.score >= 3)
       .sort((a, b) => b.score - a.score || (b.item.opportunity?.score || 0) - (a.item.opportunity?.score || 0));
     return ranked.slice(0, 12).map(({ item }) => item);
@@ -115,10 +101,16 @@ export default function CarouselIdeas() {
 
   function openStudio(item: Candidate) {
     const sourceSummary = [item.summary, item.why].filter(Boolean).join("\n\n");
+    const score = (value: CarouselIdeaFormat) => scoreCandidate(item, value);
+    const inferredFormat: CarouselIdeaFormat = (["event", "story", "data"] as CarouselIdeaFormat[])
+      .reduce((best, candidate) => score(candidate) > score(best) ? candidate : best, "process");
+    const chosenFormat = format === "all" ? inferredFormat : format;
+    const carouselFormat = chosenFormat === "story" ? "short-story" : chosenFormat === "event" ? "news-insight" : "explainer";
     router.push(sendToCarouselStudio({
       headline: item.title, body: sourceSummary, source: item.source, sourceTitle: item.title,
-      sourceUrl: item.url, sourceSummary, origin: item.origin === "discover" ? "discover" : "idea-radar",
-      ideaId: item.id, ideaCategory: item.category, template: "story",
+      sourceUrl: item.url, sourceSummary, origin: "carousel-ideas", autoBuildCarousel: true,
+      ideaId: item.id, ideaCategory: item.category, carouselFormat,
+      carouselTemplate: chosenFormat === "data" ? "infographic" : "editorial",
     }));
   }
 
@@ -153,9 +145,10 @@ export default function CarouselIdeas() {
           <h3 className="mt-3 font-serif text-2xl leading-snug text-neutral-950">{item.title}</h3>
           <p className="mt-2 text-xs text-neutral-500">Published {displayDate(item.publishedAt)}</p>
           <p className="mt-4 whitespace-pre-line text-[15px] leading-7 text-neutral-700">{item.summary || "No summary is available yet. Review the source before building a carousel."}</p>
+          {item.why && <p className="mt-4 text-sm leading-6 text-neutral-600">{item.why}</p>}
           <div className="mt-auto flex flex-wrap items-center gap-4 pt-6">
             {item.url && <a href={item.url} target="_blank" rel="noreferrer" className="font-medium text-neutral-800 underline underline-offset-4">Review source ↗</a>}
-            <button type="button" onClick={() => openStudio(item)} disabled={item.summary.trim().length < 40} title={item.summary.trim().length < 40 ? "This item needs more source detail before it can be handed to the carousel builder." : undefined} className="rounded-full bg-emerald-800 px-5 py-3 font-semibold text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50">Create carousel →</button>
+            <button type="button" onClick={() => openStudio(item)} disabled={[item.summary, item.why].join("\n\n").trim().length < 40} title={[item.summary, item.why].join("\n\n").trim().length < 40 ? "This item needs more source detail before it can be turned into a carousel." : undefined} className="rounded-full bg-emerald-800 px-5 py-3 font-semibold text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50">Create carousel →</button>
           </div>
         </article>)}
       </div>}
