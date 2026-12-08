@@ -13,6 +13,7 @@ import {
   buildCriticPrompt
 } from './prompts.mjs';
 import { QUALITY_DIMENSIONS } from './types.mjs';
+import { draftingContract, reviewContract } from './response-contracts.mjs';
 
 const STOP_WORDS = new Set('a an the and or but if for in on of to from with as by at is are be was were been it its this that these those can could would should will may might not we you they our your their i me also more'.split(' '));
 const contentWords = text => new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter(word => !STOP_WORDS.has(word)));
@@ -78,7 +79,7 @@ export async function runBatchedCommentIntelligenceV2({ source, llmJson, voice =
     '{"analysis":{"postType":"news-or-reaction","postTypeConfidence":0.9,"coreMessage":"...","authorIntent":"...","emotionalTone":"...","keyClaims":["..."],"supportingDetails":["..."],"openQuestions":["..."]},"drafts":[{"opportunity":{"type":"practical-implication","target":"...","contribution":"...","rationale":"...","confidence":0.9},"commentText":"...","whyItWorks":"..."}],"noStrongOpportunity":false}',
     'When referring to accessibility or disability, never infer the specific impairment, physical ability or assistive controls a named person needs. Propose customizable options or co-design with users instead of assuming a particular adaptation suits them. Avoid guarantees of outcomes, including unverified claims that a proposal ensures safety, prevents costs or improves results. Use conditional wording when discussing potential benefits. Never invent anecdotes, credentials, quotes, numbers, evidence or firsthand experience. Distinguish facts from opinions and suggestions. Only use an empty drafts array and noStrongOpportunity=true if there is truly no meaningful response. Keep analysis and rationales concise.',
     `SOURCE: ${JSON.stringify(source)}`, `VOICE: ${JSON.stringify(voice)}`
-  ].join('\n'), result => Boolean(result?.analysis?.coreMessage) && Array.isArray(result?.drafts) && (readDrafts(result).length > 0 || (result.drafts.length === 0 && result.noStrongOpportunity === true)));
+  ].join('\n'), result => Boolean(result?.analysis?.coreMessage) && Array.isArray(result?.drafts) && (readDrafts(result).length > 0 || (result.drafts.length === 0 && result.noStrongOpportunity === true)), draftingContract);
   const analysis = normalizeSourceAnalysis(generated?.analysis);
   if (!analysis.coreMessage || !Array.isArray(generated?.drafts)) throw new Error('AI service temporarily unavailable: incomplete drafting response.');
   const drafts = readDrafts(generated);
@@ -102,7 +103,7 @@ export async function runBatchedCommentIntelligenceV2({ source, llmJson, voice =
       'Return JSON only: {"assessments":[{"id":1,"sourceRelevance":9,"specificity":8,"novelty":8,"humanFeel":9,"conversationValue":8,"voiceFit":8,"factualSafety":10,"aiPatternRisk":1,"overall":9,"verdict":"keep","duplicateOf":null,"reasons":["..."]}]}',
       `SOURCE: ${JSON.stringify(source)}`, `POSITION: ${position}`, `STYLE: ${style}`, `LENGTH: ${length}`, `VOICE: ${JSON.stringify(voice)}`,
       `CANDIDATES: ${JSON.stringify(drafts.map((draft, index) => ({ id: index + 1, ...draft })))}`
-    ].join('\n'), completeReview);
+    ].join('\n'), completeReview, reviewContract(drafts.length));
     const byId = reviewRows(reviewed);
     if (drafts.some((_, index) => !byId.has(index + 1))) throw new Error('AI service temporarily unavailable: incomplete quality review.');
     candidates = drafts.map((draft, index) => {

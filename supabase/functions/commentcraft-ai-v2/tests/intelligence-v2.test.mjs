@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { runCommentIntelligenceV2, runBatchedCommentIntelligenceV2 } from '../../_shared/comment-intelligence-v2/runtime.mjs';
+import { CommentProviderError, createRecoveryLlm, publicFailure, classifyHttpFailure } from '../../_shared/comment-intelligence-v2/provider-recovery.mjs';
+import { draftingContract, reviewContract } from '../../_shared/comment-intelligence-v2/response-contracts.mjs';
 
 function fakeLLM(responses) {
   let index = 0;
@@ -84,6 +86,45 @@ describe('Comment Intelligence V2 runtime', () => {
     assert.equal(result.comments.length, 1);
     assert.equal(result.comments[0].comment_text.startsWith('The interesting part'), true);
     assert.ok(result.comments[0].rank_score > 8);
+  });
+});
+
+describe('CommentCraft provider recovery',()=>{
+  const valid = value=>value?.valid===true;
+  const failure = kind=>new CommentProviderError(kind,kind);
+  it('routes around overload and malformed output and uses the successful model for review',async()=>{
+    const called=[];
+    const routes=[
+      {id:'primary',run:async()=>{called.push('primary');throw failure('overloaded');}},
+      {id:'gateway',run:async()=>{called.push('gateway');return {}; }},
+      {id:'alternate',run:async(_,options)=>{called.push(`alternate:${options.contract.stage}`);return {valid:true};}},
+    ];
+    const llm=createRecoveryLlm({routes});
+    assert.deepEqual(await llm('draft',valid,draftingContract),{valid:true});
+    assert.deepEqual(await llm('review',valid,reviewContract(1)),{valid:true});
+    assert.deepEqual(called,['primary','gateway','alternate:drafting','alternate:review']);
+  });
+  it('makes one targeted formatting retry after alternate routes fail',async()=>{
+    const attempts=[];
+    const llm=createRecoveryLlm({routes:[{id:'gateway',run:async(_,options)=>{attempts.push(options.repair);return options.repair?{valid:true}:{};}}]});
+    assert.deepEqual(await llm('draft',valid,draftingContract),{valid:true});
+    assert.deepEqual(attempts,[false,true]);
+  });
+  it('reports invalid output accurately when the primary was overloaded',async()=>{
+    const llm=createRecoveryLlm({routes:[{id:'primary',run:async()=>{throw failure('overloaded');}},{id:'gateway',run:async()=>({})}]});
+    await assert.rejects(llm('draft',valid,draftingContract),error=>{
+      assert.equal(error.kind,'invalid_response'); assert.equal(publicFailure(error).status,502);assert.match(publicFailure(error).message,/incomplete response/); return true;
+    });
+  });
+  it('does not start another attempt when the stage budget expires',async()=>{
+    let clock=0,calls=0;
+    const llm=createRecoveryLlm({now:()=>clock,budgetMs:4000,stageBudgetMs:3000,routes:[{id:'slow',run:async()=>{calls++;clock+=3100;throw failure('timeout');}},{id:'other',run:async()=>{calls++;return {valid:true};}}]});
+    await assert.rejects(llm('draft',valid,draftingContract),error=>error.kind==='timeout');assert.equal(calls,1);
+  });
+  it('separates timeout, overload, quota, configuration, and format errors',()=>{
+    for(const [status,kind,expected] of [[504,'timeout',504],[503,'overloaded',503],[429,'rate_limited',429],[401,'not_configured',503],[400,'invalid_response',502]]){
+      assert.equal(classifyHttpFailure(status),kind);assert.equal(publicFailure(failure(kind)).status,expected);
+    }
   });
 });
 

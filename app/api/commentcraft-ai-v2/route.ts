@@ -77,8 +77,10 @@ export async function POST(request: Request) {
       const stage = ["request_validation", "source_fetch", "image_extraction", "comment_intelligence"].includes(String(payload.stage))
         ? String(payload.stage)
         : undefined;
+      const errorCode = ["invalid_response", "overloaded", "timeout", "rate_limited", "not_configured", "unavailable"].includes(String(payload.error_code))
+        ? String(payload.error_code) : undefined;
       return NextResponse.json(
-        { error, ...(requestId ? { requestId } : {}), ...(stage ? { stage } : {}) },
+        { error, ...(requestId ? { requestId } : {}), ...(stage ? { stage } : {}), ...(errorCode ? { errorCode } : {}) },
         { status: response.status, headers: requestId ? { "X-Request-ID": requestId } : undefined },
       );
     }
@@ -94,6 +96,9 @@ export async function POST(request: Request) {
     if(error instanceof CommentInputError) return NextResponse.json({error:error.message},{status:422});
     const requestId = crypto.randomUUID();
     console.error("Comment Intelligence V2 request failed:", { requestId, error: error instanceof Error ? error.message : "Unknown error" });
+    if(error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+      return NextResponse.json({error:"The AI did not finish within the time limit. Your source is unchanged. Please try generating again.",errorCode:"timeout",requestId},{status:504,headers:{"X-Request-ID":requestId}});
+    }
     if(isAIProviderError(error)) {
       return NextResponse.json(
         { error: userFacingAIError(error), requestId },
