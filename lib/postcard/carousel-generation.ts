@@ -2,6 +2,49 @@ import type { CarouselSlide } from "./composer.ts";
 
 export type CarouselGeneration = { documentTitle: string; slides: CarouselSlide[] };
 
+const normalize = (value: string) => value.toLowerCase().replace(/(?<=\d),(?=\d)/g, "").replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+
+/** Returns source-grounding problems that can be checked without another model call. */
+export function findCarouselGroundingIssues(generated: CarouselGeneration, source: string): string[] {
+  const text = normalize(generated.slides.map(slide => `${slide.title}. ${slide.body}`).join(" "));
+  const sourceText = normalize(source);
+  const issues: string[] = [];
+
+  // Don't strengthen an approximate or bounded source amount into a higher claim.
+  const amountPattern = /\b(almost|nearly|about|around|approximately|up to|at least|more than|over|under|less than)\s+([\d,]+(?:\.\d+)?)\s*(m|million|b|billion|k|thousand)?\b/g;
+  for (const match of sourceText.matchAll(amountPattern)) {
+    const qualifier = match[1];
+    const amount = match[2].replaceAll(",", "");
+    const unit = match[3] ?? "";
+    const sourceQualifier = [qualifier, amount, unit].filter(Boolean).join(" ");
+    const strongerQualifiers = qualifier === "almost" || qualifier === "nearly" || qualifier === "about" || qualifier === "around" || qualifier === "approximately"
+      ? ["over", "more than", "exceeded", "at least"]
+      : qualifier === "up to" ? ["more than", "over", "exceeded"]
+      : qualifier === "under" || qualifier === "less than" ? ["over", "more than", "at least"]
+      : [];
+    for (const stronger of strongerQualifiers) {
+      const pattern = new RegExp(`\\b${stronger.replaceAll(" ", "\\s+")}\\s+${amount.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}(?:\\s+${unit})?\\b`);
+      if (pattern.test(text)) {
+        issues.push(`The source says “${sourceQualifier}”; the draft strengthens it to “${stronger} ${amount}”. Preserve the source qualifier.`);
+        break;
+      }
+    }
+  }
+
+  const sourceIsPrecautionary = /\b(routine precautionary|precautionary measure|not a warning of power cuts|no risk of power cuts|not an emergency)\b/.test(sourceText);
+  if (sourceIsPrecautionary && /\b(emergency|crisis|blackout|power cuts?)\b/.test(text)) {
+    // Allow a clearly negated phrase such as “not a blackout warning”.
+    const claims = text.match(/\b(?:emergency|crisis|blackout|power cuts?)\b/g) ?? [];
+    const hasAffirmativeEscalation = claims.some(term => {
+      const index = text.indexOf(term);
+      const prefix = text.slice(Math.max(0, index - 32), index);
+      return !/\b(not|no|without|avoid|doesn t|isn t|is not)\s+(?:a\s+)?(?:\w+\s+){0,2}$/.test(prefix);
+    });
+    if (hasAffirmativeEscalation) issues.push("The source describes a routine precaution, not an emergency. Remove crisis or emergency framing and state the operational context neutrally.");
+  }
+  return issues;
+}
+
 export function validateCarouselGeneration(value: unknown, createId: () => string): CarouselGeneration | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const generated = value as Record<string, unknown>;
