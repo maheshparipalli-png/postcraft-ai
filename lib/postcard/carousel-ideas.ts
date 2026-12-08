@@ -12,12 +12,10 @@ export function carouselFormatScore(candidate: CarouselIdeaCandidate, format: Ca
   const text = `${candidate.title} ${candidate.summary}`;
   let score = patterns[format].test(text) ? 2 : 0;
   if (format === "story") {
-    const narrativeEvidence = [
-      /\b(founder|employee|customer|engineer|athlete|worker|person|team|family|community|company)\b/i,
-      patterns.story,
-      /\b(eventually|ultimately|result(?:ed)? in|led to|milestone|breakthrough|became|went on to|outcome|afterward)\b/i,
-    ].filter(pattern => pattern.test(text)).length;
-    score = narrativeEvidence >= 2 ? 2 : 0;
+    const subject = /\b(founder|employee|customer|engineer|athlete|worker|person|team|family|community|company)\b/i.test(text);
+    const transition = patterns.story.test(text);
+    const outcome = /\b(eventually|ultimately|result(?:ed)? in|led to|milestone|breakthrough|became|went on to|outcome|afterward)\b/i.test(text);
+    score = transition && (subject || outcome) ? 2 : 0;
   }
   if (format === "event" && candidate.source === "Discover") score += 1;
   if (candidate.url) score += 1;
