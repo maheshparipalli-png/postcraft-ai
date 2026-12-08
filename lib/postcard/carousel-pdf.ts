@@ -15,7 +15,7 @@ function wrap(value: string, max: number, maxLines: number) {
   return lines;
 }
 
-export function carouselSlideSvg(slide: CarouselSlide, index: number, total: number, theme: { template?: string; accentColor?: string } = {}) {
+export function carouselSlideSvg(slide: CarouselSlide, index: number, total: number, theme: { template?: string; accentColor?: string; imageDataUrl?: string } = {}) {
   const cover = slide.role === "cover", takeaway = slide.role === "takeaway";
   const template = theme.template || "editorial";
   const accentColor = /^#[0-9a-f]{6}$/i.test(theme.accentColor || "") ? theme.accentColor! : "#175c49";
@@ -34,7 +34,24 @@ export function carouselSlideSvg(slide: CarouselSlide, index: number, total: num
   const illustratedFrame = "";
   const roleLabel = slide.role === "cover" ? "THE IDEA" : slide.role === "takeaway" ? "TAKEAWAY" : slide.role === "story" ? "THE STORY" : "KEY INSIGHT";
   const barWidth = Math.round(888 * ((index + 1) / total));
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="${bg}"/>${illustratedFrame}${illustration}${infographic}<circle cx="1015" cy="110" r="175" fill="${accent}" opacity=".09"/><rect x="96" y="104" width="60" height="8" rx="4" fill="${accent}"/><text x="96" y="166" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="4" fill="${template === "illustrated" && cover ? "#ffffff" : accent}">${roleLabel}</text>${titleSvg}${bodySvg}<rect x="96" y="1192" width="888" height="5" rx="2.5" fill="${cover ? "#ffffff" : "#d7ded8"}" opacity=".35"/><rect x="96" y="1192" width="${barWidth}" height="5" rx="2.5" fill="${accent}"/><text x="96" y="1250" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="600" fill="${cover ? "#dce9e0" : "#657269"}">POSTCRAFT</text><text x="984" y="1250" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="600" fill="${cover ? "#dce9e0" : "#657269"}">${index + 1} / ${total}</text></svg>`;
+  const rawImage = theme.imageDataUrl || slide.imageUrl || "";
+  const safeImage = /^https:\/\//i.test(rawImage) || /^data:image\/(?:png|jpeg|webp);base64,/i.test(rawImage) ? escapeXml(rawImage) : "";
+  const generatedArtwork = safeImage ? `<rect x="96" y="194" width="888" height="188" rx="24" fill="#102319"/><image href="${safeImage}" x="96" y="194" width="888" height="188" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${escapeXml(slide.imageAltText || "Illustrative editorial artwork")}"/><rect x="112" y="338" width="220" height="28" rx="14" fill="#102319" opacity=".82"/><text x="126" y="358" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" letter-spacing="1.5" fill="#ffffff">ILLUSTRATIVE ART</text>` : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="${bg}"/>${illustratedFrame}${illustration}${infographic}<circle cx="1015" cy="110" r="175" fill="${accent}" opacity=".09"/><rect x="96" y="104" width="60" height="8" rx="4" fill="${accent}"/><text x="96" y="166" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" letter-spacing="4" fill="${template === "illustrated" && cover ? "#ffffff" : accent}">${roleLabel}</text>${generatedArtwork}${titleSvg}${bodySvg}<rect x="96" y="1192" width="888" height="5" rx="2.5" fill="${cover ? "#ffffff" : "#d7ded8"}" opacity=".35"/><rect x="96" y="1192" width="${barWidth}" height="5" rx="2.5" fill="${accent}"/><text x="96" y="1250" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="600" fill="${cover ? "#dce9e0" : "#657269"}">POSTCRAFT</text><text x="984" y="1250" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="600" fill="${cover ? "#dce9e0" : "#657269"}">${index + 1} / ${total}</text></svg>`;
+}
+
+async function imageAsDataUrl(url: string) {
+  if (!/^https:\/\//i.test(url)) throw new Error("Carousel artwork must use a secure image URL.");
+  const response = await fetch(url, { mode: "cors", credentials: "omit", cache: "no-store" });
+  if (!response.ok) throw new Error("Could not load generated artwork for PDF export.");
+  const blob = await response.blob();
+  if (!/^image\/(?:png|jpeg|webp)$/.test(blob.type) || blob.size > 5 * 1024 * 1024) throw new Error("Artwork must be a PNG, JPEG, or WebP under 5 MB.");
+  return await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Could not prepare artwork for the PDF."));
+    reader.onerror = () => reject(new Error("Could not prepare artwork for the PDF."));
+    reader.readAsDataURL(blob);
+  });
 }
 
 function svgToPng(svg: string) {
@@ -62,7 +79,8 @@ export async function renderCarouselPdf(carousel: CarouselDocument) {
   pdf.setTitle(carousel.documentTitle.slice(0, 200));
   pdf.setProducer("PostCraft LinkedIn Carousel");
   for (const [index, slide] of carousel.slides.entries()) {
-    const png = await svgToPng(carouselSlideSvg(slide, index, carousel.slides.length, { template: carousel.template, accentColor: carousel.accentColor }));
+    const imageDataUrl = slide.imageUrl ? await imageAsDataUrl(slide.imageUrl) : undefined;
+    const png = await svgToPng(carouselSlideSvg(slide, index, carousel.slides.length, { template: carousel.template, accentColor: carousel.accentColor, imageDataUrl }));
     const image = await pdf.embedPng(png);
     const page = pdf.addPage([612, 765]);
     page.drawImage(image, { x: 0, y: 0, width: 612, height: 765 });
