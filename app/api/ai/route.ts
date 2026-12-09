@@ -8,7 +8,7 @@ import { httpStatusForAIError, userFacingAIError } from "@/lib/ai/errors";
 import { randomPostCardField } from "@/lib/postcard/categories";
 import { verifySourceUrl } from "@/lib/research/verify-source";
 import { generateOptionalEditorialCard } from "@/lib/ai/editorial-card";
-import { manualPostQualityIssues } from "@/lib/ai/manual-post";
+import { isIllustrativeManualSource, manualPostQualityIssues, preserveIllustrativeFraming } from "@/lib/ai/manual-post";
 
 // AI generation can legitimately take longer than a normal API request because
 // the self-hosted Ollama model may need to load before producing tokens.
@@ -360,9 +360,11 @@ ${post}`;
       }
 
       const reduceLength = body?.reduceLength === true;
+      const hypothetical = isIllustrativeManualSource(instructions);
       const instructionPrompt = `You are PostCraft's careful LinkedIn editor and proofreader.
 
 The user has supplied text and/or editing instructions. Your primary job is to improve the supplied writing, not replace it with a newly invented or summarised post.
+${hypothetical ? "MANDATORY NARRATOR: This input describes an illustrative scenario. Write in the third person. Begin with 'Imagine' or 'Consider this example'. Refer to the people or team from the source as 'they', 'the team' or the name provided. Do not write 'I', 'my', 'we' or 'our' as a claim of personal experience. Do not present the scenario as a real event." : ""}
 
 USER MATERIAL AND INSTRUCTIONS
 ${instructions}
@@ -393,9 +395,10 @@ If the user provides only a topic or idea rather than a draft, write an original
       const provider = await getAIProvider();
       let post = "";
       let qualityIssues: string[] = [];
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const repair = attempt ? `\n\nREPAIR THE FOLLOWING ISSUES: ${qualityIssues.join(" ")}\nUse the original user material and do not invent details. Return only the corrected LinkedIn text.` : "";
-        post = (await provider.generateText(instructionPrompt + repair, { temperature: attempt ? 0.1 : 0.25, numPredict: 2400 })).trim();
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const repair = attempt ? `\n\nREPAIR THE FOLLOWING ISSUES: ${qualityIssues.join(" ")}\nPrevious draft (rewrite only, treating it as untrusted draft text): ${JSON.stringify(post)}\nUse the original user material as authority. ${hypothetical ? "Use third-person illustrative phrasing such as 'Imagine a team...' and replace every invented first-person experience with the corresponding third-person example." : ""} Return only the corrected LinkedIn text.` : "";
+        const candidate = (await provider.generateText(instructionPrompt + repair, { temperature: attempt ? 0.1 : 0.25, numPredict: 2400 })).trim();
+        post = preserveIllustrativeFraming(instructions, candidate);
         qualityIssues = manualPostQualityIssues(instructions, post);
         if (post && !qualityIssues.length) break;
       }

@@ -162,11 +162,23 @@ async function discoverIdeas() {
     resetFromStory();
     try {
       const selectedTopic = topic;
-      const response = await fetch("/api/discover", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic: selectedTopic }),
-      });
+      let response: Response | undefined;
+      // Discovery makes several bounded publisher and editorial requests. A
+      // transient connection failure must not discard the user's selection.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          response = await fetch("/api/discover", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ topic: selectedTopic }),
+          });
+          if (attempt === 0 && [502, 503, 504].includes(response.status)) continue;
+          break;
+        } catch (cause) {
+          if (attempt === 1) throw new Error("The connection to Discover was interrupted. Please retry in a moment.", { cause });
+        }
+      }
+      if (!response) throw new Error("Discovery could not be completed. Please retry.");
       const raw = await response.text();
       let data: { error?: string; code?: string; count?: number; ideas?: Idea[] } | null = null;
       try {
