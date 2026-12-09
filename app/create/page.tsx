@@ -22,6 +22,7 @@ export default function CreatePostPage() {
   const [profile, setProfile] = useState<Profile>({ name: "Your name", headline: "LinkedIn member", photo: null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -33,6 +34,7 @@ export default function CreatePostPage() {
     }
     setBusy(true);
     setError("");
+    setNotice("");
     setCopied(false);
     setPost("");
     try {
@@ -46,6 +48,7 @@ export default function CreatePostPage() {
         throw new Error(data?.error || "PostCraft could not format this LinkedIn post.");
       }
       setPost(data.post.trim());
+      setNotice(typeof data.notice === "string" ? data.notice : "");
       setPreviewExpanded(false);
       void loadProfile();
     } catch (cause) {
@@ -119,6 +122,7 @@ export default function CreatePostPage() {
         </section>
 
         {error && <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
+        {notice && <div role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{notice}</div>}
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.94fr)]">
           <section className="rounded-2xl border border-[#dedbd3] bg-white p-5 shadow-sm dark:border-white/10 dark:bg-neutral-900 sm:p-6">

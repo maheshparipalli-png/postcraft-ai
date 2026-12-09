@@ -12,6 +12,21 @@ export function preserveIllustrativeFraming(source: string, post: string) {
   return `Consider this illustrative example:\n\n${post.trim()}`;
 }
 
+/** A narrowly scoped, source-preserving recovery for an explicitly labelled,
+ * complete example. Never substitute generic content for a topic or request. */
+export function sourcePreservedIllustrativePost(source: string) {
+  const labelled = source.trim().match(/^(?:illustrative (?:scenario|example|story)|hypothetical (?:scenario|example|story)|fictional (?:scenario|example|story))\s*:\s*([\s\S]+)$/i);
+  if (!labelled) return "";
+  const narrative = labelled[1].trim().split(/(?<=[.!?])\s+/);
+  // Strip only trailing directions to the writing tool; keep the source story.
+  while (narrative.length && /^(?:please\s+)?(?:discuss|write|draft|format|make|avoid|do not|don't|include|keep|create)\b.*\b(?:linkedin|post|draft|without inventing|tone|word count|personal claims|unsupported facts)\b/i.test(narrative.at(-1) || "")) narrative.pop();
+  const text = narrative.join(" ").trim();
+  if (narrative.length < 2 || text.length < 120 || personalClaim.test(text)) return "";
+  const paragraphs = narrative.flatMap((sentence, index) => index % 2 === 0 ? [narrative.slice(index, index + 2).join(" ").replace(/^\p{Ll}/u, value => value.toUpperCase())] : []);
+  const clean = preserveIllustrativeFraming(source, paragraphs.join("\n\n"));
+  return manualPostQualityIssues(source, clean).length ? "" : clean;
+}
+
 export function manualPostQualityIssues(source: string, post: string) {
   const issues = publicationTextQualityIssues(post);
   if (post.length > 3000) issues.push("Keep the final LinkedIn text within 3,000 characters.");

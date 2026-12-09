@@ -6,7 +6,7 @@ import { getAIProvider } from "@/lib/ai/provider";
 import { parseJsonObject } from "@/lib/ai/json";
 import { verifySourceUrl } from "@/lib/research/verify-source";
 import { safeSourceUrl } from "@/lib/postcard/composer";
-import { canonicalCarouselUrl, chooseDailyCarouselIdeas, parseCarouselQualityReviews, type CarouselQualityReview, type VerifiedCarouselCandidate } from "@/lib/postcard/carousel-quality";
+import { canonicalCarouselUrl, chooseDailyCarouselIdeas, parseCarouselQualityReviews, reviewCarouselBatches, type CarouselQualityReview, type VerifiedCarouselCandidate } from "@/lib/postcard/carousel-quality";
 import { LINKEDIN_SUITABILITY_POLICY } from "@/lib/ai/linkedin-suitability";
 import { sourceEditorialExclusion } from "@/lib/ai/linkedin-suitability-output.mjs";
 
@@ -19,7 +19,7 @@ const REPEAT_DAYS = 14;
 const MAX_CANDIDATES = 12;
 const SOURCE_TEXT_MIN = 700;
 const MAX_SOURCE_FOR_MODEL = 3_500;
-const SCORING_BATCH_SIZE = 6;
+const SCORING_BATCH_SIZE = 4;
 const BUILD_LOCK_MS = 8 * 60 * 1000;
 
 type Recommendation = {
@@ -182,12 +182,18 @@ async function createDailyShortlist(userId: string, shortlistDate: string): Prom
   const provider = await getAIProvider();
   const batches = [];
   for (let start = 0; start < scoringInput.length; start += SCORING_BATCH_SIZE) batches.push(scoringInput.slice(start, start + SCORING_BATCH_SIZE));
-  const reviews: CarouselQualityReview[][] = await Promise.all(batches.map(async (batch) => {
-    const raw = await provider.generateText(qualityPrompt(batch), { temperature: 0.1, numPredict: 2_400, format: "json" });
+  const reviewResults = await reviewCarouselBatches(batches, async (batch, attempt) => {
+    const retry = attempt ? "\nThe previous review response could not be parsed. Return a complete, syntactically valid JSON object, with exactly one assessment for each supplied ID. No Markdown, analysis text or missing fields." : "";
+    const raw = await provider.generateText(qualityPrompt(batch) + retry, { temperature: attempt ? 0 : 0.1, numPredict: 3_200, format: "json", timeoutMs: attempt ? 50_000 : 65_000 });
     const parsed = parseJsonObject(raw, "Daily carousel editorial review");
-    return parseCarouselQualityReviews(parsed, batch.map((candidate) => ({ id: candidate.id, sourceText: candidate.sourceText })));
-  }));
-  const allReviews = reviews.flat();
+    const supplied = new Set(batch.map(candidate => candidate.id));
+    const assessed = new Set((Array.isArray(parsed.assessments) ? parsed.assessments : []).flatMap(item => item && typeof item === "object" && typeof item.id === "string" && typeof item.eligible === "boolean" && supplied.has(item.id) ? [item.id] : []));
+    if (!assessed.size) throw new Error("Daily carousel editorial review contained no valid candidate decisions.");
+    return { reviews: parseCarouselQualityReviews(parsed, batch.map(candidate => ({ id: candidate.id, sourceText: candidate.sourceText }))), reviewedCount: assessed.size };
+  });
+  if (!reviewResults.reviewedCount) throw new Error("Daily carousel editorial review unavailable after bounded retries.");
+  if (reviewResults.failedBatches || reviewResults.reviewedCount < candidates.length) console.warn("[Carousel Ideas] Partial editorial review", { reviewedCount: reviewResults.reviewedCount, candidateCount: candidates.length, failedBatches: reviewResults.failedBatches });
+  const allReviews = reviewResults.reviews;
   const reviewById = new Map(allReviews.map((review) => [review.id, review]));
   const verifiedReviews: VerifiedCarouselCandidate[] = candidates.flatMap((candidate) => {
     const review = reviewById.get(candidate.idea.id);
@@ -199,9 +205,9 @@ async function createDailyShortlist(userId: string, shortlistDate: string): Prom
     type: candidate.review.type, summary: candidate.review.summary, angle: candidate.review.angle, reason: candidate.review.reason,
     evidenceQuotes: candidate.review.evidenceQuotes, scores: candidate.review.scores, totalScore: candidate.review.totalScore, eventKey: candidate.review.eventKey,
   }));
-  const status: ShortlistRow["status"] = recommendations.length ? "ready" : "empty";
+  const status: ShortlistRow["status"] = recommendations.length ? "ready" : reviewResults.reviewedCount < candidates.length ? "failed" : "empty";
   const updatedAt = new Date().toISOString();
-  const { data: row, error } = await admin.from(TABLE).update({ status, recommendations, reviewed_candidate_count: candidates.length, error_code: null, updated_at: updatedAt })
+  const { data: row, error } = await admin.from(TABLE).update({ status, recommendations, reviewed_candidate_count: reviewResults.reviewedCount, error_code: status === "failed" ? "partial_editorial_review" : null, updated_at: updatedAt })
     .eq("user_id", userId).eq("shortlist_date", shortlistDate)
     .select("user_id,shortlist_date,status,recommendations,reviewed_candidate_count,updated_at,error_code").single();
   if (error) throw error;
@@ -210,7 +216,7 @@ async function createDailyShortlist(userId: string, shortlistDate: string): Prom
 
 async function markFailed(userId: string, shortlistDate: string, errorCode: string) {
   const admin = createAdminClient();
-  await admin.from(TABLE).update({ status: "failed", recommendations: [], error_code: errorCode, updated_at: new Date().toISOString() })
+  await admin.from(TABLE).update({ status: "failed", recommendations: [], reviewed_candidate_count: 0, error_code: errorCode, updated_at: new Date().toISOString() })
     .eq("user_id", userId).eq("shortlist_date", shortlistDate);
 }
 
@@ -277,7 +283,7 @@ export async function POST(request: Request) {
     }
     row = inserted as ShortlistRow;
   } else {
-    const { data: locked, error: lockError } = await admin.from(TABLE).update({ status: "building", recommendations: [], error_code: null, updated_at: now.toISOString() })
+    const { data: locked, error: lockError } = await admin.from(TABLE).update({ status: "building", recommendations: [], reviewed_candidate_count: 0, error_code: null, updated_at: now.toISOString() })
       .eq("user_id", userId).eq("shortlist_date", shortlistDate).eq("updated_at", row.updated_at)
       .select("user_id,shortlist_date,status,recommendations,reviewed_candidate_count,updated_at,error_code").maybeSingle();
     if (lockError || !locked) {

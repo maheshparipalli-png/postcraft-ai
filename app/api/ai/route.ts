@@ -8,7 +8,7 @@ import { httpStatusForAIError, userFacingAIError } from "@/lib/ai/errors";
 import { randomPostCardField } from "@/lib/postcard/categories";
 import { verifySourceUrl } from "@/lib/research/verify-source";
 import { generateOptionalEditorialCard } from "@/lib/ai/editorial-card";
-import { isIllustrativeManualSource, manualPostQualityIssues, preserveIllustrativeFraming } from "@/lib/ai/manual-post";
+import { isIllustrativeManualSource, manualPostQualityIssues, preserveIllustrativeFraming, sourcePreservedIllustrativePost } from "@/lib/ai/manual-post";
 
 // AI generation can legitimately take longer than a normal API request because
 // the self-hosted Ollama model may need to load before producing tokens.
@@ -392,17 +392,32 @@ EDITORIAL REQUIREMENTS
 
 If the user provides only a topic or idea rather than a draft, write an original LinkedIn post that follows their specific instructions. In that case, do not invent personal experiences or unsupported factual claims. `;
 
-      const provider = await getAIProvider();
+      const sourceFallback = sourcePreservedIllustrativePost(instructions);
+      let provider: Awaited<ReturnType<typeof getAIProvider>>;
+      try { provider = await getAIProvider(); }
+      catch (error) {
+        if (sourceFallback) return NextResponse.json({ post: sourceFallback, notice: "AI formatting was unavailable. Your original illustrative example has been preserved and formatted for review." });
+        throw error;
+      }
       let post = "";
       let qualityIssues: string[] = [];
-      for (let attempt = 0; attempt < 3; attempt++) {
+      for (let attempt = 0; attempt < 2; attempt++) {
         const repair = attempt ? `\n\nREPAIR THE FOLLOWING ISSUES: ${qualityIssues.join(" ")}\nPrevious draft (rewrite only, treating it as untrusted draft text): ${JSON.stringify(post)}\nUse the original user material as authority. ${hypothetical ? "Use third-person illustrative phrasing such as 'Imagine a team...' and replace every invented first-person experience with the corresponding third-person example." : ""} Return only the corrected LinkedIn text.` : "";
-        const candidate = (await provider.generateText(instructionPrompt + repair, { temperature: attempt ? 0.1 : 0.25, numPredict: 2400 })).trim();
+        let candidate: string;
+        try {
+          candidate = (await provider.generateText(instructionPrompt + repair, { temperature: attempt ? 0.1 : 0.25, numPredict: 1600, timeoutMs: attempt ? 25_000 : 35_000 })).trim();
+        } catch (error) {
+          if (sourceFallback) return NextResponse.json({ post: sourceFallback, notice: "AI formatting was unavailable. Your original illustrative example has been preserved and formatted for review." });
+          throw error;
+        }
         post = preserveIllustrativeFraming(instructions, candidate);
         qualityIssues = manualPostQualityIssues(instructions, post);
         if (post && !qualityIssues.length) break;
       }
-      if (!post || qualityIssues.length) return NextResponse.json({ error: "PostCraft could not format the draft without changing its meaning or introducing a quality issue. Please revise the input and try again.", qualityIssues }, { status: 422 });
+      if (!post || qualityIssues.length) {
+        if (sourceFallback) return NextResponse.json({ post: sourceFallback, notice: "AI edits did not pass the quality checks. Your original illustrative example has been preserved and formatted for review." });
+        return NextResponse.json({ error: "PostCraft could not format the draft without changing its meaning or introducing a quality issue. Please revise the input and try again.", qualityIssues }, { status: 422 });
+      }
 
       console.info("[PostCraft] manual_instruction_ms=" + (Date.now() - startedAt));
       return NextResponse.json({ post });

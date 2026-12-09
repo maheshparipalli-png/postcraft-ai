@@ -33,6 +33,20 @@ export type VerifiedCarouselCandidate = {
   review: CarouselQualityReview;
 };
 
+/** Keep independent, valid editorial reviews when a separate provider batch fails. */
+export async function reviewCarouselBatches<T>(batches: T[][], review: (batch: T[], attempt: number) => Promise<{ reviews: CarouselQualityReview[]; reviewedCount: number }>) {
+  const outcomes = await Promise.allSettled(batches.map(async batch => {
+    try { return await review(batch, 0); }
+    catch { return await review(batch, 1); }
+  }));
+  const completed = outcomes.flatMap(outcome => outcome.status === "fulfilled" ? [outcome.value] : []);
+  return {
+    reviews: completed.flatMap(batch => batch.reviews),
+    reviewedCount: completed.reduce((count, batch) => count + batch.reviewedCount, 0),
+    failedBatches: outcomes.length - completed.length,
+  };
+}
+
 const typeSet = new Set<CarouselIdeaType>(["how-to", "business-lesson", "data", "short-story", "motivational-story"]);
 const scoreRanges = {
   sourceQuality: [0, 20], evidenceDepth: [0, 25], professionalRelevance: [0, 20],
