@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getBillingAccess } from "@/lib/billing/access";
@@ -287,14 +287,17 @@ export async function POST(request: Request) {
     row = locked as ShortlistRow;
   }
 
-  try {
-    const finished = await createDailyShortlist(userId, shortlistDate);
-    return NextResponse.json(publicShortlist(finished));
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "unknown";
-    const code = /not configured|invalid_config|missing_api_key/i.test(message) ? "ai_not_configured" : /timeout|busy|rate limit|429|502|503/i.test(message) ? "ai_temporarily_unavailable" : "curation_failed";
-    console.error("[Carousel Ideas] Daily curation failed", { errorCode: code, message });
-    await markFailed(userId, shortlistDate, code);
-    return NextResponse.json({ status: "failed", errorCode: code, error: "Today's shortlist could not pass the source and editorial review. You can retry shortly." }, { status: 200 });
-  }
+  // Return the locked job promptly. The durable shortlist row survives a
+  // browser refresh or network interruption while background curation runs.
+  after(async () => {
+    try {
+      await createDailyShortlist(userId, shortlistDate);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown";
+      const code = /not configured|invalid_config|missing_api_key/i.test(message) ? "ai_not_configured" : /timeout|busy|rate limit|429|502|503/i.test(message) ? "ai_temporarily_unavailable" : "curation_failed";
+      console.error("[Carousel Ideas] Daily curation failed", { errorCode: code, message });
+      await markFailed(userId, shortlistDate, code);
+    }
+  });
+  return NextResponse.json(publicShortlist(row), { status: 202 });
 }

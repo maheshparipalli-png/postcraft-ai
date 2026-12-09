@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAIProvider } from "@/lib/ai/provider";
 import { Evidence, generateEditorialAngles, generateEditorialCardPoints, generateEditorialDraft, generateEditorialPost } from "@/lib/ai/editorial";
-import { getBillingAccess } from "@/lib/billing/access";
 import { normalizeStatisticContent } from "@/lib/postcard/content";
 import { parseJsonObject } from "@/lib/ai/json";
 import { judgeQuoteLinkedinQuality } from "@/lib/postcard/quality";
@@ -9,6 +8,7 @@ import { httpStatusForAIError, userFacingAIError } from "@/lib/ai/errors";
 import { randomPostCardField } from "@/lib/postcard/categories";
 import { verifySourceUrl } from "@/lib/research/verify-source";
 import { generateOptionalEditorialCard } from "@/lib/ai/editorial-card";
+import { manualPostQualityIssues } from "@/lib/ai/manual-post";
 
 // AI generation can legitimately take longer than a normal API request because
 // the self-hosted Ollama model may need to load before producing tokens.
@@ -380,6 +380,8 @@ EDITORIAL REQUIREMENTS
 - Preserve the author's voice, personality, intent, opinions, and level of certainty.
 - Do not change the author's position or introduce a new angle.
 - Do not invent facts, statistics, quotes, personal experiences, credentials, or claims.
+- Preserve the narrative point of view. If the source describes another person, a team, or a third-person example, do not turn it into the author's own story or invent an employer, client, team, or experience. When the supplied material is an illustrative, fictional or hypothetical scenario, clearly label it as such in the finished post; never imply it really happened to the author.
+- Keep the finished post within LinkedIn's 3,000-character limit. Preserve the essential details if compression is necessary to meet this limit.
 - Do not remove important context merely to make the post punchier.
 - Avoid clichés, generic AI phrases, engagement bait, and unnecessary emojis or hashtags.
 - Keep hashtags, emojis, names, links, and figures supplied by the user unless there is a clear spelling/formatting error.
@@ -389,12 +391,15 @@ EDITORIAL REQUIREMENTS
 If the user provides only a topic or idea rather than a draft, write an original LinkedIn post that follows their specific instructions. In that case, do not invent personal experiences or unsupported factual claims. `;
 
       const provider = await getAIProvider();
-      const post = (await provider.generateText(instructionPrompt, {
-        temperature: 0.25,
-        numPredict: 2400,
-      })).trim();
-
-      if (!post) throw new Error("PostCraft did not receive a usable LinkedIn draft. Please try again.");
+      let post = "";
+      let qualityIssues: string[] = [];
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const repair = attempt ? `\n\nREPAIR THE FOLLOWING ISSUES: ${qualityIssues.join(" ")}\nUse the original user material and do not invent details. Return only the corrected LinkedIn text.` : "";
+        post = (await provider.generateText(instructionPrompt + repair, { temperature: attempt ? 0.1 : 0.25, numPredict: 2400 })).trim();
+        qualityIssues = manualPostQualityIssues(instructions, post);
+        if (post && !qualityIssues.length) break;
+      }
+      if (!post || qualityIssues.length) return NextResponse.json({ error: "PostCraft could not format the draft without changing its meaning or introducing a quality issue. Please revise the input and try again.", qualityIssues }, { status: 422 });
 
       console.info("[PostCraft] manual_instruction_ms=" + (Date.now() - startedAt));
       return NextResponse.json({ post });

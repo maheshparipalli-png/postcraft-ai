@@ -40,14 +40,28 @@ export default function CarouselIdeas() {
   const started = useRef(false);
 
   const poll = useCallback(async (signal?: AbortSignal) => {
-    for (let attempt = 0; attempt < 40; attempt += 1) {
+    let consecutiveFailures = 0;
+    let missingCount = 0;
+    for (let attempt = 0; attempt < 120; attempt += 1) {
       if (signal?.aborted) return;
-      const response = await fetch("/api/carousel-ideas", { cache: "no-store", signal });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Today's carousel shortlist could not be loaded.");
-      const next = data as Shortlist;
-      setShortlist(next);
-      if (next.status !== "building" && next.status !== "missing") return;
+      try {
+        const response = await fetch("/api/carousel-ideas", { cache: "no-store", signal });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Today's carousel shortlist could not be loaded.");
+        const next = data as Shortlist;
+        if (signal?.aborted) return;
+        consecutiveFailures = 0;
+        if (next.status === "missing") {
+          if (++missingCount >= 4) throw new Error("The daily review has not started yet. Retry to start it.");
+        } else {
+          missingCount = 0;
+          setShortlist(next);
+          if (next.status !== "building") return;
+        }
+      } catch (cause) {
+        if (signal?.aborted) return;
+        if (missingCount >= 4 || ++consecutiveFailures >= 3) throw cause;
+      }
       await new Promise(resolve => window.setTimeout(resolve, 2500));
     }
     throw new Error("Today's source review is taking longer than expected. You can retry it shortly.");
@@ -65,6 +79,11 @@ export default function CarouselIdeas() {
       setShortlist(data as Shortlist);
       if ((data as Shortlist).status === "building") await poll(signal);
     } catch (cause) {
+      // A response can be interrupted after the server has locked and started
+      // the review. Recover from its persisted status before showing failure.
+      if (!signal?.aborted && cause instanceof TypeError) {
+        try { await poll(signal); return; } catch { /* Share the original failure if recovery also fails. */ }
+      }
       if (!signal?.aborted) setShortlist(current => ({ status: "failed", recommendations: current?.recommendations || [] }));
       throw cause;
     }
