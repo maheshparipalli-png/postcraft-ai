@@ -1,16 +1,19 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { VerifiedSource } from "./verify-source";
+import { sourceEditorialExclusion } from "../ai/linkedin-suitability-output.mjs";
 
 const lifetime = 30 * 60 * 1000;
 const maxProofLength = 96_000;
 
 function signature(payload: string, key: string) {
-  return createHmac("sha256", key).update("postcraft/discover/source-assessment/v1:").update(payload).digest();
+  // A policy change invalidates earlier proofs so cached approvals cannot
+  // bypass the current editorial eligibility check.
+  return createHmac("sha256", key).update("postcraft/discover/source-assessment/v2:").update(payload).digest();
 }
 
 /** A short-lived, user-bound record of the exact article evidence screened by Discover. */
 export function signDiscoverAssessment(userId: string, requestUrl: string, source: VerifiedSource, key: string, now = Date.now()) {
-  if (!key || !userId || source.contentSource !== "article") return null;
+  if (!key || !userId || source.contentSource !== "article" || sourceEditorialExclusion(source)) return null;
   const payload = Buffer.from(JSON.stringify({ userId, requestUrl, source, expires: now + lifetime })).toString("base64url");
   const token = payload + "." + signature(payload, key).toString("base64url");
   return token.length <= maxProofLength ? token : null;
@@ -28,6 +31,7 @@ export function verifyDiscoverAssessment(token: unknown, userId: string, request
     if (claims.userId !== userId || claims.requestUrl !== requestUrl || !Number.isFinite(claims.expires) || claims.expires <= now || claims.expires > now + lifetime) return null;
     const source = claims.source;
     if (source?.verified !== true || source.contentSource !== "article" || typeof source.content !== "string" || source.content.length < 180 || typeof source.title !== "string" || typeof source.summary !== "string" || typeof source.source !== "string" || typeof source.url !== "string" || typeof source.publishedAt !== "string") return null;
+    if (sourceEditorialExclusion(source)) return null;
     return source as VerifiedSource;
   } catch {
     return null;

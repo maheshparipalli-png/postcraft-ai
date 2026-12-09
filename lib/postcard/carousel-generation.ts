@@ -1,12 +1,13 @@
 import type { CarouselSlide } from "./composer.ts";
+import { hasEditorialPlaceholder, isCopiedSourceText, normalizedPublicationWords, publicationTextQualityIssues, repeatedSlideContent } from "./publication-quality.ts";
 
-export type CarouselGeneration = { documentTitle: string; slides: CarouselSlide[] };
+export type CarouselGeneration = { documentTitle: string; slides: CarouselSlide[]; caption?: string };
 
 const normalize = (value: string) => value.toLowerCase().replace(/(?<=\d),(?=\d)/g, "").replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
 
 /** Returns source-grounding problems that can be checked without another model call. */
 export function findCarouselGroundingIssues(generated: CarouselGeneration, source: string): string[] {
-  const text = normalize(generated.slides.map(slide => `${slide.title}. ${slide.body}`).join(" "));
+  const text = normalize([generated.caption || "", ...generated.slides.map(slide => `${slide.title}. ${slide.body}`)].join(" "));
   const sourceText = normalize(source);
   const issues: string[] = [];
 
@@ -45,19 +46,36 @@ export function findCarouselGroundingIssues(generated: CarouselGeneration, sourc
   return issues;
 }
 
-export function validateCarouselGeneration(value: unknown, createId: () => string): CarouselGeneration | null {
+export function carouselCaptionIssues(caption: string, source: string) {
+  const issues = publicationTextQualityIssues(caption, true);
+  const count = normalizedPublicationWords(caption).length;
+  if (count < 30 || count > 180 || caption.length > 1500) issues.push("Write a concise caption of 30–180 words, no more than 1,500 characters.");
+  if (isCopiedSourceText(caption, source)) issues.push("The caption copies the source rather than offering a distinct LinkedIn insight.");
+  if (/\b(?:i've been there|in my experience|in my own experience|i experienced this|i remember when)\b/i.test(caption) && !/\b(?:i've been there|in my experience|in my own experience|i experienced this|i remember when)\b/i.test(source)) issues.push("Remove unsupported first-person experience.");
+  const stop = new Set(["about", "their", "these", "those", "should", "could", "would", "there", "which", "while", "where", "source", "professional", "professionals", "business", "article", "important", "insight"]);
+  const sourceTerms = new Set(normalizedPublicationWords(source).filter(word => word.length >= 5 && !stop.has(word)));
+  const captionTerms = new Set(normalizedPublicationWords(caption));
+  if ([...sourceTerms].filter(word => captionTerms.has(word)).length < Math.min(3, sourceTerms.size)) issues.push("Use concrete, distinctive details from the supplied source.");
+  return issues;
+}
+
+export function validateCarouselGeneration(value: unknown, createId: () => string, requireCaption = false): CarouselGeneration | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const generated = value as Record<string, unknown>;
   if (typeof generated.documentTitle !== "string" || !generated.documentTitle.trim() || !Array.isArray(generated.slides) || generated.slides.length !== 6) return null;
+  if (hasEditorialPlaceholder(generated.documentTitle)) return null;
+  const caption = typeof generated.caption === "string" ? generated.caption.trim() : "";
+  if (requireCaption && !caption) return null;
   const slides = generated.slides.map((entry): CarouselSlide | null => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
     const slide = entry as Record<string, unknown>;
     if (!(slide.role === "cover" || slide.role === "story" || slide.role === "insight" || slide.role === "takeaway")) return null;
     if (typeof slide.title !== "string" || !slide.title.trim() || typeof slide.body !== "string" || !slide.body.trim()) return null;
+    if (hasEditorialPlaceholder(`${slide.title}\n${slide.body}`) || slide.title.length > 180 || slide.body.length > 800 || slide.body.trim().split(/\s+/).length > 45) return null;
     return { id: createId(), role: slide.role, title: slide.title.trim().slice(0, 180), body: slide.body.trim().slice(0, 800) };
   });
   if (slides.some(slide => slide === null)) return null;
   const completeSlides = slides as CarouselSlide[];
-  if (completeSlides[0].role !== "cover" || completeSlides.at(-1)?.role !== "takeaway") return null;
-  return { documentTitle: generated.documentTitle.trim().slice(0, 160), slides: completeSlides };
+  if (completeSlides[0].role !== "cover" || completeSlides.at(-1)?.role !== "takeaway" || completeSlides.slice(1, -1).some(slide => slide.role === "cover" || slide.role === "takeaway") || repeatedSlideContent(completeSlides)) return null;
+  return { documentTitle: generated.documentTitle.trim().slice(0, 160), slides: completeSlides, ...(requireCaption ? { caption } : {}) };
 }

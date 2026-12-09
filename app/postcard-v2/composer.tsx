@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { browserMeasure, buildCardSvg, cardFormats, type CardFormat } from "@/lib/postcard/card-layout";
 import { IMAGE_LIMIT, POST_LIMIT, formatImportedText, isPreparedFactualVisual, isSavedDraft, layouts, originLabel, publicationIssues, publicationText, safeSourceUrl, sourceEvidence, visualAltText, type ComposerDraft, type Visual, type VisualLayout } from "@/lib/postcard/composer";
 import { consumePostCardHandoff, readPostCardHandoff, consumeLegacyPostCardHandoff, readLegacyPostCardHandoff } from "@/lib/postcard/handoff";
-import { readDrafts, storeDraft, removeDraft } from "@/lib/postcard/draft-store";
+import { findEquivalentDraft, readDrafts, storeDraft, removeDraft } from "@/lib/postcard/draft-store";
 import { makeBrowserBackup, sameAccountDraft, validRevision, validateAccountDraft, type AccountDraftThumbnail } from "@/lib/postcard/account-drafts";
 import { blobToDataUrl, downloadBlob, rasterizePostCard } from "@/lib/postcard/png";
 import { carouselSlideSvg, renderCarouselPdf } from "@/lib/postcard/carousel-pdf";
@@ -105,8 +105,15 @@ export default function PostCardComposer({ importId, draftId, linkedinError, leg
         if (importId && !selected) {
           const incoming = readPostCardHandoff(importId);
           if (incoming && isSavedDraft(incoming)) {
-            autoImported.current.add(incoming.id);
-            selected = storeDraft(account, incoming);
+            const equivalent = findEquivalentDraft(rows, incoming);
+            if (equivalent) {
+              selected = equivalent;
+              setMessage("This item is already in your drafts. Opening the existing copy with your edits preserved.");
+              router.replace("/postcard-v2?draft=" + encodeURIComponent(equivalent.id));
+            } else {
+              autoImported.current.add(incoming.id);
+              selected = storeDraft(account, incoming);
+            }
             consumePostCardHandoff(importId);
             rows = readDrafts(account);
           } else setMessage("This imported draft was not found. Return to the source application and send it again.");
@@ -326,8 +333,15 @@ export default function PostCardComposer({ importId, draftId, linkedinError, leg
   }
   async function preparePreview() {
     if (!draft || busy) return;
-    setBusy("preview"); setReviewOpen(false); setMessage("");
+    setBusy("preview"); setSnapshot(null); setReviewOpen(false); setMessage("");
     try {
+      const sourceUrl = draft.sources.find(source => source.url)?.url || "";
+      if (draft.status !== "published") {
+        const duplicateResponse = await fetch("/api/linkedin/check-duplicate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ commentary: finalText, sourceUrl }), signal: AbortSignal.timeout(15000) });
+        const duplicate = await duplicateResponse.json().catch(() => ({}));
+        if (!duplicateResponse.ok || typeof duplicate.duplicate !== "boolean") throw new Error("Could not confirm the originality of this post. Retry the preview before publishing.");
+        if (duplicate.duplicate) throw new Error(duplicate.message || "This article or a nearly identical post is already published.");
+      }
       let imageDataUrl: string | null = null;
       let documentDataUrl: string | null = null;
       let documentTitle = "";
@@ -344,7 +358,7 @@ export default function PostCardComposer({ importId, draftId, linkedinError, leg
         imageDataUrl = await blobToDataUrl(blob);
       }
       setSnapshot({ key: fingerprint, text: finalText, imageDataUrl, documentDataUrl, documentTitle, pageCount, altText: draft.visual.enabled ? visualAltText(draft) : "",
-        sourceUrl: draft.sources.find(source => source.url)?.url || "", sourceTitle: draft.title });
+        sourceUrl, sourceTitle: draft.title });
       setExpanded(true);
       previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       setMessage(draft.carousel?.enabled ? "Preview ready. The reviewed text and this exact carousel PDF are prepared; LinkedIn may display them differently." : "Preview ready. This reviewed text and selected image are prepared; LinkedIn may display them differently.");

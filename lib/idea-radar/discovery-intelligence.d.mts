@@ -12,7 +12,7 @@ export type DiscoveryIntelligence = {
 };
 
 export declare function buildDiscoveryIntelligence(items: unknown[]): {
-  clusters: Array<DiscoveryIntelligence & { id: string; label: string; ideaIds: string[] }>;
+  clusters: Array<DiscoveryIntelligence & { id: string; label: string; ideaIds: string[]; stories: Array<{ id: string; title: string; description: string; sourceName: string; sourceUrl: string; publishedAt: string | null }> }>;
   byId: Map<string, DiscoveryIntelligence>;
 };
 

@@ -20,7 +20,7 @@ function isPublic(pathname: string) {
 }
 
 function isProtected(pathname: string) {
-  return ["/create", "/postcard", "/postcard-v2", "/commentcraft", "/commentcraft_old", "/comment", "/ideas", "/workspace", "/auto-post", "/auto-publish"]
+  return ["/create", "/postcard", "/postcard-v2", "/carousel-ideas", "/carousels", "/commentcraft", "/commentcraft_old", "/comment", "/ideas", "/workspace", "/auto-post", "/auto-publish"]
     .some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
 }
 
@@ -102,7 +102,7 @@ export async function updateSession(request: NextRequest, createClient = createS
     return finish(NextResponse.json({ error: "Account suspended" }, { status: 403 }));
   }
 
-  const isAdminApi = pathname.startsWith("/api/admin/");
+  const isAdminApi = pathname === "/api/admin" || pathname.startsWith("/api/admin/");
   if (pathname === "/admin" || pathname.startsWith("/admin/") || isAdminApi) {
     if (profile.role === "admin" || profile.role === "super_admin") return response;
     if (isAdminApi) return finish(NextResponse.json({ error: "Admin access required" }, { status: 403 }));

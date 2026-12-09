@@ -42,32 +42,48 @@ export default function SiteNav() {
 
   useEffect(() => {
     let active = true;
+    let requestId = 0;
+    let loadedUserId: string | undefined;
+    let authTimer: ReturnType<typeof setTimeout> | undefined;
+    const supabase = createClient();
 
     async function loadAuth() {
+      const currentRequest = ++requestId;
+      const isCurrent = () => active && currentRequest === requestId;
       try {
-        const supabase = createClient();
         const { data: { user } } = await supabase.auth.getUser();
 
-        if (!active) return;
+        if (!isCurrent()) return;
+        if (loadedUserId !== user?.id) {
+          setIsAdmin(false);
+          setAdminOpen(false);
+          setLinkedinConnected(false);
+          setTrialLabel("");
+        }
+        loadedUserId = user?.id;
         setSignedIn(Boolean(user));
         setUserEmail(user?.email ?? "");
 
         if (user) {
           const [{ data: profile }, linkedinResponse, billingResponse] = await Promise.all([
-            supabase.from("profiles").select("role").eq("user_id", user.id).maybeSingle(),
+            supabase.from("profiles").select("role,account_status").eq("user_id", user.id).maybeSingle(),
             fetch("/api/linkedin/status", { cache: "no-store" }),
             fetch("/api/billing/status", { cache: "no-store" }),
           ]);
 
-          if (!active) return;
+          if (!isCurrent()) return;
 
-          setIsAdmin(profile?.role === "admin" || profile?.role === "super_admin");
+          const activeAdmin = profile?.account_status === "active" && (profile.role === "admin" || profile.role === "super_admin");
+          setIsAdmin(activeAdmin);
+          if (!activeAdmin) setAdminOpen(false);
 
           const linkedin = await linkedinResponse.json().catch(() => ({}));
-          setLinkedinConnected(Boolean(linkedin?.connected));
-
           const billing = await billingResponse.json().catch(() => ({}));
-          if (billing?.status === "trialing" && billing?.subscription?.trial_ends_at) {
+          if (!isCurrent()) return;
+          setLinkedinConnected(Boolean(linkedin?.connected));
+          if (activeAdmin) {
+            setTrialLabel("Admin access");
+          } else if (billing?.status === "trialing" && billing?.subscription?.trial_ends_at) {
             const days = Math.max(
               0,
               Math.ceil((new Date(billing.subscription.trial_ends_at).getTime() - Date.now()) / 86400000),
@@ -82,15 +98,44 @@ export default function SiteNav() {
           } else {
             setTrialLabel("Start trial");
           }
+        } else {
+          setIsAdmin(false);
+          setAdminOpen(false);
+          setLinkedinConnected(false);
+          setTrialLabel("");
+        }
+      } catch {
+        if (isCurrent()) {
+          setIsAdmin(false);
+          setAdminOpen(false);
+          setLinkedinConnected(false);
+          setTrialLabel("");
         }
       } finally {
-        if (active) setAuthReady(true);
+        if (isCurrent()) setAuthReady(true);
       }
     }
 
     void loadAuth();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
+      if (!session || loadedUserId !== session.user.id) {
+        ++requestId;
+        setIsAdmin(false);
+        setAdminOpen(false);
+        setLinkedinConnected(false);
+        setTrialLabel("");
+        setSignedIn(Boolean(session));
+        setUserEmail(session?.user.email ?? "");
+      }
+      if (authTimer) clearTimeout(authTimer);
+      // Do not perform Supabase requests inside its synchronous auth callback.
+      authTimer = setTimeout(() => { void loadAuth(); }, 0);
+    });
     return () => {
       active = false;
+      if (authTimer) clearTimeout(authTimer);
+      subscription.unsubscribe();
     };
   }, []);
 
@@ -133,6 +178,8 @@ export default function SiteNav() {
 
   async function signOut() {
     setSigningOut(true);
+    setIsAdmin(false);
+    setAdminOpen(false);
     const supabase = createClient();
     await supabase.auth.signOut({ scope: "local" });
     setSignedIn(false);

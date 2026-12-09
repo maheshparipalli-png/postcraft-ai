@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { getAIProvider } from "@/lib/ai/provider";
 import { formatImportedText, POST_LIMIT, preservesPublicationAnchors } from "@/lib/postcard/composer";
+import { publicationTextQualityIssues } from "@/lib/postcard/publication-quality";
 
 export const maxDuration = 120;
 
@@ -24,7 +25,7 @@ ${text}
 </DRAFT>
 Return only the edited post.`, { temperature: 0.2, numPredict: 1800 });
     const suggestion = formatImportedText(raw);
-    if (!suggestion || suggestion.length > POST_LIMIT || !preservesPublicationAnchors(text, suggestion)) {
+    if (!suggestion || suggestion.length > POST_LIMIT || !preservesPublicationAnchors(text, suggestion) || publicationTextQualityIssues(suggestion).length) {
       return NextResponse.json({ error: "The suggested edit did not preserve the original figures or links, or was too long. Your draft remains unchanged." }, { status: 422 });
     }
     return NextResponse.json({ suggestion });

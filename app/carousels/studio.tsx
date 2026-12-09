@@ -7,9 +7,10 @@ import { carouselAccentColors, carouselFormats, carouselTemplates } from "@/lib/
 import { carouselSlideSvg, renderCarouselPdf } from "@/lib/postcard/carousel-pdf";
 import { isSavedDraft, normalizeHandoff, publicationIssues, type CarouselFormat, type CarouselSlide, type CarouselTemplate, type ComposerDraft } from "@/lib/postcard/composer";
 import { consumePostCardHandoff, readPostCardHandoff } from "@/lib/postcard/handoff";
-import { readDrafts, storeDraft } from "@/lib/postcard/draft-store";
+import { findEquivalentDraft, readDrafts, storeDraft } from "@/lib/postcard/draft-store";
 import { validRevision, validateAccountDraft } from "@/lib/postcard/account-drafts";
 import { downloadBlob } from "@/lib/postcard/png";
+import { hasEditorialPlaceholder, isCopiedSourceText } from "@/lib/postcard/publication-quality";
 
 const button = "rounded-full border border-neutral-300 px-4 py-2.5 text-sm font-semibold hover:border-neutral-900 disabled:cursor-not-allowed disabled:opacity-50";
 const primary = "rounded-full bg-[#175c49] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#124737] disabled:cursor-not-allowed disabled:opacity-50";
@@ -71,7 +72,13 @@ export default function CarouselStudio({ importId, draftId, autoBuild = false }:
         } else if (importId) {
           const incoming = readPostCardHandoff(importId);
           if (incoming && isSavedDraft(incoming)) {
-            openDraft(incoming);
+            const equivalent = findEquivalentDraft(saved, incoming);
+            openDraft(equivalent || incoming);
+            if (equivalent) {
+              autoBuildStarted.current = true;
+              setMessage("This carousel already exists. Opening your previous work with your edits preserved.");
+              router.replace("/carousels?draft=" + encodeURIComponent(equivalent.id));
+            }
             consumePostCardHandoff(importId);
           } else setMessage("This imported item could not be opened. Return to its source and send it again.");
         }
@@ -85,7 +92,7 @@ export default function CarouselStudio({ importId, draftId, autoBuild = false }:
   function openDraft(value: ComposerDraft) {
     setDraft(value);
     setTitle(value.title);
-    setCommentary(value.commentary || value.sources[0]?.summary || "");
+    setCommentary(value.origin === "carousel-ideas" ? value.sources[0]?.summary || value.commentary : value.commentary || value.sources[0]?.summary || "");
     setSourceUrl(value.sources.find(source => source.url)?.url || "");
     setFormat(value.carousel?.format || "explainer");
     setTemplate(value.carousel?.template || "editorial");
@@ -113,12 +120,19 @@ export default function CarouselStudio({ importId, draftId, autoBuild = false }:
     try {
       const base = draft || normalizeHandoff({ origin: sourceUrl ? "carousel-studio" : "create", headline: title || "LinkedIn carousel", sourceTitle: title, sourceUrl, linkedinPost: commentary, sourceSummary: commentary, angle: "" }, crypto.randomUUID());
       if (!base) throw new Error("Add a title and enough source content first.");
-      const response = await fetch("/api/postcard-v2/carousel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: title || base.title, commentary, angle: base.angle, sources: base.sources, format, template }) });
+      // A publisher article is source material, not publication commentary.
+      // Generate a distinct caption for raw imports and new/pasted ideas, but
+      // retain a reviewed Discover/Idea Radar/Write post when supplied.
+      const generateCaption = !draft || base.origin === "carousel-ideas" || base.origin === "carousel-studio" || !base.commentary.trim() ||
+        commentary !== base.commentary || hasEditorialPlaceholder(base.commentary) || base.sources.some(source => isCopiedSourceText(base.commentary, source.summary));
+      const response = await fetch("/api/postcard-v2/carousel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: title || base.title, commentary, angle: base.angle, sources: base.sources, format, template, generateCaption }) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !Array.isArray(data.slides)) throw new Error(data.error || "Could not prepare the slide outline.");
       const carousel = { enabled: true, documentTitle: String(data.documentTitle || title || base.title).slice(0, 200), slides: data.slides as CarouselSlide[], format, template, accentColor };
       if (carousel.slides.length < 5 || carousel.slides.length > 8 || carousel.slides[0]?.role !== "cover" || carousel.slides.at(-1)?.role !== "takeaway") throw new Error("The generated outline was incomplete. Please try again.");
-      const next = { ...base, title: title || base.title, commentary, originalCommentary: base.originalCommentary || commentary, carousel, visual: { ...base.visual, enabled: false }, status: "draft" as const, updatedAt: new Date().toISOString() };
+      const caption = generateCaption ? typeof data.caption === "string" ? data.caption.trim() : "" : commentary;
+      if (!caption) throw new Error("The slides did not include a finished LinkedIn caption. Your original source remains available; retry generation.");
+      const next = { ...base, title: title || base.title, commentary: caption, originalCommentary: generateCaption ? caption : base.originalCommentary || caption, carousel, visual: { ...base.visual, enabled: false }, status: "draft" as const, updatedAt: new Date().toISOString() };
       setDraft(saveLocal(next)); setMessage("Outline generated. Edit the slides, then review the PDF preview.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Carousel generation failed."); }
     finally { setBusy(""); }

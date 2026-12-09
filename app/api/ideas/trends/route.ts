@@ -9,12 +9,22 @@ import { rankStories } from "@/lib/idea-radar/opportunity";
 import { resolveIdeaSourceContext } from "@/lib/idea-radar/source-context";
 import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
 import { assessLinkedInSuitability } from "@/lib/ai/linkedin-suitability";
+import { sourceEditorialExclusion } from "@/lib/ai/linkedin-suitability-output.mjs";
 import { verifySourceUrl } from "@/lib/research/verify-source";
 import { IDEA_RADAR_CURRENT_MAX_AGE_DAYS } from "@/lib/idea-radar/freshness";
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
+import { sourceIdentity } from "@/lib/idea-radar/temporal-story-layer";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+const freshnessCutoff = () => Date.now() - IDEA_RADAR_CURRENT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+
+function isEligibleTrendStory(story: { title: string; description: string | null; published_at: string | null }) {
+  const publishedAt = Date.parse(story.published_at || "");
+  return Number.isFinite(publishedAt) && publishedAt >= freshnessCutoff()
+    && publishedAt <= Date.now() + 24 * 60 * 60 * 1000
+    && !sourceEditorialExclusion({ title: story.title, summary: story.description });
+}
 
 export async function GET(request: Request) {
   const billing = await getBillingAccess();
@@ -32,6 +42,7 @@ export async function GET(request: Request) {
   const { data: stories, error } = await admin
     .from("idea_radar_feed_items")
     .select("id,title,description,category,source_name,source_url,published_at,created_at,category_intelligence,topic_intelligence,source_key,source_domain,story_cluster_key,story_cluster_confidence,event_key,event_confidence,event_entities")
+    .gte("published_at", new Date(freshnessCutoff()).toISOString())
     .order("published_at", { ascending: false, nullsFirst: false })
     .limit(1000);
 
@@ -40,11 +51,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unable to load trend data." }, { status: 500 });
   }
 
-  const freshnessCutoff = Date.now() - IDEA_RADAR_CURRENT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
-  const freshStories = (stories ?? []).filter((story) => {
-    const publishedAt = Date.parse(story.published_at || "");
-    return Number.isFinite(publishedAt) && publishedAt >= freshnessCutoff;
-  });
+  const freshStories = (stories ?? []).filter(isEligibleTrendStory);
   const temporalStories = freshStories.map((story) => ({
     ...story,
     topic_intelligence: story.topic_intelligence || classifyTopics({
@@ -104,7 +111,7 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
   const { data: stories, error } = await admin.from("idea_radar_feed_items")
-    .select("id,title,description,source_name,source_url,published_at,created_at").in("id", storyIds);
+    .select("id,title,description,source_name,source_url,published_at,created_at,story_cluster_key").in("id", storyIds);
   if (error) {
     console.error("Trend post source lookup failed:", error);
     return NextResponse.json({ error: "Unable to load the trend's supporting stories." }, { status: 500 });
@@ -115,6 +122,10 @@ export async function POST(request: Request) {
     const story = stories.find((item) => item.id === id);
     return story ? [story] : [];
   });
+  // A cached client must not generate from outdated or newly excluded sources.
+  if (ordered.length !== storyIds.length || !ordered.every(isEligibleTrendStory)) {
+    return NextResponse.json({ error: "The supporting stories no longer meet the current freshness and professional discovery policy. Refresh trends and choose another story." }, { status: 422 });
+  }
   if (body.mode === "story") {
     if (ordered.length !== 1) return NextResponse.json({ error: "Choose exactly one story." }, { status: 400 });
     try {
@@ -137,6 +148,13 @@ export async function POST(request: Request) {
     } catch {
       return NextResponse.json({ error: "This story could not be verified or did not produce a reliable editorial draft. Try another supporting story or open the original source." }, { status: 422 });
     }
+  }
+  const publisherIdentities = ordered.map((story) => sourceIdentity(story.source_name, story.source_url));
+  const independentPublishers = new Set(publisherIdentities.map((identity) => identity.sourceKey).filter((sourceKey) => sourceKey !== "unknown-source"));
+  const independentDomains = new Set(publisherIdentities.map((identity) => identity.sourceDomain).filter(Boolean));
+  const independentClusters = new Set(ordered.map((story) => story.story_cluster_key || story.id));
+  if (independentPublishers.size < 2 || independentDomains.size < 2 || independentClusters.size < 2) {
+    return NextResponse.json({ error: "A combined trend post requires at least two distinct, current stories from separate publishers. Choose an individual story instead." }, { status: 422 });
   }
   const sourceEvidence = await Promise.all(ordered.map(async (story) => {
     const item = {
@@ -164,6 +182,9 @@ export async function POST(request: Request) {
     }
     return item;
   }));
+  if (sourceEvidence.some((item) => sourceEditorialExclusion(item))) {
+    return NextResponse.json({ error: "A trend source does not meet the current professional discovery policy. Refresh trends and choose another story." }, { status: 422 });
+  }
   const combinedSummary = sourceEvidence.map((item, index) =>
     "[" + (index + 1) + "] " + item.title + "\nPublisher: " + item.publisher +
     "\nPublished: " + item.published + "\nURL: " + (item.url || "not available") +

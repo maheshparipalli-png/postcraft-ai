@@ -9,7 +9,7 @@ import { verifySourceUrl } from "@/lib/research/verify-source";
 import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
 import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
 import { signDiscoverAssessment } from "@/lib/research/discover-proof";
-import { headlineEditorialExclusion } from "@/lib/ai/linkedin-suitability-output.mjs";
+import { sourceEditorialExclusion } from "@/lib/ai/linkedin-suitability-output.mjs";
 
 export const maxDuration = 300;
 
@@ -160,9 +160,9 @@ export async function POST(request: Request) {
         return false;
       }
 
-      // Routine consumer shopping notices are not professional news. Product
-      // launches and substantive business developments still go through AI.
-      if (headlineEditorialExclusion(title)) return false;
+      // Apply the same editorial exclusions to the feed's evidence, not only
+      // its headline. Source verification and AI suitability follow below.
+      if (sourceEditorialExclusion({ title, summary: snippet })) return false;
 
       if (publishedUrls.has(normalizeUrl(url))) {
         return false;

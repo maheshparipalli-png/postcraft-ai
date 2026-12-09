@@ -1,4 +1,5 @@
 import type { CardFormat } from "./card-layout";
+import { hasEditorialPlaceholder, isCopiedSourceText, publicationTextQualityIssues, repeatedSlideContent } from "./publication-quality.ts";
 
 export const COMPOSER_VERSION = 2 as const;
 export const POST_LIMIT = 3000;
@@ -133,8 +134,9 @@ function slideLinesFit(value: string, maxChars: number, maxLines: number) {
 
 export function publicationIssues(draft: ComposerDraft, clipped: boolean) {
   const text = publicationText(draft);
-  const issues = [];
-  if (!text) issues.push("Write or generate the LinkedIn post.");
+  const sourceBacked = draft.sources.some(source => Boolean(source.url));
+  const issues = publicationTextQualityIssues(draft.commentary, sourceBacked);
+  if (sourceBacked && draft.sources.some(source => isCopiedSourceText(draft.commentary, source.summary))) issues.push("The commentary is copied from the source. Write a distinct LinkedIn post that adds context or a practical insight.");
   if (text.length > POST_LIMIT) issues.push("Shorten the LinkedIn post to 3,000 characters or fewer.");
   if ((draft.evidence === "limited" || draft.evidence === "unverified") && !draft.evidenceReviewed) issues.push("Review and acknowledge the source limitations.");
   if (draft.carousel?.enabled) {
@@ -143,12 +145,15 @@ export function publicationIssues(draft: ComposerDraft, clipped: boolean) {
     if (slides[0]?.role !== "cover" || slides.at(-1)?.role !== "takeaway" || slides.slice(1, -1).some(slide => slide.role === "cover" || slide.role === "takeaway")) issues.push("Keep one cover first and one takeaway last.");
     if (!draft.carousel.documentTitle.trim()) issues.push("Add a document title.");
     if (slides.some(slide => !slide.title.trim() || !slide.body.trim())) issues.push("Every carousel slide needs a title and body.");
+    if (slides.some(slide => hasEditorialPlaceholder(`${slide.title}\n${slide.body}`))) issues.push("Replace generic placeholders with useful, source-specific slide text.");
+    if (repeatedSlideContent(slides)) issues.push("Give each carousel slide distinct content; remove repeated slide text.");
     if (slides.some(slide => !slideLinesFit(slide.title, slide.role === "cover" ? 22 : 29, slide.role === "cover" ? 4 : 3) || !slideLinesFit(slide.body, 42, 7))) issues.push("Shorten slide copy so it fits the page without truncation.");
     if (slides.some(slide => slide.body.trim().split(/\s+/).filter(Boolean).length > 45)) issues.push("Keep each slide body to 45 words or fewer for mobile readability.");
     if (slides.some(slide => slide.imageUrl && slide.illustrationReviewed !== true)) issues.push("Review each generated illustration and confirm it is clearly illustrative and not misleading.");
   }
   if (draft.visual.enabled) {
     if (!draft.visual.headline.trim()) issues.push("Add a visual headline.");
+    if (hasEditorialPlaceholder([draft.visual.headline, ...draft.visual.points, draft.visual.takeaway].join("\n"))) issues.push("Replace generic placeholder text in the visual.");
     if (draft.visual.layout !== "headline" && !draft.visual.points.some(point => point.trim()) && !draft.visual.takeaway.trim()) issues.push("Add supporting visual content or select Minimal headline.");
     if (clipped) issues.push("Shorten the visual text until nothing is clipped.");
     if (!visualAltText(draft)) issues.push("Provide image alternative text.");

@@ -99,7 +99,7 @@ export default function CarouselIdeas() {
       const carouselTemplate = item.type === "short-story" || item.type === "motivational-story" ? "illustrated" : item.type === "data" ? "infographic" : "editorial";
       router.push(sendToCarouselStudio({
         headline: source.title, sourceTitle: source.title, sourceUrl: source.url, source: source.publisher,
-        body: source.content, linkedinPost: source.content, sourceSummary: source.content,
+        body: source.content, sourceSummary: source.content,
         angle: source.angle, origin: "carousel-ideas", ideaId: item.id, autoBuildCarousel: true,
         carouselFormat, carouselTemplate, sourceVerified: true, sourceProvenance: { contentSource: "article", sourceVerified: true },
         sources: [{ title: source.title, publisher: source.publisher, url: source.url, summary: source.content, contentSource: "article", sourceVerified: true }],

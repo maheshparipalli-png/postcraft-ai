@@ -6,6 +6,7 @@ import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialPost } from "@/lib/ai/editorial";
 import { analyzeIdea } from "@/lib/idea-radar/ai";
 import { assessLinkedInSuitability } from "@/lib/ai/linkedin-suitability";
+import { sourceEditorialExclusion } from "@/lib/ai/linkedin-suitability-output.mjs";
 import { resolveIdeaSourceContext } from "@/lib/idea-radar/source-context";
 import { getIdeaCategoriesForGroup } from "@/lib/idea-radar/sources";
 import { hasDistinctEditorialAngles, selectSourceGroundedAngle } from "@/lib/idea-radar/angle-selection.mjs";
@@ -13,6 +14,7 @@ import { rankForDiscovery, buildDiscoveryIntelligence } from "@/lib/idea-radar/d
 import { assessOpportunity } from "@/lib/idea-radar/opportunity";
 import { isFreshIdeaRadarItem, IDEA_RADAR_CURRENT_MAX_AGE_DAYS } from "@/lib/idea-radar/freshness";
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
+import { hasEditorialPlaceholder } from "@/lib/postcard/publication-quality";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -22,6 +24,10 @@ async function access() {
   if (!billing.authenticated) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   if (!billing.allowed) return NextResponse.json({ error: "Start your free trial or subscribe to continue." }, { status: 402 });
   return null;
+}
+
+function suitabilityResponse(reason: string) {
+  return NextResponse.json({ error: "This source does not meet the professional discovery policy. Choose another story.", suitability: reason }, { status: 422 });
 }
 
 export async function GET(request: Request) {
@@ -83,8 +89,19 @@ export async function GET(request: Request) {
   const filtered = (ideas ?? [])
     .filter((idea) => !actionMap[idea.id]?.includes("hidden"))
     .filter((idea) => !savedOnly || actionMap[idea.id]?.includes("saved"))
+    // Stored and previously saved rows are not exempt from the new eligibility
+    // policy. Keep the records and actions intact but omit unsuitable cards.
+    .filter((idea) => !sourceEditorialExclusion({ title: idea.title, summary: idea.description }))
     // A second guard keeps the UI safe if a source provides malformed dates.
-    .filter((idea) => savedOnly || isFreshIdeaRadarItem(idea));
+    .filter((idea) => savedOnly || isFreshIdeaRadarItem(idea))
+    .map((idea) => ({
+      ...idea,
+      title: decodeHtmlEntities(idea.title || ""),
+      description: decodeHtmlEntities(idea.description || ""),
+      why_interesting: hasEditorialPlaceholder(idea.why_interesting || "") ? "" : decodeHtmlEntities(idea.why_interesting || ""),
+      insight: hasEditorialPlaceholder(idea.insight || "") ? "" : decodeHtmlEntities(idea.insight || ""),
+      source_name: decodeHtmlEntities(idea.source_name || ""),
+    }));
 
   const scored = filtered.map((idea) => ({
     ...idea,
@@ -114,11 +131,6 @@ export async function GET(request: Request) {
   return NextResponse.json({
     ideas: ranked.map((idea) => ({
       ...idea,
-      title: decodeHtmlEntities(idea.title),
-      description: decodeHtmlEntities(idea.description),
-      why_interesting: decodeHtmlEntities(idea.why_interesting),
-      insight: decodeHtmlEntities(idea.insight),
-      source_name: decodeHtmlEntities(idea.source_name || ""),
       discovery: discovery.byId.get(idea.id) ?? null,
       actions: actionMap[idea.id] ?? [],
     })),
@@ -159,15 +171,19 @@ export async function POST(request: Request) {
     if (!ideaId) return NextResponse.json({ error: "ideaId is required" }, { status: 400 });
     const { data: idea } = await admin.from("idea_radar_ideas").select("*").eq("id", ideaId).single();
     if (!idea) return NextResponse.json({ error: "Idea not found." }, { status: 404 });
+    const exclusion = sourceEditorialExclusion({ title: idea.title, summary: idea.description });
+    if (exclusion) return suitabilityResponse(exclusion);
 
     let angles: Array<{ angle: string; why: string; evidence: string }>;
     let analysis: Awaited<ReturnType<typeof analyzeIdea>>;
     let sourceContext: Awaited<ReturnType<typeof resolveIdeaSourceContext>>;
     try {
       sourceContext = await resolveIdeaSourceContext(idea);
+      const verifiedExclusion = sourceEditorialExclusion(sourceContext);
+      if (verifiedExclusion) return suitabilityResponse(verifiedExclusion);
       analysis = await analyzeIdea({
         title: sourceContext.title || idea.title,
-        summary: [sourceContext.content, idea.insight, idea.why_interesting].filter(Boolean).join("\n").slice(0, 14_000),
+        summary: [sourceContext.content, idea.insight, idea.why_interesting].filter((value) => value && !hasEditorialPlaceholder(value)).join("\n").slice(0, 14_000),
         source: sourceContext.source,
         url: sourceContext.url,
         category: idea.category,
@@ -219,12 +235,16 @@ export async function POST(request: Request) {
 
     const { data: idea } = await admin.from("idea_radar_ideas").select("*").eq("id", ideaId).single();
     if (!idea) return NextResponse.json({ error: "Idea not found." }, { status: 404 });
+    const exclusion = sourceEditorialExclusion({ title: idea.title, summary: idea.description });
+    if (exclusion) return suitabilityResponse(exclusion);
 
     try {
       const sourceContext = await resolveIdeaSourceContext(idea);
+      const verifiedExclusion = sourceEditorialExclusion(sourceContext);
+      if (verifiedExclusion) return suitabilityResponse(verifiedExclusion);
       const analysis = await analyzeIdea({
         title: sourceContext.title || idea.title,
-        summary: [sourceContext.content, idea.insight, idea.why_interesting].filter(Boolean).join("\n").slice(0, 14_000),
+        summary: [sourceContext.content, idea.insight, idea.why_interesting].filter((value) => value && !hasEditorialPlaceholder(value)).join("\n").slice(0, 14_000),
         source: sourceContext.source,
         url: sourceContext.url,
         category: idea.category,
@@ -300,6 +320,8 @@ export async function POST(request: Request) {
 
     const { data: idea } = await admin.from("idea_radar_ideas").select("*").eq("id", ideaId).single();
     if (!idea) return NextResponse.json({ error: "Idea or angle not found." }, { status: 404 });
+    const exclusion = sourceEditorialExclusion({ title: idea.title, summary: idea.description });
+    if (exclusion) return suitabilityResponse(exclusion);
     const angle = isPersonalAngleId(angleId)
       ? verifyPersonalAngle(angleId, user.id, ideaId, process.env.SUPABASE_SERVICE_ROLE_KEY ?? "")
       : (await admin.from("idea_radar_angles").select("angle,why,evidence").eq("id", angleId).eq("idea_id", ideaId).maybeSingle()).data;

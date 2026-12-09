@@ -97,8 +97,8 @@ async function refresh() {
       const topicIntelligence = row.topic_intelligence || classifyTopics({ title: row.title, description, insight: "" });
       return {
         feed_item_id: row.id, title: row.title, description,
-        why_interesting: "A recent source-backed development. Review the linked reporting and identify the practical consequence before publishing.",
-        insight: "Separate what the source confirms from interpretation; build the post around the decision, trade-off, or implication supported by the reporting.",
+        why_interesting: "",
+        insight: "",
         category: row.category || categoryIntelligence.primaryCategory,
         source_name: row.source_name || original?.source || "Unknown source",
         source_url: row.source_url || row.canonical_url, published_at: row.published_at || original?.publishedAt || null,

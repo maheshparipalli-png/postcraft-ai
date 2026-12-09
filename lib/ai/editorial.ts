@@ -6,6 +6,7 @@ import { generateSourceCard } from "@/lib/ai/factual-card";
 import { extractFinishedPost, parseGroundingDecision, hasForbiddenPostFormatting, findUnsupportedQuotes } from "@/lib/ai/post-output.mjs";
 import { isAIProviderError, AIProviderError } from "@/lib/ai/errors";
 import { angleHasConcreteGrounding, getAngleSpecificTerms, editorialEvidenceExcerpt, hasAngleEcho, splitEditorialSentences } from "@/lib/ai/editorial-evidence";
+import { hasEditorialPlaceholder, isCopiedSourceText } from "@/lib/postcard/publication-quality";
 
 type Story = { topic: string; headline: string; source: string; summary: string; content?: string; url?: string };
 export type Evidence = { claim: string; support: string; type: "fact" | "interpretation" | "uncertainty" };
@@ -779,7 +780,9 @@ function getMetaEditorialPhrases(post: string) {
   ];
 
   const lower = post.toLowerCase();
-  return phrases.filter((phrase) => lower.includes(phrase));
+  const matches = phrases.filter((phrase) => lower.includes(phrase));
+  if (hasEditorialPlaceholder(post)) matches.push("editorial placeholder");
+  return matches;
 }
 
 function getPerspectiveSignals(post: string, story: Story, angle: string) {
@@ -953,7 +956,9 @@ function getGenericFillerPhrases(post: string) {
   ];
 
   const lower = post.toLowerCase();
-  return phrases.filter((phrase) => lower.includes(phrase));
+  const matches = phrases.filter((phrase) => lower.includes(phrase));
+  if (hasEditorialPlaceholder(post)) matches.push("editorial placeholder");
+  return matches;
 }
 
 function postHasEditorialInsight(post: string, story: Story, angle: string) {
@@ -1158,6 +1163,7 @@ export function evaluatePostQuality(post: string, story: Story, angle: string): 
     !/The implication follows from these details:/i.test(trimmedPost);
 
   const perspective = getPerspectiveSignals(post, story, angle);
+  const sourceCopy = isCopiedSourceText(post, story.content || story.summary);
 
   return [
     {
@@ -1197,8 +1203,8 @@ export function evaluatePostQuality(post: string, story: Story, angle: string): 
     {
       key: "perspective",
       label: "Original perspective",
-      passed: perspective.interpretationSentences >= 1 || perspective.nearRestatementRatio < 0.85,
-      detail: perspective.interpretationSentences >= 1
+      passed: !sourceCopy && (perspective.interpretationSentences >= 1 || perspective.nearRestatementRatio < 0.85),
+      detail: sourceCopy ? "Post reproduces the source copy rather than offering a distinct LinkedIn perspective." : perspective.interpretationSentences >= 1
         ? "At least one source-grounded interpretation goes beyond the article summary."
         : perspective.nearRestatementRatio < 0.85
           ? "The draft adds a distinct perspective while retaining source-grounded details."

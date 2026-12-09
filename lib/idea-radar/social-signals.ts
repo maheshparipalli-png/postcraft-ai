@@ -5,6 +5,56 @@ export type SocialSignal = {
   url: string; discussionUrl?: string; publishedAt: string; observedAt: string;
   metrics: Metrics; evidence: "publisher-excerpt" | "platform-text" | "metadata"; metricSource: string;
 };
+export const SOCIAL_PUBLICATION_MAX_AGE_DAYS: Record<Platform, number> = {
+  "youtube": 7,
+  "hacker-news": 3,
+  "x": 3,
+  "instagram": 3,
+};
+export const SOCIAL_OBSERVATION_MAX_AGE_HOURS = 48;
+const DAY_MS = 86400000;
+
+/** A newly fetched metric must not disguise an old post, or an old stored snapshot. */
+export function isCurrentSocialSignal(signal: SocialSignal, now = Date.now()) {
+  const published = Date.parse(signal.publishedAt);
+  const observed = Date.parse(signal.observedAt);
+  return Number.isFinite(published) && Number.isFinite(observed)
+    && published <= now + 60_000 && observed <= now + 60_000 && observed >= published
+    && now - published <= SOCIAL_PUBLICATION_MAX_AGE_DAYS[signal.platform] * DAY_MS
+    && now - observed <= SOCIAL_OBSERVATION_MAX_AGE_HOURS * 3600000;
+}
+
+/** Do not put headline-only, link-only or tag-only records in the publishing shortlist. */
+export function hasUsableSocialSummary(signal: SocialSignal) {
+  if (/video discovered from youtube search|transcript verification is required before drafting/i.test(signal.summary)) return false;
+  const summary = plainText(signal.summary, 1800)
+    .replace(/https?:\/\/\S+/gi, " ").replace(/(^|\s)[#@]\S+/g, " ")
+    .replace(/\s+/g, " ").trim();
+  if (summary.toLocaleLowerCase() === plainText(signal.title).toLocaleLowerCase()) return false;
+  const platformOnly = signal.platform === "instagram" || signal.platform === "x"
+    || (signal.platform === "hacker-news" && signal.url === signal.discussionUrl);
+  return Boolean(publicHttpUrl(signal.url)) && summary.length >= (platformOnly ? 180 : 80)
+    && summary.split(/\s+/).length >= 8;
+}
+
+export function deduplicateSocialSignals(signals: SocialSignal[]) {
+  const seen = new Set<string>();
+  return signals.filter(signal => {
+    const url = publicHttpUrl(signal.url);
+    if (!url) return false;
+    const parsed = new URL(url);
+    parsed.hash = "";
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (/^utm_|^(fbclid|gclid|igsh|si)$/i.test(key)) parsed.searchParams.delete(key);
+    }
+    parsed.searchParams.sort();
+    const keys = [signal.platform + ":" + signal.id, parsed.href.replace(/\/$/, "")];
+    if (keys.some(key => seen.has(key))) return false;
+    for (const key of keys) seen.add(key);
+    return true;
+  });
+}
+
 export function parseRecordedViews(value: string): number | undefined {
   const match = value.match(/\b([\d,.]+)\s*([KMB])?\s+views\b/i);
   if (!match) return undefined;

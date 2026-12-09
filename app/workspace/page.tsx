@@ -19,6 +19,7 @@ type Post = {
 };
 
 type Filter = "all" | "draft" | "published";
+type AccountDraft = { id: string; title: string; origin: string; status: string; revision: number; updatedAt: string };
 
 function formatDate(value: string | null) {
   if (!value) return "";
@@ -43,6 +44,9 @@ export default function WorkspacePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [accountDrafts, setAccountDrafts] = useState<AccountDraft[]>([]);
+  const [accountDraftsLoading, setAccountDraftsLoading] = useState(true);
+  const [accountDraftsError, setAccountDraftsError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -70,6 +74,14 @@ export default function WorkspacePage() {
     }
 
     loadPosts();
+    fetch("/api/postcard-v2/drafts", { cache: "no-store" })
+      .then(async response => {
+        if (!response.ok) throw new Error("Could not load your PostCard account drafts.");
+        const data = await response.json();
+        if (active) setAccountDrafts(Array.isArray(data.drafts) ? data.drafts.filter((draft: AccountDraft) => draft.status === "draft") : []);
+      })
+      .catch(error => { if (active) setAccountDraftsError(error instanceof Error ? error.message : "Could not load your PostCard account drafts."); })
+      .finally(() => { if (active) setAccountDraftsLoading(false); });
     return () => { active = false; };
   }, []);
 
@@ -83,6 +95,11 @@ export default function WorkspacePage() {
       return matchesFilter && (!query || searchable.includes(query));
     });
   }, [posts, filter, search]);
+  const filteredAccountDrafts = useMemo(() => {
+    if (filter === "published") return [];
+    const query = search.trim().toLowerCase();
+    return accountDrafts.filter(draft => !query || `${draft.title} ${draft.origin}`.toLowerCase().includes(query));
+  }, [accountDrafts, filter, search]);
 
   async function deletePost(id: string) {
     if (!window.confirm("Delete this saved post? This action cannot be undone.")) return;
@@ -140,9 +157,23 @@ export default function WorkspacePage() {
         </section>
 
         {error && <div className="border-b border-red-300 py-5 text-sm text-red-700">{error}</div>}
+        {filter !== "published" && (accountDraftsLoading || accountDraftsError || filteredAccountDrafts.length > 0) && (
+          <section className="border-b border-neutral-300/80 py-8" aria-label="PostCard account drafts">
+            <h2 className="font-serif text-2xl">PostCard and carousel drafts</h2>
+            <p className="mt-2 text-sm text-neutral-600">Continue the drafts you saved to your account.</p>
+            {accountDraftsLoading && <p className="mt-4 text-sm text-neutral-500">Loading account drafts…</p>}
+            {accountDraftsError && <p role="alert" className="mt-4 text-sm text-red-700">{accountDraftsError}</p>}
+            {filteredAccountDrafts.length > 0 && <div className="mt-5 divide-y divide-neutral-200 border-y border-neutral-200">
+              {filteredAccountDrafts.map(draft => <article key={draft.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
+                <div className="min-w-0"><h3 className="font-medium break-words">{draft.title || "Untitled draft"}</h3><p className="mt-1 text-xs text-neutral-500">Draft · Updated {formatDate(draft.updatedAt)} · Revision {draft.revision}</p></div>
+                <Link href={"/postcard-v2?draft=" + encodeURIComponent(draft.id)} className="text-sm font-medium text-[#175c49] underline underline-offset-4">Open draft →</Link>
+              </article>)}
+            </div>}
+          </section>
+        )}
 
         <section className="py-10 sm:py-14">
-          {loading ? <div className="border-y border-neutral-300/80 py-12 text-sm text-neutral-500">Loading your workspace…</div> : filteredPosts.length === 0 ? (
+          {loading ? <div className="border-y border-neutral-300/80 py-12 text-sm text-neutral-500">Loading your workspace…</div> : filteredPosts.length === 0 && (filteredAccountDrafts.length > 0 || accountDraftsLoading) ? null : filteredPosts.length === 0 ? (
             <div className="border-y border-neutral-300/80 py-16">
               <div className="text-[11px] uppercase tracking-[0.18em] text-neutral-500">Nothing here yet</div>
               <h2 className="mt-3 max-w-xl font-serif text-3xl leading-tight">{posts.length === 0 ? "Your saved posts will appear here." : "No posts match this search or filter."}</h2>

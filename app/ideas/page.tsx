@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { sendToCarouselStudio, sendToPostCard } from "@/lib/postcard/handoff";
 import { useEffect, useState } from "react";
 import { IDEA_CATEGORY_GROUPS } from "@/lib/idea-radar/sources";
+import { decodeHtmlEntities } from "@/lib/text/decode-html";
 import type { Opportunity } from "@/lib/idea-radar/opportunity";
 
 type Angle = { id: string; angle: string; why: string; evidence: string };
@@ -36,7 +37,7 @@ type Idea = {
   status: string; created_at: string; analysis?: { topic_intelligence?: TopicIntelligence };
   idea_radar_angles: Angle[]; actions: string[]; opportunity?: Opportunity;
 };
-type DiscoveryCluster = { id: string; label: string; ideaIds: string[]; clusterSize: number; sourceCount: number; categoryCount: number; categories: string[]; lateralSignal: number; clusterStrength: number; };
+type DiscoveryCluster = { id: string; label: string; ideaIds: string[]; clusterSize: number; sourceCount: number; categoryCount: number; categories: string[]; lateralSignal: number; clusterStrength: number; stories: {id: string; title: string; description: string; sourceName: string; sourceUrl: string; publishedAt: string | null }[]; };
 function requestError(error: unknown, fallback: string): string {
   if (error instanceof DOMException && error.name === "TimeoutError") {
     return "This request took too long. Please retry.";
@@ -91,6 +92,7 @@ export default function IdeasPage() {
       if (!response.ok) throw new Error(data.error || "Unable to load Idea Radar.");
       const categoryCounts = new Map<string, number>();
       const topIdeas = (data.ideas ?? []).filter((idea: Idea) => {
+        if (savedOnly) return true;
         const count = categoryCounts.get(idea.category) ?? 0;
         if (count >= 3) return false;
         categoryCounts.set(idea.category, count + 1);
@@ -111,7 +113,7 @@ export default function IdeasPage() {
       const response = await fetch("/api/ideas?" + params.toString(), { cache: "no-store", signal: AbortSignal.timeout(25_000) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Unable to load idea clusters.");
-      setClusters(data.clusters ?? []);
+      setClusters((data.clusters ?? []).filter((cluster: DiscoveryCluster) => cluster.stories?.length > 1).slice(0, 6));
     } catch (error) {
       setClustersError(requestError(error, "Unable to load idea clusters."));
     } finally { setClustersLoading(false); }
@@ -320,7 +322,7 @@ export default function IdeasPage() {
             <div className="mt-6 text-sm text-neutral-500">No sufficiently supported trends yet.</div>
           ) : (
             <div className="mt-6 grid gap-4 lg:grid-cols-2">
-              {trends.slice(0, 9).map((trend) => (
+              {trends.filter(trend => trend.stories?.length > 0).slice(0, 9).map((trend) => (
                 <div key={trend.topicId} className="rounded-xl border border-neutral-200 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -389,53 +391,8 @@ export default function IdeasPage() {
                     {!trend.stories?.length && <p className="text-xs text-neutral-500">No supporting story details available.</p>}
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <button type="button" onClick={() => void generateTrendPost(trend)} disabled={!!trendActionBusy || !trend.storyIds?.length} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">{trendActionBusy === trend.topicId ? "Preparing…" : "Send combined trend to PostCard"}</button><button type="button" onClick={() => void generateTrendPost(trend, undefined, true)} disabled={!!trendActionBusy || !trend.storyIds?.length} className="rounded-full border border-[#175c49] px-3 py-2 text-xs font-semibold text-[#175c49] disabled:opacity-50">Create carousel</button>
+                    <button type="button" onClick={() => void generateTrendPost(trend)} disabled={!!trendActionBusy || trend.independentSourceCount < 2 || (trend.storyIds?.length ?? 0) < 2} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">{trendActionBusy === trend.topicId ? "Preparing…" : "Send combined trend to PostCard"}</button><button type="button" onClick={() => void generateTrendPost(trend, undefined, true)} disabled={!!trendActionBusy || trend.independentSourceCount < 2 || (trend.storyIds?.length ?? 0) < 2} className="rounded-full border border-[#175c49] px-3 py-2 text-xs font-semibold text-[#175c49] disabled:opacity-50">Create carousel</button>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="mt-7 rounded-2xl border border-neutral-300 bg-white p-6 sm:p-7">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <div className="text-[10px] font-medium uppercase tracking-[0.18em] text-neutral-400">Discovery Intelligence</div>
-              <h2 className="mt-2 font-serif text-3xl tracking-[-0.03em]">Ideas that belong together</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">
-                Related ideas are grouped into clusters so repeated signals are easier to recognize and cross-category connections are easier to spot.
-              </p>
-            </div>
-            <button onClick={() => void loadClusters()} disabled={clustersLoading}
-              className="rounded-full border border-neutral-300 px-4 py-2 text-xs font-medium disabled:opacity-50">
-              {clustersLoading ? "Updating..." : "Refresh clusters"}
-            </button>
-          </div>
-          {clustersError && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{clustersError}</div>}
-          {clustersLoading ? (
-            <div className="mt-6 text-sm text-neutral-500">Grouping related ideas...</div>
-          ) : clusters.length === 0 ? (
-            <div className="mt-6 text-sm text-neutral-500">No related idea clusters yet.</div>
-          ) : (
-            <div className="mt-6 grid gap-4 lg:grid-cols-2">
-              {clusters.filter((cluster) => cluster.clusterSize > 1).slice(0, 9).map((cluster) => (
-                <div key={cluster.id} className="rounded-xl border border-neutral-200 p-4">
-                  <div className="text-sm font-medium text-neutral-900">{cluster.label}</div>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {cluster.categories.map((item) => (
-                      <span key={item} className="rounded-full border border-neutral-200 px-2 py-1 text-[9px] uppercase tracking-[0.1em] text-neutral-500">{item}</span>
-                    ))}
-                  </div>
-                  <div className="mt-4 grid grid-cols-3 gap-2 text-[10px] text-neutral-500">
-                    <div><span className="block text-sm font-medium text-neutral-900">{cluster.clusterSize}</span>ideas</div>
-                    <div><span className="block text-sm font-medium text-neutral-900">{cluster.sourceCount}</span>sources</div>
-                    <div><span className="block text-sm font-medium text-neutral-900">{Math.round(cluster.lateralSignal * 100)}</span>lateral</div>
-                  </div>
-                  {cluster.categoryCount > 1 && (
-                    <div className="mt-4 rounded-lg bg-neutral-50 p-3 text-xs leading-5 text-neutral-600">
-                      This cluster crosses categories, which can indicate a broader idea rather than a single-topic story.
-                    </div>
-                  )}
                 </div>
               ))}
             </div>
@@ -460,7 +417,7 @@ export default function IdeasPage() {
               <option value="newest">Newest</option>
             </select>
           </label>
-          <span className="w-full text-xs text-neutral-500">Showing up to 3 ideas per category, ordered by {ideaSort === "opportunity" ? "estimated LinkedIn editorial opportunity" : ideaSort === "discovery" ? "discovery relevance" : "newest items first"}. Scores are editorial estimates, not predicted engagement.</span>
+          <span className="w-full text-xs text-neutral-500">{savedOnly ? "Showing saved ideas" : "Showing up to 3 ideas per category from the last 7 days, plus evergreen ideas"}, ordered by {ideaSort === "opportunity" ? "estimated LinkedIn editorial opportunity" : ideaSort === "discovery" ? "discovery relevance" : "newest items first"}. Scores are editorial estimates, not predicted engagement.</span>
         </div>
 
         {message && <div className="my-5 rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm text-neutral-700">{message}</div>}
@@ -544,8 +501,8 @@ export default function IdeasPage() {
                 </div>
                 <h2 className="mt-5 font-serif text-2xl leading-tight tracking-[-0.025em]">{idea.title}</h2>
                 <p className="mt-3 text-sm leading-6 text-neutral-600">{idea.description}</p>
-                <div className="mt-5 border-t border-neutral-200 pt-5"><div className="text-[10px] font-medium uppercase tracking-[0.16em] text-neutral-400">Why this is interesting</div><p className="mt-2 text-sm leading-6">{/AI analysis is temporarily disabled|Collected from a configured Idea Radar source|A recent source-backed development/i.test(idea.why_interesting) ? "Editorial analysis is pending. Create a post to inspect the original publisher article and identify its strongest insight." : idea.why_interesting}</p></div>
-                <div className="mt-4"><div className="text-[10px] font-medium uppercase tracking-[0.16em] text-neutral-400">Underlying insight</div><p className="mt-2 text-sm leading-6 text-neutral-700">{/AI analysis is temporarily disabled|Separate what the source confirms from interpretation/i.test(idea.insight) ? "Not analyzed yet. PostCraft will identify a source-grounded perspective when you generate a post or explore angles." : idea.insight}</p></div>
+                {idea.why_interesting?.trim() && !/AI analysis is temporarily disabled|Collected from a configured Idea Radar source|A recent source-backed development/i.test(idea.why_interesting) && <div className="mt-5 border-t border-neutral-200 pt-5"><div className="text-[10px] font-medium uppercase tracking-[0.16em] text-neutral-400">Why this is interesting</div><p className="mt-2 text-sm leading-6">{idea.why_interesting}</p></div>}
+                {idea.insight?.trim() && !/AI analysis is temporarily disabled|Separate what the source confirms from interpretation/i.test(idea.insight) && <div className="mt-4"><div className="text-[10px] font-medium uppercase tracking-[0.16em] text-neutral-400">Underlying insight</div><p className="mt-2 text-sm leading-6 text-neutral-700">{idea.insight}</p></div>}
                 <div className="mt-5 flex items-center justify-between gap-3 border-t border-neutral-200 pt-4">
                   <span className="text-xs text-neutral-500">{idea.source_name}</span>
                   {idea.source_url ? <Link href={idea.source_url} target="_blank" rel="noreferrer" className="text-xs font-medium underline underline-offset-4">Open source -&gt;</Link> : <span className="text-xs text-neutral-400">Evergreen library</span>}
@@ -589,6 +546,27 @@ export default function IdeasPage() {
             ))}
           </div>
         )}
+        <section className="mt-7 rounded-2xl border border-neutral-300 bg-white p-6 sm:p-7">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <div className="text-[10px] font-medium uppercase tracking-[0.18em] text-neutral-400">Related source material</div>
+              <h2 className="mt-2 font-serif text-3xl tracking-[-0.03em]">Ideas that belong together</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">Find related source-backed stories, ordered by the strength of their connection.</p>
+            </div>
+            <button onClick={() => void loadClusters()} disabled={clustersLoading} className="rounded-full border border-neutral-300 px-4 py-2 text-xs font-medium disabled:opacity-50">{clustersLoading ? "Updating..." : "Reload related ideas"}</button>
+          </div>
+          {clustersError && <p role="alert" className="mt-4 text-xs text-red-700">{clustersError}</p>}
+          {clustersLoading ? <p className="mt-6 text-sm text-neutral-500">Finding related ideas...</p> : clusters.length === 0 ? <p className="mt-6 text-sm text-neutral-500">No related ideas have enough usable content yet.</p> :
+            <div className="mt-6 grid gap-4 lg:grid-cols-2">
+              {clusters.map(cluster => <div key={cluster.id} className="rounded-xl border border-neutral-200 p-4">
+                {cluster.stories.map(story => <article key={story.id} className="border-b border-neutral-100 py-3 first:pt-0 last:border-b-0 last:pb-0">
+                  <h3 className="font-serif text-lg leading-tight">{decodeHtmlEntities(story.title)}</h3>
+                  <p className="mt-2 text-sm leading-6 text-neutral-600">{decodeHtmlEntities(story.description)}</p>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500"><span>{decodeHtmlEntities(story.sourceName)}{story.publishedAt && ` · ${formatDate(story.publishedAt)}`}</span>{/^https?:\/\//i.test(story.sourceUrl) && <a href={story.sourceUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">Read source</a>}</div>
+                </article>)}
+              </div>)}
+            </div>}
+        </section>
       </div>
     </main>
   );

@@ -2,6 +2,7 @@
 import { discoverFromRss } from "@/lib/research/rss-discovery";
 import { discoverYouTubeVideos } from "@/lib/research/youtube-discovery";
 import type { ContentInterest } from "@/lib/content-interests";
+import { sourceEditorialExclusion } from "@/lib/ai/linkedin-suitability-output.mjs";
 
 export type InterestResearchItem = ResearchItem & { interest: ContentInterest };
 export type InterestDiscoveryResult = {
@@ -31,7 +32,9 @@ export function selectInterestAwareCandidates(candidates: InterestResearchItem[]
 
 export async function discoverAcrossInterests(interests: ContentInterest[]): Promise<InterestDiscoveryResult> {
   const [rss, videos] = await Promise.all([discoverFromRss(interests), discoverYouTubeVideos(interests, 12)]);
-  const candidates: InterestResearchItem[] = [...rss.candidates, ...videos];
+  const candidates: InterestResearchItem[] = [...rss.candidates, ...videos].filter((item) =>
+    !sourceEditorialExclusion({ title: item.title, summary: item.snippet }),
+  );
   return {
     candidates,
     failedInterests: rss.failedInterests,

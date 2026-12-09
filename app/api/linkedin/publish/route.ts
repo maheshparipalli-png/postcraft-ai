@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { decryptLinkedInSession, linkedinCookieName } from "@/lib/linkedin";
 import { getBillingAccess } from "@/lib/billing/access";
 import { createClient } from "@/lib/supabase/server";
-import { createHash } from "node:crypto";
 import { fetchImageDataUrl } from "@/lib/research/linkedin-image";
 import { sanitizeLinkedInPost } from "@/lib/ai/editorial";
 import { normalizePublicationText, safeSourceUrl, POST_LIMIT } from "@/lib/postcard/composer";
 import { validatePostCardPng } from "@/lib/postcard/validate-image";
-import { activePublicationStatuses, failedReservationStatus, linkedinResponseIsUncertain, publicationDuplicateMessage } from "@/lib/linkedin/publication-state";
+import { failedReservationStatus, linkedinResponseIsUncertain, publicationDuplicateMessage } from "@/lib/linkedin/publication-state";
+import { findPublicationDuplicate, normalizedPublicationUrl, publicationHash } from "@/lib/linkedin/duplicate-check";
+import { publicationTextQualityIssues } from "@/lib/postcard/publication-quality";
+import { sourceEditorialExclusion } from "@/lib/ai/linkedin-suitability-output.mjs";
 
 const linkedinHeaders = (accessToken: string) => ({
   Authorization: `Bearer ${accessToken}`,
@@ -103,7 +105,11 @@ export async function POST(request: NextRequest) {
     const imageAltText = typeof body?.imageAltText === "string" ? body.imageAltText.trim() : "";
     const documentDataUrl = isV2 && typeof body?.documentDataUrl === "string" ? body.documentDataUrl : null;
     const documentTitle = isV2 && typeof body?.documentTitle === "string" ? body.documentTitle.trim().slice(0, 200) : "";
-    if (isV2 && commentary.length > POST_LIMIT) return NextResponse.json({ error: "LinkedIn posts cannot exceed 3,000 characters." }, { status: 400 });
+    if (commentary.length > POST_LIMIT) return NextResponse.json({ error: "LinkedIn posts cannot exceed 3,000 characters." }, { status: 400 });
+    const qualityIssues = publicationTextQualityIssues(commentary, Boolean(sourceUrl));
+    if (qualityIssues.length) return NextResponse.json({ error: qualityIssues[0], qualityIssues }, { status: 422 });
+    const sourceExclusion = sourceUrl ? sourceEditorialExclusion({ title: sourceTitle, summary: commentary }) : null;
+    if (sourceExclusion) return NextResponse.json({ error: `This source is excluded from PostCraft's professional editorial policy: ${sourceExclusion}.` }, { status: 422 });
     const imageUrl = typeof body?.imageUrl === "string" ? body.imageUrl.trim() : null;
     const includeSourceImage = !isV2 && body?.includeSourceImage === true;
     const imageDataUrl = typeof body?.imageDataUrl === "string" ? body.imageDataUrl : (includeSourceImage ? await fetchImageDataUrl(imageUrl, sourceUrl) : null);
@@ -141,35 +147,9 @@ export async function POST(request: NextRequest) {
       const imageError = await validatePostCardPng(imageDataUrl, imageAltText);
       if (imageError) return NextResponse.json({ error: imageError }, { status: 400 });
     }
-    const normalizeUrl = (value: string | null) => {
-      if (!value) return null;
-      try {
-        const url = new URL(value);
-        url.hash = "";
-        ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid"].forEach((key) => url.searchParams.delete(key));
-        url.search = url.searchParams.toString();
-        return url.toString().replace(/\/$/, "");
-      } catch { return value.trim().replace(/\/$/, ""); }
-    };
-    const normalizedSourceUrl = normalizeUrl(sourceUrl);
-    const contentHash = createHash("sha256").update(commentary.toLowerCase().replace(/\s+/g, " ").trim()).digest("hex");
-
-    const { data: existing, error: duplicateLookupError } = await supabase
-      .from("postcraft_publications")
-      .select("id, linkedin_post_id, publish_status")
-      .eq("user_id", user.id)
-      .eq("content_hash", contentHash)
-      .in("publish_status", activePublicationStatuses)
-      .limit(1);
-    if (duplicateLookupError) throw duplicateLookupError;
-    let sourceMatch: { publish_status?: string } | null = null;
-    if (!existing?.length && normalizedSourceUrl) {
-      const { data: sourceMatches, error: sourceLookupError } = await supabase.from("postcraft_publications")
-        .select("id, publish_status").eq("user_id", user.id).eq("source_url", normalizedSourceUrl).in("publish_status", activePublicationStatuses).limit(1);
-      if (sourceLookupError) throw sourceLookupError;
-      sourceMatch = sourceMatches?.[0] || null;
-    }
-    const duplicate = existing?.[0] || sourceMatch;
+    const normalizedSourceUrl = normalizedPublicationUrl(sourceUrl);
+    const contentHash = publicationHash(commentary);
+    const duplicate = await findPublicationDuplicate(supabase, user.id, commentary, normalizedSourceUrl);
     if (duplicate) {
       return NextResponse.json({ error: publicationDuplicateMessage(duplicate.publish_status) }, { status: 409 });
     }

@@ -1,4 +1,4 @@
-export const IDEA_RADAR_CURRENT_MAX_AGE_DAYS = 30;
+export const IDEA_RADAR_CURRENT_MAX_AGE_DAYS = 7;
 
 const MAX_AGE_MS = IDEA_RADAR_CURRENT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
 
@@ -16,5 +16,5 @@ export function isFreshIdeaRadarItem<T extends IdeaRadarDatedItem>(item: T, now 
   if (!item.feed_item_id) return true;
   const publishedAt = Date.parse(item.published_at || "");
   if (!Number.isFinite(publishedAt)) return false;
-  return publishedAt >= now - MAX_AGE_MS;
+  return publishedAt <= now + 60_000 && publishedAt >= now - MAX_AGE_MS;
 }

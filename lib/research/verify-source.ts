@@ -193,7 +193,7 @@ function extractSummary(html: string) {
   ) ?? "";
 }
 
-export async function verifySourceUrl(url: string): Promise<VerifiedSource> {
+export async function verifySourceUrl(url: string, options: { includeTranscript?: boolean } = {}): Promise<VerifiedSource> {
   const trimmedUrl = url.trim();
   if (!trimmedUrl) throw new Error("The original source URL is missing.");
 
@@ -236,9 +236,12 @@ export async function verifySourceUrl(url: string): Promise<VerifiedSource> {
 
   const source = extractPublication(html, finalUrl);
   const summary = extractSummary(html);
-  const articleContent = extractArticleContent(html);
-
   if (isYouTubeUrl(trimmedUrl) || isYouTubeUrl(finalUrl)) {
+    if (options.includeTranscript === false) {
+      return { verified: true, url: isYouTubeUrl(trimmedUrl) ? trimmedUrl : finalUrl,
+        title, source: "YouTube", publishedAt: extractDate(html), summary,
+        content: summary || title, contentSource: summary ? "youtube_description" : "youtube_metadata" };
+    }
     const transcript = await getYouTubeTranscript(isYouTubeUrl(finalUrl) ? finalUrl : trimmedUrl, html);
     const usableTranscript = transcript.status === "available" && Boolean(transcript.text);
 
@@ -263,7 +266,7 @@ export async function verifySourceUrl(url: string): Promise<VerifiedSource> {
     };
   }
 
-  const content = articleContent;
+  const content = extractArticleContent(html);
 
   const isAggregator =
     isAggregatorUrl(finalUrl) ||
