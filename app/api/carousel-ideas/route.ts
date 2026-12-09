@@ -6,7 +6,7 @@ import { getAIProvider } from "@/lib/ai/provider";
 import { parseJsonObject } from "@/lib/ai/json";
 import { verifySourceUrl } from "@/lib/research/verify-source";
 import { safeSourceUrl } from "@/lib/postcard/composer";
-import { canonicalCarouselUrl, chooseDailyCarouselIdeas, parseCarouselQualityReviews, reviewCarouselBatches, type CarouselQualityReview, type VerifiedCarouselCandidate } from "@/lib/postcard/carousel-quality";
+import { CAROUSEL_CURATION_VERSION, canonicalCarouselUrl, chooseDailyCarouselIdeas, parseCarouselQualityReviews, reviewCarouselBatches, type CarouselQualityReview, type VerifiedCarouselCandidate } from "@/lib/postcard/carousel-quality";
 import { LINKEDIN_SUITABILITY_POLICY } from "@/lib/ai/linkedin-suitability";
 import { sourceEditorialExclusion } from "@/lib/ai/linkedin-suitability-output.mjs";
 
@@ -25,6 +25,7 @@ const BUILD_LOCK_MS = 8 * 60 * 1000;
 type Recommendation = {
   id: string; title: string; publisher: string; url: string; publishedAt: string | null;
   type: string; summary: string; angle: string; reason: string; evidenceQuotes: string[]; scores: CarouselQualityReview["scores"]; totalScore: number; eventKey: string;
+  qualityBand?: "strong" | "review";
 };
 type IdeaRow = {
   id: string; feed_item_id: string | null; title: string; description: string; insight: string;
@@ -60,7 +61,7 @@ function publicShortlist(row: ShortlistRow) {
   const recommendations = Array.isArray(row.recommendations) ? row.recommendations.filter((item) =>
     !sourceEditorialExclusion({ title: item.title, summary: item.summary, content: Array.isArray(item.evidenceQuotes) ? item.evidenceQuotes.join(" ") : "" }),
   ) : [];
-  return { status: row.status === "ready" && !recommendations.length ? "empty" : row.status, recommendations, reviewedCandidateCount: row.reviewed_candidate_count || 0, updatedAt: row.updated_at };
+  return { status: row.status === "ready" && !recommendations.length ? "empty" : row.status, recommendations, reviewedCandidateCount: row.reviewed_candidate_count || 0, updatedAt: row.updated_at, errorCode: row.error_code };
 }
 
 async function loadShortlist(admin: ReturnType<typeof createAdminClient>, userId: string, date: string) {
@@ -168,7 +169,7 @@ async function createDailyShortlist(userId: string, shortlistDate: string): Prom
 
   const candidates = await verifyCandidates(((ideas || []) as IdeaRow[]).filter((idea) => !hidden.has(idea.id) && !recentlyUsed.has(idea.id)), excludedIds, excludedUrls);
   if (!candidates.length) {
-    const empty: ShortlistRow = { user_id: userId, shortlist_date: shortlistDate, status: "empty", recommendations: [], reviewed_candidate_count: 0, updated_at: new Date().toISOString(), error_code: null };
+    const empty: ShortlistRow = { user_id: userId, shortlist_date: shortlistDate, status: "empty", recommendations: [], reviewed_candidate_count: 0, updated_at: new Date().toISOString(), error_code: `carousel_v${CAROUSEL_CURATION_VERSION}_no_verified_sources` };
     const { data, error } = await admin.from(TABLE).update({ status: empty.status, recommendations: [], reviewed_candidate_count: 0, error_code: null, updated_at: empty.updated_at }).eq("user_id", userId).eq("shortlist_date", shortlistDate).select("user_id,shortlist_date,status,recommendations,reviewed_candidate_count,updated_at,error_code").single();
     if (error) throw error;
     return data as ShortlistRow;
@@ -203,11 +204,11 @@ async function createDailyShortlist(userId: string, shortlistDate: string): Prom
   const recommendations: Recommendation[] = selected.map((candidate) => ({
     id: candidate.id, title: candidate.title, publisher: candidate.publisher, url: candidate.url, publishedAt: candidate.publishedAt,
     type: candidate.review.type, summary: candidate.review.summary, angle: candidate.review.angle, reason: candidate.review.reason,
-    evidenceQuotes: candidate.review.evidenceQuotes, scores: candidate.review.scores, totalScore: candidate.review.totalScore, eventKey: candidate.review.eventKey,
+    evidenceQuotes: candidate.review.evidenceQuotes, scores: candidate.review.scores, totalScore: candidate.review.totalScore, eventKey: candidate.review.eventKey, qualityBand: candidate.qualityBand,
   }));
   const status: ShortlistRow["status"] = recommendations.length ? "ready" : reviewResults.reviewedCount < candidates.length ? "failed" : "empty";
   const updatedAt = new Date().toISOString();
-  const { data: row, error } = await admin.from(TABLE).update({ status, recommendations, reviewed_candidate_count: reviewResults.reviewedCount, error_code: status === "failed" ? "partial_editorial_review" : null, updated_at: updatedAt })
+  const { data: row, error } = await admin.from(TABLE).update({ status, recommendations, reviewed_candidate_count: reviewResults.reviewedCount, error_code: status === "failed" ? "partial_editorial_review" : status === "empty" ? `carousel_v${CAROUSEL_CURATION_VERSION}_no_eligible_candidates` : null, updated_at: updatedAt })
     .eq("user_id", userId).eq("shortlist_date", shortlistDate)
     .select("user_id,shortlist_date,status,recommendations,reviewed_candidate_count,updated_at,error_code").single();
   if (error) throw error;

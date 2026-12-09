@@ -1,6 +1,8 @@
-export const DAILY_CAROUSEL_LIMIT = 3;
+export const DAILY_CAROUSEL_LIMIT = 2;
 export const DAILY_CAROUSEL_MIN_SCORE = 78;
+export const DAILY_CAROUSEL_REVIEW_SCORE = 58;
 export const DAILY_CAROUSEL_REPEAT_DAYS = 14;
+export const CAROUSEL_CURATION_VERSION = 2;
 
 export type CarouselIdeaType = "how-to" | "business-lesson" | "data" | "short-story" | "motivational-story";
 export type CarouselQualityReview = {
@@ -137,21 +139,62 @@ function nearDuplicate(a: VerifiedCarouselCandidate, b: VerifiedCarouselCandidat
 
 export function chooseDailyCarouselIdeas(candidates: VerifiedCarouselCandidate[], recentlyShown: Set<string>) {
   const ordered = [...candidates].sort((a, b) => b.review.totalScore - a.review.totalScore || (Date.parse(b.publishedAt || "") || 0) - (Date.parse(a.publishedAt || "") || 0));
-  const selected: VerifiedCarouselCandidate[] = [];
-  const usedTypes = new Set<CarouselIdeaType>();
+  const selected: Array<VerifiedCarouselCandidate & { qualityBand: "strong" | "review" }> = [];
   const oldIds = recentlyShown;
+  const alreadySelected = (candidate: VerifiedCarouselCandidate) => {
+    const canonicalUrl = canonicalCarouselUrl(candidate.url);
+    return oldIds.has(candidate.id) || (canonicalUrl && oldIds.has(canonicalUrl)) || oldIds.has(`event:${candidate.review.eventKey}`)
+      || selected.some((item) => nearDuplicate(item, candidate));
+  };
+  const strongEnough = (candidate: VerifiedCarouselCandidate) => candidate.review.eligible
+    && candidate.review.totalScore >= DAILY_CAROUSEL_MIN_SCORE
+    && candidate.review.scores.sourceQuality >= 14
+    && candidate.review.scores.evidenceDepth >= 17
+    && candidate.review.scores.professionalRelevance >= 15
+    && candidate.review.scores.carouselPotential >= 10
+    && candidate.review.scores.distinctiveness >= 6;
+  const reviewWorthy = (candidate: VerifiedCarouselCandidate) => candidate.review.eligible
+    && candidate.review.totalScore >= DAILY_CAROUSEL_REVIEW_SCORE
+    && candidate.review.scores.sourceQuality >= 12
+    && candidate.review.scores.evidenceDepth >= 12
+    && candidate.review.scores.professionalRelevance >= 12
+    && candidate.review.scores.carouselPotential >= 7
+    && candidate.review.scores.distinctiveness >= 4;
+
+  // Fill the shortlist with candidates that clear the full editorial bar first.
   for (const candidate of ordered) {
     if (selected.length >= DAILY_CAROUSEL_LIMIT) break;
-    const canonicalUrl = canonicalCarouselUrl(candidate.url);
-    if (oldIds.has(candidate.id) || (canonicalUrl && oldIds.has(canonicalUrl)) || oldIds.has(`event:${candidate.review.eventKey}`)) continue;
-    if (!candidate.review.eligible || candidate.review.totalScore < DAILY_CAROUSEL_MIN_SCORE) continue;
-    if (candidate.review.scores.sourceQuality < 14 || candidate.review.scores.evidenceDepth < 17 || candidate.review.scores.professionalRelevance < 15 || candidate.review.scores.carouselPotential < 10 || candidate.review.scores.distinctiveness < 6) continue;
-    if (usedTypes.has(candidate.review.type)) continue;
-    if (selected.some((item) => nearDuplicate(item, candidate))) continue;
-    selected.push(candidate);
-    usedTypes.add(candidate.review.type);
+    if (!strongEnough(candidate) || alreadySelected(candidate)) continue;
+    selected.push({ ...candidate, qualityBand: "strong" });
+  }
+
+  // When fewer than two candidates clear the full bar, show the strongest
+  // source-verified alternatives that meet a lower minimum. The score stays
+  // visible so the user can decide whether to continue to Carousel Studio.
+  for (const candidate of ordered) {
+    if (selected.length >= DAILY_CAROUSEL_LIMIT) break;
+    if (!reviewWorthy(candidate) || alreadySelected(candidate)) continue;
+    selected.push({ ...candidate, qualityBand: "review" });
   }
   return selected;
+}
+
+type ShortlistRefreshState = {
+  status: "missing" | "building" | "ready" | "empty" | "failed";
+  recommendations?: Array<{ qualityBand?: "strong" | "review" }>;
+  errorCode?: string;
+  updatedAt?: string;
+};
+
+export function shouldRefreshCarouselShortlist(shortlist: ShortlistRefreshState, now = Date.now(), staleAfterMs = 8 * 60 * 1000) {
+  if (shortlist.status === "missing") return true;
+  if (shortlist.status === "building") {
+    const updatedAt = Date.parse(shortlist.updatedAt || "");
+    return Number.isFinite(updatedAt) && now - updatedAt >= staleAfterMs;
+  }
+  if (shortlist.status === "empty") return !shortlist.errorCode?.startsWith(`carousel_v${CAROUSEL_CURATION_VERSION}_`);
+  if (shortlist.status === "ready") return (shortlist.recommendations || []).some(item => !item.qualityBand);
+  return false;
 }
 
 export function safeCarouselText(value: unknown) {

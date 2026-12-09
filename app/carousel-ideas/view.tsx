@@ -4,21 +4,16 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendToCarouselStudio } from "@/lib/postcard/handoff";
+import { shouldRefreshCarouselShortlist } from "@/lib/postcard/carousel-quality";
 
 type Recommendation = {
   id: string; title: string; publisher: string; url: string; publishedAt: string | null;
   type: "how-to" | "business-lesson" | "data" | "short-story" | "motivational-story";
   summary: string; angle: string; reason: string; evidenceQuotes: string[];
   scores: { sourceQuality: number; evidenceDepth: number; professionalRelevance: number; carouselPotential: number; distinctiveness: number; timeliness: number };
-  totalScore: number;
+  totalScore: number; qualityBand?: "strong" | "review";
 };
 type Shortlist = { status: "missing" | "building" | "ready" | "empty" | "failed"; recommendations: Recommendation[]; reviewedCandidateCount?: number; updatedAt?: string; errorCode?: string };
-const BUILD_LOCK_MS = 8 * 60 * 1000;
-
-function isStaleBuild(shortlist: Shortlist) {
-  const updatedAt = Date.parse(shortlist.updatedAt || "");
-  return shortlist.status === "building" && Number.isFinite(updatedAt) && Date.now() - updatedAt >= BUILD_LOCK_MS;
-}
 
 const labels: Record<Recommendation["type"], string> = {
   "how-to": "How-to / framework", "business-lesson": "Business lesson", data: "Data / comparison",
@@ -99,7 +94,7 @@ export default function CarouselIdeas() {
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || "Today's carousel shortlist could not be loaded.");
         setShortlist(data as Shortlist);
-        if ((data as Shortlist).status === "missing" || isStaleBuild(data as Shortlist)) await curate(false, controller.signal);
+        if (shouldRefreshCarouselShortlist(data as Shortlist)) await curate((data as Shortlist).status !== "missing", controller.signal);
         else if ((data as Shortlist).status === "building") await poll(controller.signal);
       } catch (cause) {
         if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Today's carousel shortlist could not be prepared.");
@@ -133,14 +128,14 @@ export default function CarouselIdeas() {
       <div>
         <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-emerald-800">Carousel Ideas · Daily editorial shortlist</p>
         <h1 className="font-serif text-4xl tracking-tight text-neutral-950 md:text-5xl">A few stories worth swiping through.</h1>
-        <p className="mt-4 max-w-3xl text-lg leading-8 text-neutral-600">PostCraft reviews current source material, checks its evidence and LinkedIn relevance, then shows up to three distinct ideas. Some days there may be fewer—or none—if nothing meets the bar.</p>
+        <p className="mt-4 max-w-3xl text-lg leading-8 text-neutral-600">PostCraft reviews recent source material and ranks up to two evidence-backed LinkedIn carousel ideas. Each idea shows its quality score so you can decide whether it is ready to develop.</p>
       </div>
       <Link href="/carousels" className="rounded-full border border-neutral-300 px-5 py-3 font-medium text-neutral-900 hover:bg-neutral-100">Open Carousel Studio →</Link>
     </div>
 
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white px-5 py-4">
-      <div><p className="font-semibold text-neutral-950">Today’s best candidates</p><p className="mt-1 text-sm text-neutral-600">Ranked by source quality, evidence, professional relevance, carousel potential, distinctiveness and freshness.</p></div>
-      {shortlist?.status === "ready" && <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-900">{recommendations.length} selected · {shortlist.reviewedCandidateCount || 0} reviewed</span>}
+      <div><p className="font-semibold text-neutral-950">Today’s top carousel ideas</p><p className="mt-1 text-sm text-neutral-600">Ranked by source quality, evidence, professional relevance, carousel potential, distinctiveness and freshness.</p></div>
+      {shortlist?.status === "ready" && <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-900">{recommendations.length} options · {shortlist.reviewedCandidateCount || 0} sources checked</span>}
       {shortlist?.status === "empty" && <button type="button" onClick={() => void curate(true).catch(cause => setError(cause instanceof Error ? cause.message : "Retry failed."))} className="rounded-full border border-neutral-300 px-4 py-2 text-sm font-medium">Review again</button>}
     </div>
 
@@ -148,11 +143,11 @@ export default function CarouselIdeas() {
     {loading || shortlist?.status === "building" ? <section aria-live="polite" className="rounded-2xl border border-neutral-200 bg-white p-8"><p className="font-medium text-neutral-900">Reviewing recent source material…</p><p className="mt-2 text-sm leading-6 text-neutral-600">PostCraft is verifying article text, checking evidence and comparing candidate stories for overlap. This may take a minute.</p></section> : null}
 
     {!loading && shortlist?.status === "failed" && !error && <section className="rounded-2xl border border-amber-200 bg-amber-50 p-6"><h2 className="font-semibold text-amber-950">Today’s review could not finish</h2><p className="mt-2 text-sm leading-6 text-amber-900">The source or editorial checks were unavailable. Retry to rebuild the shortlist; no unreviewed ideas have been shown.</p><button type="button" onClick={() => void curate(true).catch(cause => setError(cause instanceof Error ? cause.message : "Retry failed."))} className="mt-4 rounded-full bg-amber-900 px-4 py-2 text-sm font-semibold text-white">Retry review</button></section>}
-    {!loading && shortlist?.status === "empty" && <section className="rounded-2xl border border-dashed border-neutral-300 bg-white p-8"><h2 className="font-serif text-2xl text-neutral-950">No candidates cleared today’s bar</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">The available sources may be too thin, stale, repetitive or weakly connected to a useful professional carousel. The list refreshes for a new shortlist each day.</p></section>}
+    {!loading && shortlist?.status === "empty" && <section className="rounded-2xl border border-dashed border-neutral-300 bg-white p-8"><h2 className="font-serif text-2xl text-neutral-950">No source-verified ideas are available yet</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">PostCraft will not invent a carousel idea when current sources have no usable article text. Refresh the source feeds, or review recent stories in Discover and Idea Radar.</p><div className="mt-4 flex flex-wrap gap-4"><Link href="/" className="font-medium text-neutral-800 underline underline-offset-4">Open Discover</Link><Link href="/ideas" className="font-medium text-neutral-800 underline underline-offset-4">Open Idea Radar</Link><button type="button" onClick={() => void curate(true).catch(cause => setError(cause instanceof Error ? cause.message : "Retry failed."))} className="font-medium text-neutral-800 underline underline-offset-4">Review sources again</button></div></section>}
 
     {!loading && shortlist?.status === "ready" && <div className="grid gap-5">
       {recommendations.map((item, index) => <article key={item.id} className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm md:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-800">#{index + 1} · {labels[item.type]}</p><span className="rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-950">Editorial score {item.totalScore}/100</span></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-800">#{index + 1} · {labels[item.type]}</p><span className={`rounded-full px-3 py-1 text-sm font-semibold ${item.qualityBand === "review" ? "bg-amber-50 text-amber-950" : "bg-emerald-50 text-emerald-950"}`}>{item.qualityBand === "review" ? "Worth your review" : "Strong candidate"} · {item.totalScore}/100</span></div>
         <h2 className="mt-3 max-w-4xl font-serif text-2xl leading-snug text-neutral-950 md:text-3xl">{item.title}</h2>
         <p className="mt-2 text-sm text-neutral-500">{item.publisher} · {dateLabel(item.publishedAt)}</p>
         <p className="mt-5 max-w-4xl whitespace-pre-line text-[15px] leading-7 text-neutral-700">{item.summary}</p>
