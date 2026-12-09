@@ -6,7 +6,7 @@ import { getAIProvider } from "@/lib/ai/provider";
 import { parseJsonObject } from "@/lib/ai/json";
 import { verifySourceUrl } from "@/lib/research/verify-source";
 import { safeSourceUrl } from "@/lib/postcard/composer";
-import { CAROUSEL_CURATION_VERSION, canonicalCarouselUrl, chooseDailyCarouselIdeas, parseCarouselQualityReviews, reviewCarouselBatches, type CarouselQualityReview, type VerifiedCarouselCandidate } from "@/lib/postcard/carousel-quality";
+import { CAROUSEL_CURATION_VERSION, canonicalCarouselUrl, chooseDailyCarouselIdeas, parseCarouselQualityReviews, reviewCarouselBatches, shouldReuseCarouselShortlist, type CarouselQualityReview, type VerifiedCarouselCandidate } from "@/lib/postcard/carousel-quality";
 import { LINKEDIN_SUITABILITY_POLICY } from "@/lib/ai/linkedin-suitability";
 import { sourceEditorialExclusion } from "@/lib/ai/linkedin-suitability-output.mjs";
 
@@ -269,7 +269,7 @@ export async function POST(request: Request) {
   let row: ShortlistRow | null;
   try { row = await loadShortlist(admin, userId, shortlistDate); }
   catch { return NextResponse.json({ error: "Could not start today's carousel review." }, { status: 500 }); }
-  if (row?.status === "ready" && (publicShortlist(row).recommendations.length || action !== "retry")) return NextResponse.json(publicShortlist(row));
+  if (row && shouldReuseCarouselShortlist(row.status, publicShortlist(row).recommendations.length, action)) return NextResponse.json(publicShortlist(row));
   if (row?.status === "empty" && action !== "retry") return NextResponse.json(publicShortlist(row));
   if (row?.status === "building" && now.getTime() - Date.parse(row.updated_at) < BUILD_LOCK_MS) return NextResponse.json(publicShortlist(row), { status: 202 });
   if (row?.status === "failed" && action !== "retry") return NextResponse.json(publicShortlist(row));

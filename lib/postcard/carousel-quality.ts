@@ -197,6 +197,10 @@ export function shouldRefreshCarouselShortlist(shortlist: ShortlistRefreshState,
   return false;
 }
 
+export function shouldReuseCarouselShortlist(status: ShortlistRefreshState["status"], recommendationCount: number, action: string) {
+  return status === "ready" && recommendationCount > 0 && action !== "retry";
+}
+
 export function safeCarouselText(value: unknown) {
   if (typeof value !== "string") return "";
   const text = value.trim();
