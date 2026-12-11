@@ -73,15 +73,25 @@ export async function summarizeSource(input: GenerateInput): Promise<string> {
 }
 
 export async function refineComment(comment: Comment, instruction: string, platform: Platform, options: Pick<GenerateInput, "position" | "styles" | "depth">): Promise<Partial<Comment>> {
-  const data = await request({
-    action: "refine",
-    comment: comment.comment_text,
-    instruction: instruction.trim() || "Make this more natural",
-    platform: platform.toLowerCase(),
-    position: options.position,
-    styles: options.styles,
-    depth: options.depth,
+  const response = await fetch("/api/commentcraft-ai-v2", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "refine",
+      comment: comment.comment_text,
+      instruction: instruction.trim() || "Make this more natural and human",
+      platform: platform.toLowerCase(),
+      position: options.position,
+      styles: options.styles,
+      depth: options.depth,
+    }),
   });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 429) throw new Error("AI usage limit reached. Please try again later.");
+    if (response.status === 503) throw new Error("The AI service is temporarily busy. Please try again.");
+    throw new Error(data?.error || "Unable to refine this comment.");
+  }
   return {
     comment_text: data.comment_text || data.comments?.[0]?.comment_text,
     quality_score: data.quality_score ?? data.comments?.[0]?.quality_score,
