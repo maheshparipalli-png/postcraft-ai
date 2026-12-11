@@ -72,6 +72,7 @@ function getWhyItStandsOut(title: string, snippet: string, topic: string) {
 }
 
 export async function POST(request: Request) {
+  const deadline = Date.now() + 145_000;
   try {
     const access = await getBillingAccess();
     if (!access.authenticated) {
@@ -206,7 +207,7 @@ export async function POST(request: Request) {
     const usableSources = assessedSources.filter((item): item is NonNullable<typeof item> => item !== null);
     // Free-tier gateways enforce tight request quotas. Run suitability checks one at a time
     // so Discover does not burst four simultaneous model requests and exhaust the shared pool.
-    const suitability = await filterLinkedInEligible(usableSources, 1, 22_000);
+    const suitability = await filterLinkedInEligible(usableSources, 1, 22_000, deadline);
     const usableResearch = suitability.eligible.map(({ item }) => item);
 
     if (!usableResearch.length) {

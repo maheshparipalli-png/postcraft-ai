@@ -74,16 +74,21 @@ export async function filterLinkedInEligible<T extends {
   summary: string;
   content?: string;
   publishedAt?: string | null;
-}>(items: T[], concurrency = 3, timeoutMs?: number) {
+}>(items: T[], concurrency = 3, timeoutMs?: number, deadlineMs?: number) {
   const eligible: T[] = [];
   const assessments = new Map<string, LinkedInSuitability>();
   let rejected = 0;
   let unavailable = 0;
   for (let start = 0; start < items.length; start += concurrency) {
+    const remaining = deadlineMs === undefined ? Infinity : deadlineMs - Date.now();
+    if (remaining < 1000) {
+      unavailable += items.length - start;
+      break;
+    }
     const batch = items.slice(start, start + concurrency);
     const results = await Promise.all(batch.map(async (item) => {
       try {
-        const assessment = await assessLinkedInSuitability(item, timeoutMs);
+        const assessment = await assessLinkedInSuitability(item, Math.min(timeoutMs ?? Infinity, remaining) === Infinity ? undefined : Math.min(timeoutMs ?? Infinity, remaining));
         return assessment.eligible ? { item, assessment } : null;
       } catch (error) {
         unavailable += 1;

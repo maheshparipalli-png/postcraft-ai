@@ -171,10 +171,15 @@ async function discoverIdeas() {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ topic: selectedTopic }),
+            signal: AbortSignal.timeout(180_000),
           });
-          if (attempt === 0 && [502, 503, 504].includes(response.status)) continue;
+          if (attempt === 0 && [502, 503, 504].includes(response.status)) {
+            const detail = await response.clone().json().catch(() => null);
+            if (!detail?.code) continue;
+          }
           break;
         } catch (cause) {
+          if (cause instanceof Error && cause.name === "TimeoutError") throw new Error("Discovery took too long. Please retry in a moment or add a source directly.", { cause });
           if (attempt === 1) throw new Error("The connection to Discover was interrupted. Please retry in a moment.", { cause });
         }
       }
