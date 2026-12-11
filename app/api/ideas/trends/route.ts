@@ -52,9 +52,11 @@ export async function GET(request: Request) {
   }
 
   const freshStories = (stories ?? []).filter(isEligibleTrendStory);
+  // Recompute with the active taxonomy: persisted topic_intelligence can be stale
+  // after taxonomy updates and otherwise permanently suppress valid trends.
   const temporalStories = freshStories.map((story) => ({
     ...story,
-    topic_intelligence: story.topic_intelligence || classifyTopics({
+    topic_intelligence: classifyTopics({
       title: story.title,
       description: story.description || "",
       insight: "",
