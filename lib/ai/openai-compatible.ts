@@ -50,8 +50,24 @@ function classifyHttpError(status: number, provider: string, message: string) {
     return new AIProviderError("rate_limited", friendly, { provider, status, retryable: !exhausted });
   }
   if (status === 400 || status === 422) return new AIProviderError("bad_request", `${provider} rejected the request: ${message}`, { provider, status });
+  // FreeLLMAPI may surface a transient 404 from a routed upstream model. Retry the gateway request within the existing bounded retry budget.
+  if (status === 404 && provider === "FreeLLMAPI") return new AIProviderError("gateway_unavailable", `${provider} returned HTTP 404 from a routed model or upstream endpoint: ${message || "no response body"}`, { provider, status, retryable: true });
   if (status === 502 || status === 503 || status === 504) return new AIProviderError("gateway_unavailable", `${provider} is unavailable (${status}): ${message}`, { provider, status, retryable: true });
   return new AIProviderError("provider_error", `${provider} request failed (${status}): ${message}`, { provider, status });
+}
+function logProviderHttpFailure(response: Response, provider: string) {
+  // Capture routing metadata without logging prompts, response bodies, API keys, or full URLs.
+  console.error("[PostCraft] provider_http_failure", {
+    provider,
+    endpoint: "/chat/completions",
+    status: response.status,
+    routedVia: response.headers.get("x-routed-via"),
+    fallbackAttempts: response.headers.get("x-fallback-attempts"),
+    requestId: response.headers.get("x-request-id"),
+    cfRay: response.headers.get("cf-ray"),
+    server: response.headers.get("server"),
+    contentType: response.headers.get("content-type"),
+  });
 }
 function retryDelay(attempt: number) { return Math.min(4000, 500 * 2 ** attempt) + Math.floor(Math.random() * 250); }
 
@@ -80,7 +96,7 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
           throw new AIProviderError(controller.signal.aborted ? "timeout" : "network", controller.signal.aborted ? `${provider} response timed out.` : `${provider} response was interrupted.`, { provider, cause: error });
         }); let data: JsonRecord | null = null;
         try { const parsed: unknown = JSON.parse(responseText); data = parsed && typeof parsed === "object" ? parsed as JsonRecord : null; } catch { /* handled by error classification */ }
-        if (!response.ok) throw classifyHttpError(response.status, provider, errorMessage(data, responseText.slice(0, 400)));
+        if (!response.ok) { logProviderHttpFailure(response, provider); throw classifyHttpError(response.status, provider, errorMessage(data, responseText.slice(0, 400))); }
         if (!data) throw new AIProviderError("malformed_response", `${provider} returned a non-JSON response.`, { provider });
         const first = Array.isArray(data.choices) ? data.choices[0] : null;
         // Log response metadata only, never prompts, credentials or generated content.
@@ -92,7 +108,7 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
           throw new AIProviderError(controller.signal.aborted ? "timeout" : "network", controller.signal.aborted ? `${provider} response timed out.` : `${provider} response was interrupted.`, { provider, cause: error });
         }); let data: JsonRecord | null = null;
         try { const parsed: unknown = JSON.parse(responseText); data = parsed && typeof parsed === "object" ? parsed as JsonRecord : null; } catch { /* use raw preview */ }
-        throw classifyHttpError(response.status, provider, errorMessage(data, responseText.slice(0, 400)));
+        logProviderHttpFailure(response, provider); throw classifyHttpError(response.status, provider, errorMessage(data, responseText.slice(0, 400)));
       }
       const body = response.body;
       if (!body) throw new AIProviderError("malformed_response", `${provider} did not return a streaming response.`, { provider });

@@ -175,14 +175,18 @@ export async function PUT(request: Request) {
     }
 
     const startedAt = Date.now();
+    // Exercise structured JSON mode used by PostCraft generation flows, not only a plain-text ping.
     const result = await provider.generateText(
-      "Reply with exactly: PostCraft AI connection works.",
-      { temperature: 0, numPredict: 40 },
+      'Return only this JSON object: {"status":"CONNECTION_OK"}.',
+      { temperature: 0, numPredict: 100, format: "json" },
     );
+    let verified = false;
+    try { verified = JSON.parse(result)?.status === "CONNECTION_OK"; } catch { /* invalid test response */ }
+    if (!verified) throw new AIProviderError("malformed_response", "The provider responded, but did not return the required structured JSON test response.", { provider: input.provider });
 
     return NextResponse.json({
       ok: true,
-      response: result,
+      response: "CONNECTION_OK",
       elapsedMs: Date.now() - startedAt,
     });
   } catch (error) {

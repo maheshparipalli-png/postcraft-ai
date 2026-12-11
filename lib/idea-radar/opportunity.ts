@@ -16,6 +16,9 @@ export function assessOpportunity(story: Candidate, now = Date.now()): Opportuni
 export function rankStories<T extends Candidate>(stories: T[], now = Date.now()) {
   return stories.map(story => ({ ...story, opportunity: assessOpportunity(story, now) })).sort((a,b) => b.opportunity.score - a.opportunity.score || (Date.parse(b.publishedAt || "") || 0) - (Date.parse(a.publishedAt || "") || 0));
 }
+export function missingAiAssessmentIds(ids: string[], assessments: Record<string, Opportunity>) {
+  return ids.filter(id => !assessments[id]);
+}
 export function parseAiAssessments(value: unknown, ids: string[]): Record<string, Opportunity> {
   if (!Array.isArray(value)) return {};
   const allowed = new Set(ids);

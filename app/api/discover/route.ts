@@ -204,7 +204,9 @@ export async function POST(request: Request) {
       }
     }));
     const usableSources = assessedSources.filter((item): item is NonNullable<typeof item> => item !== null);
-    const suitability = await filterLinkedInEligible(usableSources, 4, 22_000);
+    // Free-tier gateways enforce tight request quotas. Run suitability checks one at a time
+    // so Discover does not burst four simultaneous model requests and exhaust the shared pool.
+    const suitability = await filterLinkedInEligible(usableSources, 1, 22_000);
     const usableResearch = suitability.eligible.map(({ item }) => item);
 
     if (!usableResearch.length) {
