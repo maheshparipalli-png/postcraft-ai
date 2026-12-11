@@ -22,10 +22,15 @@ export function selectInterestAwareCandidates(candidates: InterestResearchItem[]
     selected.push(candidate);
     covered.add(candidate.interest);
   }
-  for (const candidate of sorted) {
-    if (selected.length >= limit) break;
-    if (selected.some((item) => item.url === candidate.url)) continue;
-    selected.push(candidate);
+  // Prefer publisher diversity before filling remaining slots by score.
+  for (const cap of [2, Infinity]) {
+    for (const candidate of sorted) {
+      if (selected.length >= limit) break;
+      if (selected.some((item) => item.url === candidate.url)) continue;
+      const publisher = candidate.source.trim().toLowerCase();
+      if (selected.filter(item => item.source.trim().toLowerCase() === publisher).length >= cap) continue;
+      selected.push(candidate);
+    }
   }
   return selected.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
 }
