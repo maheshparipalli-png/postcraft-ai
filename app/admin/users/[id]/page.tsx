@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import AdminNav from "../../admin-nav";
+import { adminUserDetailErrorMessage } from "@/lib/admin/user-detail";
 
 type Data = {
   isSuperAdmin: boolean;
@@ -20,7 +21,6 @@ type Data = {
   schedule: { enabled: boolean; publish_time: string; timezone: string; mode: string; updated_at: string } | null;
   publications: { id: string; linkedin_post_id: string | null; source_title: string | null; source_url: string | null; published_at: string }[];
   drafts: { id: string; draft_date: string; status: string; source_title: string | null; verification_status: string | null; published_at: string | null; created_at: string }[];
-  comments: { id: string; status: string; preset: string | null; published_at: string | null; created_at: string }[];
   audit: { id: string; admin_user_id: string; action: string; reason: string | null; metadata: Record<string, unknown> | null; created_at: string }[];
 };
 
@@ -35,6 +35,8 @@ export default function AdminUserPage() {
   const [days, setDays] = useState("15");
   const [reason, setReason] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadRequest = useRef(0);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [role, setRole] = useState("");
@@ -44,20 +46,29 @@ export default function AdminUserPage() {
   const [accountSaving, setAccountSaving] = useState(false);
 
   const loadUser = useCallback(async (userId: string) => {
+    const requestId = ++loadRequest.current;
     setLoading(true);
+    setLoadError(null);
+    setData(null);
+    let status: number | undefined;
     try {
-      const response = await fetch(`/api/admin/users/${userId}`, { cache: "no-store" });
-      const json = await response.json();
-      if (!response.ok) throw new Error(json.error || "Could not load user.");
-      setData(json);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not load user.");
+      const response = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, { cache: "no-store" });
+      status = response.status;
+      if (!response.ok) throw new Error("User lookup failed");
+      const json: Data = await response.json();
+      if (json.profile?.user_id !== userId) throw new Error("Invalid user response");
+      if (requestId === loadRequest.current) setData(json);
+    } catch {
+      if (requestId === loadRequest.current) setLoadError(adminUserDetailErrorMessage(status));
     } finally {
-      setLoading(false);
+      if (requestId === loadRequest.current) setLoading(false);
     }
   }, []);
 
-  useEffect(() => { void loadUser(params.id); }, [loadUser, params.id]);
+  useEffect(() => {
+    void loadUser(params.id);
+    return () => { loadRequest.current += 1; };
+  }, [loadUser, params.id]);
 
   async function changeAccountStatus(status: "active" | "suspended") {
     if (!accountReason.trim()) return;
@@ -111,7 +122,19 @@ export default function AdminUserPage() {
   }
 
   if (loading) return <main className="min-h-screen bg-[#f7f6f2] p-10 text-sm text-neutral-500">Loading user…</main>;
-  if (!data?.profile) return <main className="min-h-screen bg-[#f7f6f2] p-10 text-sm">User not found.</main>;
+  if (loadError || !data?.profile || data.profile.user_id !== params.id) {
+    return (
+      <main className="min-h-screen bg-[#f7f6f2] text-[#171717]">
+        <AdminNav />
+        <div className="mx-auto max-w-6xl px-5 py-10 sm:px-8">
+          <Link href="/admin/users" className="text-xs text-neutral-500 underline underline-offset-4">← Users</Link>
+          <h1 className="mt-5 font-serif text-3xl">Unable to load user</h1>
+          <p role="alert" className="mt-3 text-sm text-neutral-600">{loadError || adminUserDetailErrorMessage()}</p>
+          <button type="button" onClick={() => void loadUser(params.id)} className="mt-5 border border-neutral-900 px-4 py-2 text-sm font-medium">Retry</button>
+        </div>
+      </main>
+    );
+  }
 
   const s = data.subscription;
 
