@@ -23,7 +23,7 @@ const MAX_EDITORIAL_SOURCE_LENGTH = 14_000;
 
 function isTemporaryPublisherFailure(error: unknown) {
   const message = error instanceof Error ? error.message : String(error ?? "");
-  return /could not be opened|returned HTTP (401|403|408|429|5\d\d)|timed out|timeout|fetch failed|network/i.test(message);
+  return /could not be opened|returned HTTP (401|403|408|429|5\d\d)|timed out|timeout|fetch failed|network|operation was aborted|outbound request timed out|aborterror/i.test(message);
 }
 
 export async function resolveIdeaSourceContext(idea: IdeaSourceInput): Promise<IdeaSourceContext> {

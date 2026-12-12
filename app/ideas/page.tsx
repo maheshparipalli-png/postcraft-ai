@@ -11,20 +11,6 @@ import type { Opportunity } from "@/lib/idea-radar/opportunity";
 import { createRequestGate } from "@/lib/idea-radar/request-gate";
 
 type Angle = { id: string; angle: string; why: string; evidence: string };
-type GeneratedContext = {
-  ideaId: string;
-  ideaTitle: string;
-  angleId?: string;
-  angle: string;
-  mode: "automatic" | "selected";
-  sourceVerified: boolean;
-  sourceLabel: string;
-  sourceUrl: string;
-  sourceName: string;
-  sourceSummary: string;
-  sourceProvenance: { contentSource: "article" | "youtube_transcript" | "youtube_description" | "youtube_metadata" } | null;
-};
-type QualityCheck = { key: string; label: string; passed: boolean; detail: string };
 type TopicIntelligence = {
   primaryTopic: string | null;
   primaryTopicName: string | null;
@@ -69,9 +55,6 @@ export default function IdeasPage() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
   const [userPerspective, setUserPerspective] = useState<Record<string, string>>({});
-  const [generatedPost, setGeneratedPost] = useState("");
-  const [generatedContext, setGeneratedContext] = useState<GeneratedContext | null>(null);
-  const [qualityChecks, setQualityChecks] = useState<QualityCheck[]>([]);
   const [trends, setTrends] = useState<Trend[]>([]);
   const [trendsLoading, setTrendsLoading] = useState(true);
   const [trendError, setTrendError] = useState("");
@@ -269,42 +252,6 @@ export default function IdeasPage() {
     router.push(carousel ? sendToCarouselStudio(payload) : sendToPostCard(payload));
   }
 
-  async function generateBestPost(idea: Idea) {
-    setBusy("best:" + idea.id); setGeneratedPost(""); setGeneratedContext(null); setQualityChecks([]); setMessage("");
-    try {
-      const response = await fetch("/api/ideas", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "generate-best-post", ideaId: idea.id, perspective: userPerspective[idea.id] || "" }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Post generation failed.");
-      setGeneratedPost(data.post || "");
-      setQualityChecks(data.quality ?? []);
-      if (data.analysis) {
-        setIdeas((current) => current.map((item) => item.id === idea.id
-          ? { ...item, description: data.analysis.description || item.description, why_interesting: data.analysis.whyInteresting || item.why_interesting, insight: data.analysis.insight || item.insight }
-          : item));
-      }
-      setGeneratedContext({
-        ideaId: idea.id,
-        ideaTitle: idea.title,
-        angle: data.angle || "PostCraft-selected perspective",
-        mode: "automatic",
-        sourceVerified: data.sourceVerified === true,
-        sourceLabel: data.sourceContentSource === "discovery_excerpt" ? "Discovery excerpt only; publisher page could not be verified" : "Original publisher article verified",
-        sourceUrl: data.sourceUrl || idea.source_url,
-        sourceName: data.source || idea.source_name || "Idea Radar",
-        sourceSummary: data.sourceSummary || idea.description || "",
-        sourceProvenance: data.sourceVerified && ["article", "youtube_transcript", "youtube_description", "youtube_metadata"].includes(data.sourceContentSource)
-          ? { contentSource: data.sourceContentSource }
-          : null,
-      });
-      setReloadVersion(version => version + 1);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Post generation failed.");
-    } finally { setBusy(""); }
-  }
-
   const formatDate = (value: string | null) => value
     ? new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value)) : "";
 
@@ -448,54 +395,6 @@ export default function IdeasPage() {
 
         {message && <div className="my-5 rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm text-neutral-700">{message}</div>}
 
-        {generatedPost && generatedContext && (
-          <section className="my-7 rounded-2xl border border-neutral-300 bg-white p-6 sm:p-8">
-            <div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Generated LinkedIn post</div>
-            <div className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-xs text-neutral-600">
-              <div className="font-medium text-neutral-900">Based on: {generatedContext.ideaTitle}</div>
-              <div className="mt-1">{generatedContext.mode === "automatic" ? "PostCraft-selected perspective: " : "Your selected angle: "}{generatedContext.angle}</div>
-              <div className={generatedContext.sourceVerified ? "mt-2 text-emerald-700" : "mt-2 text-amber-700"}>{generatedContext.sourceLabel}</div>
-            </div>
-            <div className="mt-5 whitespace-pre-wrap text-[15px] leading-7">{generatedPost}</div>
-            {qualityChecks.length > 0 && (
-              <div className="mt-6 rounded-xl border border-neutral-200 bg-neutral-50 p-4">
-                <div className="text-[10px] font-medium uppercase tracking-[0.16em] text-neutral-400">Quality checks</div>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {qualityChecks.map((check) => (
-                    <div key={check.key} className="flex items-start gap-2 text-xs">
-                      <span className={check.passed ? "mt-0.5 text-green-700" : "mt-0.5 text-red-600"}>{check.passed ? "OK" : "!"}</span>
-                      <div><div className="font-medium text-neutral-900">{check.label}</div><div className="mt-0.5 text-neutral-500">{check.detail}</div></div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-            <div className="mt-6 flex flex-wrap gap-3">
-              <button onClick={() => navigator.clipboard?.writeText(generatedPost)}
-                className="rounded-full border border-neutral-300 px-4 py-2 text-xs font-medium hover:border-neutral-900">Copy post</button>
-              <button onClick={() => {
-                router.push(sendToPostCard({
-                  headline: generatedPost.split(/(?<=[.!?])\s+/)[0] || generatedContext.angle,
-                  body: generatedPost.split(/(?<=[.!?])\s+/).slice(1, -1).join(" "),
-                  closing: generatedPost.split(/(?<=[.!?])\s+/).slice(-1)[0] || generatedContext.angle,
-                  linkedinPost: generatedPost,
-                  template: "story", ideaId: generatedContext.ideaId, ideaTitle: generatedContext.ideaTitle,
-                  angleId: generatedContext.angleId, angle: generatedContext.angle,
-                  source: generatedContext.sourceName,
-                  sourceTitle: generatedContext.ideaTitle,
-                  sourceUrl: generatedContext.sourceUrl,
-                  sourceSummary: generatedContext.sourceSummary,
-                  sourceProvenance: generatedContext.sourceProvenance,
-                  sourceVerified: generatedContext.sourceVerified,
-                  origin: "idea-radar",
-                }));
-              }} className="rounded-full bg-neutral-900 px-4 py-2 text-xs font-medium text-white">
-                Send to PostCard -&gt;
-              </button>
-            </div>
-          </section>
-        )}
-
         {loading ? <div className="py-20 text-center text-sm text-neutral-500">Loading ideas...</div> :
         ideas.length === 0 ? (
           <div className="py-20 text-center">
@@ -558,11 +457,8 @@ export default function IdeasPage() {
                     className="mt-2 w-full resize-y rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm outline-none focus:border-neutral-500"
                   />
                 </details>
+                <p className="mt-3 text-xs leading-5 text-neutral-500">Send to PostCard will generate your LinkedIn post and prepare its visual automatically. You can add your perspective above.</p>
                 <div className="mt-5 flex flex-wrap gap-2">
-                  <button onClick={() => void generateBestPost(idea)} disabled={busy === "best:" + idea.id || busy === "post:" + idea.id}
-                    className="rounded-full bg-neutral-900 px-3 py-2 text-xs font-medium text-white hover:bg-neutral-700 disabled:opacity-50">
-                    {busy === "best:" + idea.id ? "Creating best post..." : "Create my best post"}
-                  </button>
                   <button onClick={() => action(idea.id, "save")} disabled={Boolean(busy) || idea.actions.includes("saved")} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium disabled:opacity-50">{idea.actions.includes("saved") ? "Saved" : "Save"}</button>
                   <button onClick={() => action(idea.id, "hide")} disabled={Boolean(busy)} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium disabled:opacity-50">Hide</button>
                   <button onClick={() => action(idea.id, "used")} disabled={Boolean(busy) || idea.actions.includes("used")} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium disabled:opacity-50">{idea.actions.includes("used") ? "Used" : "Mark Used"}</button>

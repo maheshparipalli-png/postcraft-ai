@@ -216,7 +216,7 @@ export async function verifySourceUrl(url: string, options: { includeTranscript?
       Accept: "text/html,application/xhtml+xml",
     },
     maxBytes: 5_000_000,
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(20_000),
   });
 
   if (!response.ok) {
