@@ -29,3 +29,21 @@ export function parseAiAssessments(value: unknown, ids: string[]): Record<string
   }
   return result;
 }
+
+/** Keep assessed stories visible when the AI score changes their order relative to
+ * unassessed candidates. Activity sorting remains independent of AI scores. */
+export function selectSocialShortlist<T extends { platform: string; relativeActivity: number | null; opportunity: Opportunity }>(
+  signals: T[], platform: string, sort: "opportunity" | "activity", perPlatform = 3,
+): T[] {
+  const ranked = signals.filter(item => platform === "all" || item.platform === platform).sort((a, b) => {
+    if (sort === "activity") return (b.relativeActivity ?? -1) - (a.relativeActivity ?? -1);
+    return Number(b.opportunity.method === "ai") - Number(a.opportunity.method === "ai") || b.opportunity.score - a.opportunity.score;
+  });
+  const counts = new Map<string, number>();
+  return ranked.filter(item => {
+    const count = counts.get(item.platform) ?? 0;
+    if (count >= perPlatform) return false;
+    counts.set(item.platform, count + 1);
+    return true;
+  });
+}
