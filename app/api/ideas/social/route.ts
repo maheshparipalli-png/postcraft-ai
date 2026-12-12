@@ -9,6 +9,7 @@ import { getAIProvider } from "@/lib/ai/provider";
 import { parseJsonObject } from "@/lib/ai/json";
 import { deduplicateSocialSignals, hasUsableSocialSummary, isCurrentSocialSignal, rankSocialSignals, type SocialSignal } from "@/lib/idea-radar/social-signals";
 import { getSocialProviderStatus } from "@/lib/idea-radar/social-provider-status.mjs";
+import { loadYouTubeShortlist } from "@/lib/idea-radar/youtube-fallback";
 import { fetchHackerNewsSignals, fetchStoredYouTubeSignals, fetchOfficialYouTubeSignals, fetchXSignals, fetchInstagramSignals, getInstagramProviderConfig } from "@/lib/idea-radar/social-providers";
 export const maxDuration=300;
 type ProviderStatus={platform:string;status:"available"|"unavailable"|"not-configured"|"no-results";detail:string};
@@ -21,7 +22,7 @@ function usable(item: SocialSignal) {
 }
 async function gather(): Promise<Feed> {
   const instagramConfig = getInstagramProviderConfig();
-  const jobs=[fetchHackerNewsSignals(), process.env.YOUTUBE_DATA_API_KEY?.trim() ? fetchOfficialYouTubeSignals().catch(()=>fetchStoredYouTubeSignals()) : fetchStoredYouTubeSignals(), process.env.X_BEARER_TOKEN?.trim() ? fetchXSignals():Promise.resolve([]), fetchInstagramSignals()];
+  const jobs=[fetchHackerNewsSignals(), loadYouTubeShortlist({ officialConfigured: Boolean(process.env.YOUTUBE_DATA_API_KEY?.trim()), official: fetchOfficialYouTubeSignals, stored: fetchStoredYouTubeSignals, usable }), process.env.X_BEARER_TOKEN?.trim() ? fetchXSignals():Promise.resolve([]), fetchInstagramSignals()];
   const results=await Promise.allSettled(jobs);
   const platforms=["hacker-news","youtube","x","instagram"] as const;
   const items=deduplicateSocialSignals(results.flatMap(result=>result.status==="fulfilled"?result.value.filter(usable):[]));

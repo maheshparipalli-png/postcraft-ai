@@ -4,10 +4,11 @@ import Link from "next/link";
 import SocialRadar from "./social-radar";
 import { useRouter } from "next/navigation";
 import { sendToCarouselStudio, sendToPostCard } from "@/lib/postcard/handoff";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IDEA_CATEGORY_GROUPS } from "@/lib/idea-radar/sources";
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
 import type { Opportunity } from "@/lib/idea-radar/opportunity";
+import { createRequestGate } from "@/lib/idea-radar/request-gate";
 
 type Angle = { id: string; angle: string; why: string; evidence: string };
 type GeneratedContext = {
@@ -80,8 +81,13 @@ export default function IdeasPage() {
   const [clusters, setClusters] = useState<DiscoveryCluster[]>([]);
   const [clustersLoading, setClustersLoading] = useState(true);
   const [clustersError, setClustersError] = useState("");
+  const [reloadVersion, setReloadVersion] = useState(0);
+  const ideaRequests = useRef(createRequestGate());
+  const clusterRequests = useRef(createRequestGate());
+  const trendRequests = useRef(createRequestGate());
 
   async function loadIdeas() {
+    const request = ideaRequests.current.start();
     setLoading(true);
     try {
       const params = new URLSearchParams({ sort: ideaSort });
@@ -98,13 +104,17 @@ export default function IdeasPage() {
         categoryCounts.set(idea.category, count + 1);
         return true;
       });
-      setIdeas(topIdeas);
+      if (ideaRequests.current.isCurrent(request)) setIdeas(topIdeas);
     } catch (error) {
-      setMessage(requestError(error, "Unable to load Idea Radar."));
-    } finally { setLoading(false); }
+      if (ideaRequests.current.isCurrent(request)) {
+        setIdeas([]);
+        setMessage(requestError(error, "Unable to load Idea Radar."));
+      }
+    } finally { if (ideaRequests.current.isCurrent(request)) setLoading(false); }
   }
 
   async function loadClusters() {
+    const request = clusterRequests.current.start();
     setClustersLoading(true); setClustersError("");
     try {
       const params = new URLSearchParams({ view: "clusters" });
@@ -113,10 +123,13 @@ export default function IdeasPage() {
       const response = await fetch("/api/ideas?" + params.toString(), { cache: "no-store", signal: AbortSignal.timeout(25_000) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Unable to load idea clusters.");
-      setClusters((data.clusters ?? []).filter((cluster: DiscoveryCluster) => cluster.stories?.length > 1).slice(0, 6));
+      if (clusterRequests.current.isCurrent(request)) setClusters((data.clusters ?? []).filter((cluster: DiscoveryCluster) => cluster.stories?.length > 1).slice(0, 6));
     } catch (error) {
-      setClustersError(requestError(error, "Unable to load idea clusters."));
-    } finally { setClustersLoading(false); }
+      if (clusterRequests.current.isCurrent(request)) {
+        setClusters([]);
+        setClustersError(requestError(error, "Unable to load idea clusters."));
+      }
+    } finally { if (clusterRequests.current.isCurrent(request)) setClustersLoading(false); }
   }
 
   async function generateTrendPost(trend: Trend, story?: TrendStory, carousel = false) {
@@ -175,22 +188,31 @@ export default function IdeasPage() {
     finally { setAssessmentBusy(false); }
   }
   async function loadTrends() {
+    const request = trendRequests.current.start();
     setTrendsLoading(true); setTrendError("");
     try {
       const response = await fetch("/api/ideas/trends?limit=12", { cache: "no-store", signal: AbortSignal.timeout(25_000) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Unable to load trend intelligence.");
-      setTrends(data.trends ?? []);
+      if (trendRequests.current.isCurrent(request)) setTrends(data.trends ?? []);
     } catch (error) {
-      setTrendError(requestError(error, "Unable to load trend intelligence."));
-    } finally { setTrendsLoading(false); }
+      if (trendRequests.current.isCurrent(request)) setTrendError(requestError(error, "Unable to load trend intelligence."));
+    } finally { if (trendRequests.current.isCurrent(request)) setTrendsLoading(false); }
   }
 
   useEffect(() => {
-    void loadIdeas();
     void loadTrends();
+    const requests = trendRequests.current;
+    return () => requests.invalidate();
+  }, []);
+
+  useEffect(() => {
+    void loadIdeas();
     void loadClusters();
-  }, [category, savedOnly, ideaSort]);
+    const ideas = ideaRequests.current;
+    const clusters = clusterRequests.current;
+    return () => { ideas.invalidate(); clusters.invalidate(); };
+  }, [category, savedOnly, ideaSort, reloadVersion]);
 
   async function refresh() {
     setRefreshing(true); setMessage("");
@@ -219,7 +241,11 @@ export default function IdeasPage() {
               insight: data.analysis?.insight || idea.insight,
               idea_radar_angles: (data.angles ?? []).slice(0, 3),
             } : idea));
-      } else { await loadIdeas(); }
+      } else {
+        const flag = actionName === "save" ? "saved" : actionName === "hide" ? "hidden" : "used";
+        setIdeas(current => actionName === "hide" ? current.filter(idea => idea.id !== ideaId) : current.map(idea => idea.id === ideaId ? { ...idea, actions: [...new Set([...idea.actions, flag])] } : idea));
+        setReloadVersion(version => version + 1);
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Action failed.");
     } finally { setBusy(""); }
@@ -273,7 +299,7 @@ export default function IdeasPage() {
           ? { contentSource: data.sourceContentSource }
           : null,
       });
-      await loadIdeas();
+      setReloadVersion(version => version + 1);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Post generation failed.");
     } finally { setBusy(""); }
@@ -537,9 +563,9 @@ export default function IdeasPage() {
                     className="rounded-full bg-neutral-900 px-3 py-2 text-xs font-medium text-white hover:bg-neutral-700 disabled:opacity-50">
                     {busy === "best:" + idea.id ? "Creating best post..." : "Create my best post"}
                   </button>
-                  <button onClick={() => action(idea.id, "save")} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium">{idea.actions.includes("saved") ? "Saved" : "Save"}</button>
-                  <button onClick={() => action(idea.id, "hide")} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium">Hide</button>
-                  <button onClick={() => action(idea.id, "used")} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium">Mark Used</button>
+                  <button onClick={() => action(idea.id, "save")} disabled={Boolean(busy) || idea.actions.includes("saved")} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium disabled:opacity-50">{idea.actions.includes("saved") ? "Saved" : "Save"}</button>
+                  <button onClick={() => action(idea.id, "hide")} disabled={Boolean(busy)} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium disabled:opacity-50">Hide</button>
+                  <button onClick={() => action(idea.id, "used")} disabled={Boolean(busy) || idea.actions.includes("used")} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium disabled:opacity-50">{idea.actions.includes("used") ? "Used" : "Mark Used"}</button>
                 </div>
 
               </article>

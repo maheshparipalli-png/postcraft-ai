@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { sendToPostCard } from "@/lib/postcard/handoff";
+import { filterWorkspacePosts, filterWorkspaceAccountDrafts, workspaceView, type WorkspaceFilter } from "@/lib/workspace/filter";
 
 type Post = {
   id: string;
@@ -18,7 +19,7 @@ type Post = {
   updated_at: string | null;
 };
 
-type Filter = "all" | "draft" | "published";
+type Filter = WorkspaceFilter;
 type AccountDraft = { id: string; title: string; origin: string; status: string; revision: number; updatedAt: string };
 
 function formatDate(value: string | null) {
@@ -85,21 +86,9 @@ export default function WorkspacePage() {
     return () => { active = false; };
   }, []);
 
-  const filteredPosts = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return posts.filter((post) => {
-      const status = post.status || "draft";
-      const matchesFilter = filter === "all" || status === filter;
-      const searchable = [post.title, post.content, post.topic, post.angle, post.tone]
-        .filter(Boolean).join(" ").toLowerCase();
-      return matchesFilter && (!query || searchable.includes(query));
-    });
-  }, [posts, filter, search]);
-  const filteredAccountDrafts = useMemo(() => {
-    if (filter === "published") return [];
-    const query = search.trim().toLowerCase();
-    return accountDrafts.filter(draft => !query || `${draft.title} ${draft.origin}`.toLowerCase().includes(query));
-  }, [accountDrafts, filter, search]);
+  const filteredPosts = useMemo(() => filterWorkspacePosts(posts, filter, search), [posts, filter, search]);
+  const filteredAccountDrafts = useMemo(() => filterWorkspaceAccountDrafts(accountDrafts, filter, search), [accountDrafts, filter, search]);
+  const view = workspaceView({ filter, search, postsLoading: loading, accountDraftsLoading, postsError: Boolean(error), accountDraftsError: Boolean(accountDraftsError), matchingPosts: filteredPosts.length, matchingAccountDrafts: filteredAccountDrafts.length, totalPosts: posts.length, totalAccountDrafts: accountDrafts.length });
 
   async function deletePost(id: string) {
     if (!window.confirm("Delete this saved post? This action cannot be undone.")) return;
@@ -145,14 +134,14 @@ export default function WorkspacePage() {
 
         <section className="border-b border-neutral-300/80 py-7">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter saved posts">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filter saved posts">
               {(["all", "draft", "published"] as Filter[]).map((item) => {
                 const selected = filter === item;
                 const label = item === "all" ? "All posts" : item.charAt(0).toUpperCase() + item.slice(1);
-                return <button key={item} type="button" onClick={() => setFilter(item)} className={`border px-4 py-2 text-xs transition ${selected ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 text-neutral-600 hover:border-neutral-900 hover:text-neutral-900"}`}>{label}</button>;
+                return <button key={item} type="button" aria-pressed={selected} onClick={() => setFilter(item)} className={`border px-4 py-2 text-xs transition ${selected ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 text-neutral-600 hover:border-neutral-900 hover:text-neutral-900"}`}>{label}</button>;
               })}
             </div>
-            <label className="block w-full lg:max-w-sm"><span className="sr-only">Search saved posts</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search your posts..." className="w-full border-b border-neutral-400 bg-transparent px-0 py-3 text-sm outline-none placeholder:text-neutral-400 focus:border-neutral-900" /></label>
+            <div className="flex w-full items-center gap-3 lg:max-w-sm"><label className="min-w-0 flex-1"><span className="sr-only">Search saved posts</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search your posts..." className="w-full border-b border-neutral-400 bg-transparent px-0 py-3 text-sm outline-none placeholder:text-neutral-400 focus:border-neutral-900" /></label>{search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="shrink-0 text-xs font-medium text-neutral-600 underline underline-offset-4 hover:text-neutral-900">Clear</button>}</div>
           </div>
         </section>
 
@@ -173,12 +162,12 @@ export default function WorkspacePage() {
         )}
 
         <section className="py-10 sm:py-14">
-          {loading ? <div className="border-y border-neutral-300/80 py-12 text-sm text-neutral-500">Loading your workspace…</div> : filteredPosts.length === 0 && (filteredAccountDrafts.length > 0 || accountDraftsLoading) ? null : filteredPosts.length === 0 ? (
+          {view === "loading" ? <div className="border-y border-neutral-300/80 py-12 text-sm text-neutral-500">Loading your workspace…</div> : view === "account-drafts" || view === "unavailable" ? null : view === "empty" || view === "no-matches" ? (
             <div className="border-y border-neutral-300/80 py-16">
               <div className="text-[11px] uppercase tracking-[0.18em] text-neutral-500">Nothing here yet</div>
-              <h2 className="mt-3 max-w-xl font-serif text-3xl leading-tight">{posts.length === 0 ? "Your saved posts will appear here." : "No posts match this search or filter."}</h2>
-              <p className="mt-4 max-w-lg text-sm leading-6 text-neutral-500">{posts.length === 0 ? "Start in the writing studio, create a post, and save it to build your editorial library." : "Try another search term or switch to a different status filter."}</p>
-              {posts.length === 0 && <Link href="/" className="mt-7 inline-block border-b border-neutral-900 pb-1 text-sm font-medium">Find something worth saying →</Link>}
+              <h2 className="mt-3 max-w-xl font-serif text-3xl leading-tight">{view === "empty" ? "Your saved posts will appear here." : "No posts match this search or filter."}</h2>
+              <p className="mt-4 max-w-lg text-sm leading-6 text-neutral-500">{view === "empty" ? "Start in the writing studio, create a post, and save it to build your editorial library." : "Try another search term or switch to a different status filter."}</p>
+              {view === "empty" && <Link href="/" className="mt-7 inline-block border-b border-neutral-900 pb-1 text-sm font-medium">Find something worth saying →</Link>}
             </div>
           ) : (
             <div className="divide-y divide-neutral-300/80 border-y border-neutral-300/80">

@@ -15,6 +15,7 @@ import { assessOpportunity } from "@/lib/idea-radar/opportunity";
 import { isFreshIdeaRadarItem, IDEA_RADAR_CURRENT_MAX_AGE_DAYS } from "@/lib/idea-radar/freshness";
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
 import { hasEditorialPlaceholder } from "@/lib/postcard/publication-quality";
+import { indexIdeaActions, savedIdeaIdBatches } from "@/lib/idea-radar/user-actions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -47,44 +48,52 @@ export async function GET(request: Request) {
   const clusterView = params.get("view") === "clusters";
   const admin = createAdminClient();
 
-  // Current stories and evergreen ideas share one feed; content_type remains
-  // available in analysis for badges, ranking and future feed controls.
-  let query = admin.from("idea_radar_ideas")
-    .select("id,feed_item_id,title,description,why_interesting,insight,category,source_name,source_url,published_at,status,created_at,analysis,idea_radar_angles(id,angle,why,evidence)")
-    .order("created_at", { ascending: false })
-    .limit(savedOnly ? 1000 : 200);
+  // Load the authenticated account's actions first, including collections
+  // larger than the database's default response size. Never silently ignore
+  // action lookup failures (that would also resurface hidden ideas).
+  const actions: { idea_id: string; action: string }[] = [];
+  const pageSize = 500;
+  for (let start = 0; ; start += pageSize) {
+    const { data, error } = await admin.from("idea_radar_user_actions")
+      .select("idea_id,action").eq("user_id", user.id)
+      .order("idea_id").order("action").range(start, start + pageSize - 1);
+    if (error) {
+      console.error("Idea Radar actions lookup failed:", error);
+      return NextResponse.json({ error: "Unable to load your idea actions. Please retry." }, { status: 503 });
+    }
+    actions.push(...(data ?? []));
+    if ((data?.length ?? 0) < pageSize) break;
+  }
+  const actionMap = indexIdeaActions(actions);
 
-  if (!savedOnly) {
-    // Filter at query time so old articles cannot crowd recent candidates out
-    // of the database page. Evergreen ideas (no linked feed row) stay visible.
-    const cutoff = new Date(Date.now() - IDEA_RADAR_CURRENT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000).toISOString();
-    query = query.or(`feed_item_id.is.null,published_at.gte.${cutoff}`);
+  function ideaQuery() {
+    // Current and evergreen ideas share the feed; saved ideas are exempt
+    // from the freshness cutoff and fetched by their saved IDs instead.
+    let query = admin.from("idea_radar_ideas")
+      .select("id,feed_item_id,title,description,why_interesting,insight,category,source_name,source_url,published_at,status,created_at,analysis,idea_radar_angles(id,angle,why,evidence)")
+      .order("created_at", { ascending: false });
+    if (!savedOnly) {
+      const cutoff = new Date(Date.now() - IDEA_RADAR_CURRENT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+      query = query.or(`feed_item_id.is.null,published_at.gte.${cutoff}`);
+    }
+    if (category) {
+      const groupedCategories = getIdeaCategoriesForGroup(category);
+      query = groupedCategories.length ? query.in("category", [...groupedCategories]) : query.eq("category", category);
+    }
+    if (status) query = query.eq("status", status);
+    return query;
   }
 
-  if (category) {
-    const groupedCategories = getIdeaCategoriesForGroup(category);
-    query = groupedCategories.length
-      ? query.in("category", [...groupedCategories])
-      : query.eq("category", category);
+  const responses = await Promise.all(savedOnly
+    ? savedIdeaIdBatches(actionMap).map(ids => ideaQuery().in("id", ids))
+    : [ideaQuery().limit(200)]);
+  const failure = responses.find(result => result.error);
+  if (failure) {
+    console.error("Idea Radar GET failed:", failure.error);
+    return NextResponse.json({ error: "Unable to load ideas. Please retry." }, { status: 500 });
   }
-  if (status) query = query.eq("status", status);
-
-  const { data: ideas, error } = await query;
-  if (error) {
-    console.error("Idea Radar GET failed:", error);
-    return NextResponse.json({ error: "Unable to load ideas. Apply the Idea Radar database migration first." }, { status: 500 });
-  }
-
-  const { data: actions } = await admin
-    .from("idea_radar_user_actions")
-    .select("idea_id,action")
-    .eq("user_id", user.id);
-
-  const actionMap: Record<string, string[]> = {};
-  for (const action of actions ?? []) {
-    actionMap[action.idea_id] ??= [];
-    actionMap[action.idea_id].push(action.action);
-  }
+  const ideas = responses.flatMap(result => result.data ?? [])
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
   const filtered = (ideas ?? [])
     .filter((idea) => !actionMap[idea.id]?.includes("hidden"))
