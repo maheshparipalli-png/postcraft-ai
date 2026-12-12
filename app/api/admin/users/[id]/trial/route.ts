@@ -24,6 +24,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!reason) return NextResponse.json({ error: "A reason is required." }, { status: 400 });
 
   const admin = createAdminClient();
+  const {data:profile,error:profileError} = await admin.from("profiles").select("account_status").eq("user_id",id).maybeSingle();
+  if (profileError || !profile) return NextResponse.json({error:"User profile unavailable."},{status:404});
+  if (profile.account_status !== "active") return NextResponse.json({error:"Restore the account before changing its trial."},{status:409});
   const now = new Date();
 
   const { data: existing } = await admin

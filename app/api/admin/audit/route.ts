@@ -17,11 +17,11 @@ export async function GET(request: Request) {
 
   const admin = createAdminClient();
   let query = admin.from("admin_audit_logs")
-    .select("id,admin_user_id,target_user_id,action,reason,metadata,created_at")
+    .select("id,admin_user_id,target_user_id,target_user_ref,action,reason,metadata,created_at")
     .order("created_at", { ascending: false }).limit(limit);
 
   if (action) query = query.eq("action", action);
-  if (targetUserId) query = query.eq("target_user_id", targetUserId);
+  if (targetUserId) query = query.eq("target_user_ref", targetUserId);
   if (adminUserId) query = query.eq("admin_user_id", adminUserId);
 
   const { data, error } = await query;

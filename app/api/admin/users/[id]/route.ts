@@ -19,7 +19,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   const [profileResult, subscriptionResult] = await Promise.all([
     admin.from("profiles")
-      .select("user_id,display_name,role,account_status,created_at,updated_at")
+      .select("user_id,display_name,role,account_status,created_at,updated_at,archived_at,deletion_requested_at,purge_after,purge_error")
       .eq("user_id", id)
       .maybeSingle(),
     isSuperAdmin

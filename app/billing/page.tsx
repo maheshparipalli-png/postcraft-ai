@@ -300,7 +300,7 @@ export default function BillingPage() {
             <div className="mt-6 font-serif text-3xl">PostCraft Pro — ₹499/month</div>
             <p className="mt-2 text-sm leading-6 text-neutral-600">Billed monthly through Razorpay when you subscribe. Review the amount and billing start date in checkout before confirming.</p>
             <div className="mt-7 border-t border-neutral-300 pt-5 text-sm text-neutral-600">
-              Billing status: <span className={status === "active" || status === "trialing" || status === "admin_access" ? "font-medium text-emerald-700" : status === "grace" || status === "past_due" ? "font-medium text-amber-800" : "font-medium text-neutral-700"}>{loading ? "Loading…" : status === "admin_access" ? "Administrator access" : status === "not_started" ? "Trial available" : status === "trialing" ? "Free trial active" : status === "grace" ? "Grace period" : status === "expired" ? "Trial expired" : status === "unauthenticated" ? "Sign in required" : status === "past_due" ? "Payment needs attention" : status === "cancelled" ? "Subscription cancelled" : status === "suspended" ? "Account suspended" : status === "error" ? "Status unavailable" : status}</span>
+              Billing status: <span className={status === "active" || status === "trialing" || status === "admin_access" ? "font-medium text-emerald-700" : status === "grace" || status === "past_due" ? "font-medium text-amber-800" : "font-medium text-neutral-700"}>{loading ? "Loading…" : status === "admin_access" ? "Administrator access" : status === "not_started" ? "Trial available" : status === "trialing" ? "Free trial active" : status === "grace" ? "Grace period" : status === "archived" ? "Account archived" : status === "recycle_bin" ? "Account pending deletion" : status === "expired" ? "Trial expired" : status === "unauthenticated" ? "Sign in required" : status === "past_due" ? "Payment needs attention" : status === "cancelled" ? "Subscription cancelled" : status === "suspended" ? "Account suspended" : status === "error" ? "Status unavailable" : status}</span>
             </div>
             {billing?.subscription?.current_period_start && billing?.subscription?.current_period_end && (
               <div className="mt-4 text-sm text-neutral-600">
@@ -360,6 +360,14 @@ export default function BillingPage() {
                 <p className="text-sm leading-6 text-neutral-600">You still have temporary access while you decide whether to subscribe.</p>
                 <button type="button" onClick={subscribe} disabled={subscribing} className="border border-neutral-900 bg-neutral-900 px-4 py-2 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50">{subscribing ? "Opening secure checkout…" : "Subscribe with Razorpay →"}</button>
               </div>
+            ) : status === "archived" ? (
+              <div className="mt-5 space-y-4">
+                <div className="font-medium">Your account is archived</div>
+                <p className="text-sm leading-6 text-neutral-600">Your previous work and account history are retained. Subscribe to reactivate access; a new free trial is not available.</p>
+                <button type="button" onClick={subscribe} disabled={subscribing} className="border border-neutral-900 bg-neutral-900 px-4 py-2 text-sm text-white disabled:opacity-50">{subscribing ? "Opening secure checkout…" : "Subscribe to restore access →"}</button>
+              </div>
+            ) : status === "recycle_bin" ? (
+              <div className="mt-5 space-y-4"><div className="font-medium text-red-700">Account pending permanent deletion</div><p className="text-sm leading-6 text-neutral-600">Application and billing actions are disabled. Contact support immediately if you believe this was a mistake.</p><Link href="/help/contact" className="underline">Contact support →</Link></div>
             ) : status === "expired" ? (
               <div className="mt-5 space-y-4">
                 <div className="font-medium">Your free trial has ended</div>

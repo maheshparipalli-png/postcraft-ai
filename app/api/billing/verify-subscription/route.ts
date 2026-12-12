@@ -11,6 +11,10 @@ export async function POST(request: Request) {
 
   if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
 
+  const {data:profile,error:profileError} = await supabase.from("profiles").select("account_status").eq("user_id",user.id).maybeSingle();
+  if (profileError || !profile) return NextResponse.json({error:"Account service unavailable"},{status:503});
+  if (!["active", "archived"].includes(profile.account_status)) return NextResponse.json({error:"This account cannot perform that billing action"},{status:403});
+
   const body = await request.json().catch(() => null);
   const paymentId = typeof body?.razorpay_payment_id === "string" ? body.razorpay_payment_id : "";
   const subscriptionId = typeof body?.razorpay_subscription_id === "string" ? body.razorpay_subscription_id : "";

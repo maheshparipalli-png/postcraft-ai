@@ -2,6 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server.js";
 import { ideaRadarRefreshPath, isIdeaRadarJob } from "../idea-radar/refresh-job.ts";
 import { paidSubscriptionAccess } from "../billing/access-policy.ts";
+import { ACCOUNT_LIFECYCLE_PATH, inactiveAccountAccess } from "../admin/account-lifecycle.ts";
+import { isAccountLifecycleJob } from "../admin/lifecycle-job.ts";
 
 const publicPaths = [
   "/",
@@ -49,7 +51,8 @@ export async function updateSession(request: NextRequest, createClient = createS
   const isBillingApi = pathname.startsWith("/api/billing/");
   const isPublicPage = !isApiRoute && isPublic(pathname);
   if (pathname === "/api/billing/webhook" || isAuthorizedCron(request, pathname) ||
-      (pathname === ideaRadarRefreshPath && isIdeaRadarJob(request))) return response;
+      (pathname === ideaRadarRefreshPath && isIdeaRadarJob(request)) ||
+      (pathname === ACCOUNT_LIFECYCLE_PATH && isAccountLifecycleJob(request))) return response;
 
   if (!url || !anonKey) {
     if (isPublicPage) return response;
@@ -98,9 +101,13 @@ export async function updateSession(request: NextRequest, createClient = createS
   if (profileError || !profile) {
     return finish(NextResponse.json({ error: "Account service unavailable" }, { status: 503 }));
   }
-  if (profile.account_status !== "active") {
-    return finish(NextResponse.json({ error: "Account suspended" }, { status: 403 }));
+  const accountGate = inactiveAccountAccess(profile.account_status, pathname);
+  if (accountGate === "billing") return response;
+  if (accountGate === "archived" || accountGate === "recycle") {
+    if (isApiRoute) return finish(NextResponse.json({error:accountGate === "archived" ? "Account archived. Subscribe to restore access." : "Account pending deletion."},{status:403}));
+    return finish(NextResponse.redirect(new URL("/billing",request.url)));
   }
+  if (accountGate === "blocked") return finish(NextResponse.json({error:"Account suspended"},{status:403}));
 
   const isAdminApi = pathname === "/api/admin" || pathname.startsWith("/api/admin/");
   if (pathname === "/admin" || pathname.startsWith("/admin/") || isAdminApi) {

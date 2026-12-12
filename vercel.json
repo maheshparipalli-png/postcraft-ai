@@ -1,5 +1,6 @@
 {
   "crons": [
-    { "path": "/api/ideas/refresh", "schedule": "0 8 * * *" }
+    { "path": "/api/ideas/refresh", "schedule": "0 8 * * *" },
+    { "path": "/api/jobs/account-lifecycle", "schedule": "0 9 * * *" }
   ]
 }

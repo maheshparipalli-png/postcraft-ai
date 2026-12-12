@@ -11,6 +11,10 @@ export async function POST() {
 
   if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
 
+  const {data:profile,error:profileError} = await supabase.from("profiles").select("account_status").eq("user_id",user.id).maybeSingle();
+  if (profileError || !profile) return NextResponse.json({error:"Account service unavailable"},{status:503});
+  if (!["active", "archived"].includes(profile.account_status)) return NextResponse.json({error:"This account cannot perform that billing action"},{status:403});
+
   const { data: existing, error: lookupError } = await supabase
     .from("billing_subscriptions")
     .select("*")

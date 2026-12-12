@@ -19,20 +19,22 @@ export default async function AdminDashboardPage() {
   const admin = createAdminClient();
   const [
     usersResult, trialResult, paidResult, pastDueResult, suspendedAccountsResult,
-    schedulesResult, publicationsResult, draftsResult, commentsResult,
+    schedulesResult, publicationsResult, draftsResult, reviewQueuesResult, archivedResult, recycleResult,
     recentUsersResult, recentAuditResult,
     pastDueUsersResult, suspendedUsersResult, failedDraftsResult,
     aiConfigResult,
   ] = await Promise.all([
     admin.from("profiles").select("*", { count: "exact", head: true }),
-    admin.from("billing_subscriptions").select("*", { count: "exact", head: true }).in("status", ["trialing", "grace"]),
+    admin.from("billing_subscriptions").select("*", { count: "exact", head: true }).in("status", ["trialing", "grace"]).gt("grace_ends_at",new Date().toISOString()),
     admin.from("billing_subscriptions").select("*", { count: "exact", head: true }).eq("status", "active"),
     admin.from("billing_subscriptions").select("*", { count: "exact", head: true }).in("status", ["past_due", "suspended"]),
     admin.from("profiles").select("*", { count: "exact", head: true }).eq("account_status", "suspended"),
     admin.from("postcraft_schedules").select("*", { count: "exact", head: true }).eq("enabled", true),
     admin.from("postcraft_publications").select("*", { count: "exact", head: true }).eq("publish_status", "published"),
     admin.from("postcraft_daily_drafts").select("*", { count: "exact", head: true }),
-    admin.from("commentcraft_comments").select("*", { count: "exact", head: true }),
+    admin.from("comment_review_queues").select("*", { count: "exact", head: true }),
+    admin.from("profiles").select("*", { count: "exact", head: true }).eq("account_status","archived"),
+    admin.from("profiles").select("*", { count: "exact", head: true }).in("account_status",["recycle_bin","purging"]),
     admin.from("profiles").select("user_id,display_name,role,created_at").order("created_at", { ascending: false }).limit(8),
     admin.from("admin_audit_logs").select("id,action,target_user_id,reason,created_at").order("created_at", { ascending: false }).limit(8),
     admin.from("billing_subscriptions").select("user_id,status,trial_ends_at,current_period_end,updated_at").in("status", ["past_due", "suspended"]).order("updated_at", { ascending: false }).limit(6),
@@ -42,11 +44,13 @@ export default async function AdminDashboardPage() {
   ]);
 
   const metricCards = [
-    ["Total users", usersResult.count ?? 0],
+    ["Total retained accounts", usersResult.count ?? 0],
     ["Trial / grace", trialResult.count ?? 0],
     ["Paid users", paidResult.count ?? 0],
     ["Past due / billing suspended", pastDueResult.count ?? 0],
     ["Account suspended", suspendedAccountsResult.count ?? 0],
+    ["Archived", archivedResult.count ?? 0],
+    ["Recycle bin", recycleResult.count ?? 0],
   ];
 
   const systemChecks: Array<[string, boolean, string]> = [
@@ -68,7 +72,7 @@ export default async function AdminDashboardPage() {
     ["Scheduled users", schedulesResult.count ?? 0, "Automation enabled"],
     ["Publications", publicationsResult.count ?? 0, "LinkedIn history"],
     ["Daily drafts", draftsResult.count ?? 0, "Generated content"],
-    ["Comments", commentsResult.count ?? 0, "CommentCraft"],
+    ["Review queues", reviewQueuesResult.error ? "Unavailable" : reviewQueuesResult.count ?? 0, "Stored CommentCraft queues"],
   ];
 
   return (
@@ -87,7 +91,7 @@ export default async function AdminDashboardPage() {
           </div>
         </header>
 
-        <section className="mt-8 grid gap-px border border-neutral-300 bg-neutral-300 sm:grid-cols-2 lg:grid-cols-5">
+        <section className="mt-8 grid gap-px border border-neutral-300 bg-neutral-300 sm:grid-cols-2 lg:grid-cols-4">
           {metricCards.map(([label, value]) => (
             <div key={String(label)} className="bg-[#f7f6f2] p-6">
               <div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">{label}</div>

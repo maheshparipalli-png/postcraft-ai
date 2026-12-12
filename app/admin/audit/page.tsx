@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import AdminNav from "../admin-nav";
 
 type Log = {
-  id: string; admin_user_id: string; target_user_id: string | null; action: string; reason: string | null;
+  id: string; admin_user_id: string | null; target_user_id: string | null; target_user_ref: string | null; action: string; reason: string | null;
   metadata: Record<string, unknown> | null; created_at: string;
   admin: { display_name: string | null; email: string };
   target: { display_name: string | null; email: string } | null;
@@ -41,7 +41,7 @@ export default function AdminAuditPage() {
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return logs;
-    return logs.filter((log) => [log.action, log.reason ?? "", log.admin.email, log.admin.display_name ?? "", log.target?.email ?? "", log.target?.display_name ?? "", log.target_user_id ?? ""].join(" ").toLowerCase().includes(needle));
+    return logs.filter((log) => [log.action, log.reason ?? "", log.admin.email, log.admin.display_name ?? "", log.target?.email ?? "", log.target?.display_name ?? "", log.target_user_ref ?? log.target_user_id ?? ""].join(" ").toLowerCase().includes(needle));
   }, [logs, query]);
 
   return (
@@ -71,8 +71,8 @@ export default function AdminAuditPage() {
                 filtered.map((log) => <tr key={log.id} className="hover:bg-white/50">
                   <td className="whitespace-nowrap px-3 py-5 text-xs text-neutral-500">{date(log.created_at)}</td>
                   <td className="px-3 py-5"><span className="rounded-full border border-neutral-300 px-2 py-1 text-[11px]">{log.action}</span></td>
-                  <td className="px-3 py-5"><div className="font-medium">{log.admin.display_name || "Administrator"}</div><div className="text-xs text-neutral-500">{log.admin.email}</div></td>
-                  <td className="px-3 py-5"><div className="font-medium">{log.target?.display_name || "System / unknown"}</div><div className="text-xs text-neutral-500">{log.target?.email || log.target_user_id || "—"}</div></td>
+                  <td className="px-3 py-5"><div className="font-medium">{log.admin.display_name || (log.admin_user_id ? "Administrator" : "System")}</div><div className="text-xs text-neutral-500">{log.admin.email}</div></td>
+                  <td className="px-3 py-5"><div className="font-medium">{log.target?.display_name || (log.target_user_ref && !log.target_user_id ? "Deleted account" : "System / unknown")}</div><div className="text-xs text-neutral-500">{log.target?.email || log.target_user_ref || log.target_user_id || "—"}</div></td>
                   <td className="max-w-md px-3 py-5 text-xs leading-5 text-neutral-600">{log.reason || "No reason recorded"}</td>
                 </tr>)
               }

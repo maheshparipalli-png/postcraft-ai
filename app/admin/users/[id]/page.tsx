@@ -5,10 +5,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import AdminNav from "../../admin-nav";
 import { adminUserDetailErrorMessage } from "@/lib/admin/user-detail";
+import { paidSubscriptionAccess } from "@/lib/billing/access-policy";
+import { DEFAULT_RECOVERY_DAYS, RECOVERY_DAYS, lifecycleLabel, type AccountStatus } from "@/lib/admin/account-lifecycle";
 
 type Data = {
   isSuperAdmin: boolean;
-  profile: { user_id: string; display_name: string | null; role: string; account_status: "active" | "suspended"; created_at: string; updated_at: string } | null;
+  profile: { user_id: string; display_name: string | null; role: string; account_status: AccountStatus; created_at: string; updated_at: string; archived_at: string | null; deletion_requested_at: string | null; purge_after: string | null; purge_error: string | null } | null;
   email: string;
   emailConfirmedAt: string | null;
   lastSignInAt: string | null;
@@ -44,6 +46,10 @@ export default function AdminUserPage() {
   const [roleSaving, setRoleSaving] = useState(false);
   const [accountReason, setAccountReason] = useState("");
   const [accountSaving, setAccountSaving] = useState(false);
+  const [lifecycleReason,setLifecycleReason] = useState("");
+  const [retentionDays,setRetentionDays] = useState<number>(DEFAULT_RECOVERY_DAYS);
+  const [deleteConfirmation,setDeleteConfirmation] = useState("");
+  const [lifecycleSaving,setLifecycleSaving] = useState(false);
 
   const loadUser = useCallback(async (userId: string) => {
     const requestId = ++loadRequest.current;
@@ -69,6 +75,20 @@ export default function AdminUserPage() {
     void loadUser(params.id);
     return () => { loadRequest.current += 1; };
   }, [loadUser, params.id]);
+
+  async function manageLifecycle(action: "archive" | "restore" | "delete") {
+    if (!lifecycleReason.trim() || (action==="delete" && deleteConfirmation!=="DELETE")) return;
+    setLifecycleSaving(true);setMessage("");
+    try {
+      const response=await fetch(`/api/admin/users/${params.id}/lifecycle`, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,reason:lifecycleReason,retentionDays,confirmation:deleteConfirmation})});
+      const json=await response.json();
+      if(!response.ok) throw new Error(json.error || "Account lifecycle action failed.");
+      setLifecycleReason("");setDeleteConfirmation("");
+      setMessage(action==="delete"?"Account moved to the recycle bin.":action==="archive"?"Account archived.":"Account restored.");
+      await loadUser(params.id);
+    } catch(error) {setMessage(error instanceof Error?error.message:"Could not manage account.");}
+    finally {setLifecycleSaving(false);}
+  }
 
   async function changeAccountStatus(status: "active" | "suspended") {
     if (!accountReason.trim()) return;
@@ -145,14 +165,14 @@ export default function AdminUserPage() {
         <Link href="/admin/users" className="text-xs text-neutral-500 underline underline-offset-4">← Users</Link>
         <div className="mt-5 flex flex-col gap-3 border-b border-neutral-300 pb-7 sm:flex-row sm:items-end sm:justify-between">
           <div><h1 className="font-serif text-5xl tracking-[-0.04em]">{data.profile.display_name || "User"}</h1><p className="mt-2 text-sm text-neutral-500">{data.isSuperAdmin ? (data.email || "No email") : "Personal details are restricted to super admins"} · <span className="font-mono text-xs">{params.id}</span></p></div>
-          <span className="rounded-full border border-neutral-400 px-3 py-1 text-xs">{data.profile.role}</span>
+          <div className="flex gap-2"><span className="rounded-full border border-neutral-400 px-3 py-1 text-xs">{data.profile.role}</span><span className="rounded-full border border-neutral-400 px-3 py-1 text-xs">{lifecycleLabel(data.profile.account_status)}</span></div>
         </div>
 
         {message && <div className="mt-6 border border-neutral-300 bg-white px-4 py-3 text-sm">{message}</div>}
 
         <section className="mt-8 grid gap-5 md:grid-cols-3">
           <div className="border border-neutral-300 bg-white/60 p-6"><div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Account</div><dl className="mt-5 space-y-3 text-sm">{data.isSuperAdmin && <><div><dt className="text-neutral-500">Email</dt><dd>{data.email || "—"}</dd></div><div><dt className="text-neutral-500">Email confirmed</dt><dd>{date(data.emailConfirmedAt, true)}</dd></div><div><dt className="text-neutral-500">Last sign-in</dt><dd>{date(data.lastSignInAt, true)}</dd></div></>}<div><dt className="text-neutral-500">Created</dt><dd>{date(data.profile.created_at)}</dd></div></dl></div>
-          <div className="border border-neutral-300 bg-white/60 p-6"><div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Billing</div><dl className="mt-5 space-y-3 text-sm"><div><dt className="text-neutral-500">Status</dt><dd className="font-medium">{s?.status ?? "not started"}</dd></div><div><dt className="text-neutral-500">Plan</dt><dd>{s?.plan_key ?? "—"}</dd></div><div><dt className="text-neutral-500">Trial ends</dt><dd>{date(s?.trial_ends_at)}</dd></div><div><dt className="text-neutral-500">Paid period</dt><dd>{date(s?.current_period_start)} → {date(s?.current_period_end)}</dd></div></dl></div>
+          <div className="border border-neutral-300 bg-white/60 p-6"><div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Billing</div><dl className="mt-5 space-y-3 text-sm"><div><dt className="text-neutral-500">Status</dt><dd className="font-medium">{s ? paidSubscriptionAccess(s).status : "not started"}</dd></div><div><dt className="text-neutral-500">Plan</dt><dd>{s?.plan_key ?? "—"}</dd></div><div><dt className="text-neutral-500">Trial ends</dt><dd>{date(s?.trial_ends_at)}</dd></div><div><dt className="text-neutral-500">Paid period</dt><dd>{date(s?.current_period_start)} → {date(s?.current_period_end)}</dd></div></dl></div>
           {data.isSuperAdmin && <div className="border border-neutral-300 bg-white/60 p-6"><div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Automation</div><dl className="mt-5 space-y-3 text-sm"><div><dt className="text-neutral-500">Schedule</dt><dd>{data.schedule?.enabled ? "Enabled" : "Disabled"}</dd></div><div><dt className="text-neutral-500">Publish time</dt><dd>{data.schedule ? `${data.schedule.publish_time} · ${data.schedule.timezone}` : "—"}</dd></div><div><dt className="text-neutral-500">Mode</dt><dd>{data.schedule?.mode ?? "—"}</dd></div><div><dt className="text-neutral-500">Publications</dt><dd>{data.publications.length}</dd></div></dl></div>}
         </section>
 
@@ -160,13 +180,33 @@ export default function AdminUserPage() {
           <div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Account access</div>
           <h2 className="mt-2 font-serif text-2xl">Account status</h2>
           <p className="mt-2 text-sm leading-6 text-neutral-600">Suspension blocks application and API access while preserving billing records and customer data.</p>
-          <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-end">
+          {["active","suspended"].includes(data.profile.account_status) && <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-end">
             <label className="flex-1 text-sm">Reason<input value={accountReason} onChange={(e) => setAccountReason(e.target.value)} placeholder="e.g. Abuse investigation" className="mt-2 w-full border border-neutral-300 bg-transparent px-3 py-2" /></label>
             {data.profile.account_status === "active" ? <button type="button" onClick={() => changeAccountStatus("suspended")} disabled={accountSaving || !accountReason.trim()} className="border border-neutral-900 bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{accountSaving ? "Saving…" : "Suspend account"}</button> : <button type="button" onClick={() => changeAccountStatus("active")} disabled={accountSaving || !accountReason.trim()} className="border border-neutral-900 bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{accountSaving ? "Saving…" : "Reactivate account"}</button>}
-          </div>
+          </div>}
         </section>
 
-        {data.isSuperAdmin && <section className="mt-8 border border-neutral-300 bg-white/60 p-6">
+        {data.isSuperAdmin && data.profile.role==="user" && <section className="mt-8 border border-neutral-300 bg-white/60 p-6">
+          <div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Account lifecycle · Super admin</div>
+          <h2 className="mt-2 font-serif text-2xl">Archive or delete account</h2>
+          <p className="mt-2 text-sm leading-6 text-neutral-600">Archives retain account history. The recycle bin is a separate recovery window before permanent removal. Paid or payment-linked accounts are protected.</p>
+          {data.profile.archived_at && <p className="mt-3 text-sm">Archived: {date(data.profile.archived_at,true)}</p>}
+          {data.profile.purge_after && <div className="mt-4 border border-red-200 bg-red-50 p-4 text-sm text-red-800"><strong>Permanent deletion scheduled after {date(data.profile.purge_after,true)}</strong><p className="mt-1">Daily maintenance processes eligible removals after this date. {data.profile.account_status==="purging"?"Deletion has started and cannot be restored.":"Restore before processing starts."}</p>{data.profile.purge_error && <p className="mt-1">{data.profile.purge_error}</p>}</div>}
+          {data.profile.account_status!=="purging" && <div className="mt-5 space-y-4">
+            <label className="block text-sm">Reason<textarea value={lifecycleReason} onChange={e=>setLifecycleReason(e.target.value)} maxLength={500} className="mt-2 w-full border border-neutral-300 bg-white px-3 py-2" placeholder="Reason for audit trail"/></label>
+            {data.profile.account_status==="active" && <button type="button" onClick={()=>void manageLifecycle("archive")} disabled={lifecycleSaving||!lifecycleReason.trim()} className="border border-neutral-900 px-4 py-2 text-sm disabled:opacity-50">Archive account</button>}
+            {["archived","recycle_bin"].includes(data.profile.account_status) && <button type="button" onClick={()=>void manageLifecycle("restore")} disabled={lifecycleSaving||!lifecycleReason.trim()} className="border border-neutral-900 bg-neutral-900 px-4 py-2 text-sm text-white disabled:opacity-50">{data.profile.account_status==="recycle_bin"?"Restore from recycle bin":"Restore archived account"}</button>}
+            {data.profile.account_status!=="recycle_bin" && <div className="space-y-3 border-t border-red-200 pt-4">
+              <h3 className="font-medium text-red-800">Move to recycle bin</h3>
+              <p className="text-sm text-neutral-600">Access stops immediately. After the selected recovery period, account content will be permanently deleted. Audit references remain. This does not cancel an external subscription.</p>
+              <label className="block text-sm">Recovery period<select value={retentionDays} onChange={e=>setRetentionDays(Number(e.target.value))} className="mt-2 w-full max-w-xs border border-neutral-300 bg-white px-3 py-2">{RECOVERY_DAYS.map(days=><option key={days} value={days}>{days} days{days===DEFAULT_RECOVERY_DAYS?" (recommended)":""}</option>)}</select></label>
+              <label className="block text-sm">Type DELETE to confirm<input value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)} className="mt-2 w-full max-w-xs border border-neutral-300 bg-white px-3 py-2" autoComplete="off"/></label>
+              <button type="button" onClick={()=>void manageLifecycle("delete")} disabled={lifecycleSaving||!lifecycleReason.trim()||deleteConfirmation!=="DELETE"} className="border border-red-800 bg-red-800 px-4 py-2 text-sm text-white disabled:opacity-50">Move to recycle bin</button>
+            </div>}
+          </div>}
+        </section>}
+
+        {data.isSuperAdmin && data.profile.account_status==="active" && <section className="mt-8 border border-neutral-300 bg-white/60 p-6">
           <div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Super admin action</div>
           <h2 className="mt-2 font-serif text-2xl">Change role</h2>
           <p className="mt-2 text-sm leading-6 text-neutral-600">Role changes require super admin authorization and are recorded in the audit trail.</p>
@@ -187,7 +227,7 @@ export default function AdminUserPage() {
           </div>
         </section>}
 
-        {data.isSuperAdmin && <section className="mt-8 border border-neutral-300 bg-white/60 p-6">
+        {data.isSuperAdmin && data.profile.account_status==="active" && <section className="mt-8 border border-neutral-300 bg-white/60 p-6">
           <div className="text-[10px] uppercase tracking-[0.18em] text-neutral-500">Super admin action</div>
           <h2 className="mt-2 font-serif text-2xl">Reset or extend trial</h2>
           <p className="mt-2 text-sm leading-6 text-neutral-600">Super admins can start a fresh trial window for another user. The action is recorded in the audit log.</p>

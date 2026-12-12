@@ -31,6 +31,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (targetError) return NextResponse.json({ error: targetError.message }, { status: 500 });
   if (!target) return NextResponse.json({ error: "User not found." }, { status: 404 });
 
+  if (!["active","suspended"].includes(target.account_status)) return NextResponse.json({error:"Restore the account through the lifecycle controls first."},{status:409});
+
   if (target.account_status === status) {
     return NextResponse.json({ error: `Account is already ${status}.` }, { status: 409 });
   }
@@ -39,12 +41,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "Super admin accounts cannot be suspended from this control." }, { status: 403 });
   }
 
-  const { error } = await admin
+  const { data:changed,error } = await admin
     .from("profiles")
     .update({ account_status: status })
-    .eq("user_id", id);
+    .eq("user_id", id).eq("account_status",target.account_status).select("user_id").maybeSingle();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  if (!changed) return NextResponse.json({error:"The account state changed. Refresh and retry."},{status:409});
 
   await admin.from("admin_audit_logs").insert({
     admin_user_id: access.user!.id,
