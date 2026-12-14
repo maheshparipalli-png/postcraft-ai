@@ -402,7 +402,7 @@ export default function IdeasPage() {
               <option value="newest">Newest</option>
             </select>
           </label>
-          <span className="w-full text-xs text-neutral-500">{savedOnly ? "Showing saved ideas" : "Showing up to 3 ideas per category from the last 7 days, plus evergreen ideas"}, ordered by {ideaSort === "opportunity" ? "estimated LinkedIn editorial opportunity" : ideaSort === "discovery" ? "discovery relevance" : "newest items first"}. Scores are editorial estimates, not predicted engagement.</span>
+          <span className="w-full text-xs text-neutral-500">{savedOnly ? "Showing saved ideas" : "Showing up to 3 source-backed ideas per category from the last 3 calendar days (India time). Older items remain available in Saved"}, ordered by {ideaSort === "opportunity" ? "estimated LinkedIn editorial opportunity" : ideaSort === "discovery" ? "discovery relevance" : "newest items first"}. Scores are editorial estimates, not predicted engagement.</span>
         </div>
 
         {message && <div className="my-5 rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm text-neutral-700">{message}</div>}
@@ -411,7 +411,7 @@ export default function IdeasPage() {
         ideas.length === 0 ? (
           <div className="py-20 text-center">
             <h2 className="font-serif text-3xl">No ideas yet.</h2>
-            <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-neutral-500">Refresh Radar to explore current developments and evergreen ideas across the topics you care about.</p>
+            <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-neutral-500">Refresh Radar to explore source-backed developments published in the last three calendar days. Older items you saved remain available in Saved.</p>
             <button onClick={refresh} disabled={refreshing} className="mt-6 rounded-full bg-neutral-900 px-5 py-3 text-sm text-white">Find ideas</button>
           </div>
         ) : (
