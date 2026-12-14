@@ -234,24 +234,36 @@ export default function IdeasPage() {
     } finally { setBusy(""); }
   }
 
-  function openInPostCard(idea: Idea, carousel = false) {
-    const payload = {
-      headline: idea.title,
-      body: idea.description || idea.why_interesting || "",
-      closing: idea.insight || "",
-      template: "story",
-      source: idea.source_name || "Idea Radar",
-      sourceTitle: idea.title,
-      sourceUrl: idea.source_url || "",
-      sourceSummary: idea.description || "",
-      origin: "idea-radar",
-      ideaId: idea.id,
-      ideaCategory: idea.category,
-      angle: userPerspective[idea.id] || "",
-    };
-    router.push(carousel ? sendToCarouselStudio(payload) : sendToPostCard(payload));
+  async function openInPostCard(idea: Idea, carousel = false) {
+    const busyId = idea.id + (carousel ? ":carousel" : ":post");
+    setBusy(busyId);
+    setMessage("");
+    try {
+      const response = await fetch("/api/ideas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "generate-best-post", ideaId: idea.id, perspective: userPerspective[idea.id] || "" }),
+        signal: AbortSignal.timeout(180_000),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || typeof data.post !== "string" || !data.post.trim()) throw new Error(data.error || "PostCraft could not prepare a source-grounded LinkedIn post.");
+      const sourceUrl = data.sourceUrl || idea.source_url || "";
+      const sourceSummary = data.sourceSummary || idea.description || "";
+      const payload = {
+        headline: idea.title, sourceTitle: idea.title, body: sourceSummary,
+        closing: data.angle || idea.insight || "", linkedinPost: data.post,
+        template: "story", source: data.source || idea.source_name || "Idea Radar",
+        sourceUrl, sourceSummary,
+        sources: [{ title: idea.title, publisher: data.source || idea.source_name || "Idea Radar", url: sourceUrl, summary: sourceSummary, contentSource: data.sourceContentSource }],
+        sourceProvenance: data.sourceContentSource ? { contentSource: data.sourceContentSource } : undefined,
+        sourceVerified: data.sourceVerified === true, origin: "idea-radar",
+        ideaId: idea.id, ideaCategory: idea.category, angle: data.angle || userPerspective[idea.id] || "",
+      };
+      router.push(carousel ? sendToCarouselStudio(payload) : sendToPostCard(payload));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not prepare this idea. Your Idea Radar item is unchanged.");
+    } finally { setBusy(""); }
   }
-
   const formatDate = (value: string | null) => value
     ? new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value)) : "";
 
@@ -433,11 +445,11 @@ export default function IdeasPage() {
                   {idea.source_url ? <Link href={idea.source_url} target="_blank" rel="noreferrer" className="text-xs font-medium underline underline-offset-4">Open source -&gt;</Link> : <span className="text-xs text-neutral-400">Evergreen library</span>}
                 </div>
                 <div className="mt-5 flex flex-wrap gap-2">
-                  <button onClick={() => openInPostCard(idea)}
-                    className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium hover:border-neutral-900">
-                    Send to PostCard
+                  <button type="button" disabled={Boolean(busy)} onClick={() => void openInPostCard(idea)}
+                    className="rounded-full bg-[#175c49] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#124737] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#175c49] disabled:cursor-not-allowed disabled:opacity-60">
+                    {busy === idea.id + ":post" ? "Preparing LinkedIn post…" : "Send to PostCard"}
                   </button>
-                  <button onClick={() => openInPostCard(idea, true)}
+                  <button type="button" disabled={Boolean(busy)} onClick={() => void openInPostCard(idea, true)}
                     className="rounded-full border border-[#175c49] px-3 py-2 text-xs font-medium text-[#175c49] hover:bg-[#eef5f0]">
                     Create carousel
                   </button>

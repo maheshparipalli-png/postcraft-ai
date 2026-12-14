@@ -99,6 +99,7 @@ export async function POST(request: NextRequest) {
     const isV2 = body?.composerVersion === 2;
     const sourceUrl = isV2 ? safeSourceUrl(body?.sourceUrl) || null : typeof body?.sourceUrl === "string" ? body.sourceUrl.trim() : null;
     const sourceTitle = typeof body?.sourceTitle === "string" ? body.sourceTitle.trim() : null;
+    const ideaId = isV2 && typeof body?.ideaId === "string" && body.ideaId.trim().length <= 150 ? body.ideaId.trim() : null;
     const quoteHash = typeof body?.quoteHash === "string" ? body.quoteHash.trim() : null;
     // V2 preview is a reviewed publication snapshot; do not rewrite or strip its links.
     const commentary = (isV2 ? normalizePublicationText : sanitizeLinkedInPost)(typeof body?.commentary === "string" ? body.commentary : "");
@@ -257,7 +258,19 @@ export async function POST(request: NextRequest) {
         warning = warning || "Published to LinkedIn, but Workspace could not save the post.";
       }
     }
-    return NextResponse.json({ ok: true, id: linkedinPostId, format: documentDataUrl ? "document" : imageDataUrl ? "image" : "text", warning });
+    let ideaMarkedUsed = false;
+    if (ideaId) {
+      const { error: ideaActionError } = await supabase.from("idea_radar_user_actions").upsert({
+        user_id: user.id, idea_id: ideaId, action: "used", updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id,idea_id,action" });
+      if (ideaActionError) {
+        console.error("LinkedIn publication succeeded but Idea Radar could not be marked used:", ideaActionError);
+        warning = warning || "Published to LinkedIn, but Idea Radar could not update this story's used status. Do not republish; refresh Idea Radar and check its status.";
+      } else {
+        ideaMarkedUsed = true;
+      }
+    }
+    return NextResponse.json({ ok: true, id: linkedinPostId, format: documentDataUrl ? "document" : imageDataUrl ? "image" : "text", ideaMarkedUsed, warning });
   } catch (error) {
     if (dbClient && reservationId) {
       const publishStatus = failedReservationStatus(postRequestStarted);

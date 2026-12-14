@@ -408,6 +408,7 @@ export default function PostCardComposer({ importId, draftId, linkedinError, leg
         response = await fetch("/api/linkedin/publish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
           composerVersion: 2, postId: draft.workspacePostId, commentary: snapshot.text, sourceUrl: snapshot.sourceUrl || null, sourceTitle: snapshot.sourceTitle,
           imageDataUrl: snapshot.imageDataUrl, imageAltText: snapshot.altText, documentDataUrl: snapshot.documentDataUrl, documentTitle: snapshot.documentTitle, includeSourceImage: false,
+          ideaId: draft.origin === "idea-radar" ? draft.ideaId : null,
         }) });
       } catch {
         throw new Error("PostCraft lost the publishing response. Check your LinkedIn profile before retrying.");
@@ -420,6 +421,7 @@ export default function PostCardComposer({ importId, draftId, linkedinError, leg
       if(draft.accountRevision){try{savedPublished=await accountWrite(published);}catch{accountWarning=" Account copy could not be updated; do not republish. Check LinkedIn before retrying account sync.";}}
       setDraft(value => value?.id === id ? {...value,status:"published",publicationId:published.publicationId,accountRevision:savedPublished.accountRevision}:value);
       setMessage((data.warning || "Published to LinkedIn.")+accountWarning);
+      if (draft.origin === "idea-radar" && draft.ideaId && data.ideaMarkedUsed === true) router.push("/ideas");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Publishing could not be confirmed. Check LinkedIn before retrying."); }
     finally { setBusy(""); }
   }

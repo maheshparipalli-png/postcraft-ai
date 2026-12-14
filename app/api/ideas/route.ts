@@ -12,10 +12,10 @@ import { getIdeaCategoriesForGroup } from "@/lib/idea-radar/sources";
 import { hasDistinctEditorialAngles, selectSourceGroundedAngle } from "@/lib/idea-radar/angle-selection.mjs";
 import { rankForDiscovery, buildDiscoveryIntelligence } from "@/lib/idea-radar/discovery-intelligence.mjs";
 import { assessOpportunity } from "@/lib/idea-radar/opportunity";
-import { isFreshIdeaRadarItem, IDEA_RADAR_CURRENT_MAX_AGE_DAYS } from "@/lib/idea-radar/freshness";
+import { isFreshIdeaRadarItem, getIdeaRadarFreshnessWindow } from "@/lib/idea-radar/freshness";
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
 import { hasEditorialPlaceholder } from "@/lib/postcard/publication-quality";
-import { indexIdeaActions, savedIdeaIdBatches } from "@/lib/idea-radar/user-actions";
+import { indexIdeaActions, savedIdeaIdBatches, shouldShowIdeaInRadar } from "@/lib/idea-radar/user-actions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -67,14 +67,14 @@ export async function GET(request: Request) {
   const actionMap = indexIdeaActions(actions);
 
   function ideaQuery() {
-    // Current and evergreen ideas share the feed; saved ideas are exempt
+    // Current feed contains only source-backed stories from the last three India calendar dates; saved ideas are exempt
     // from the freshness cutoff and fetched by their saved IDs instead.
     let query = admin.from("idea_radar_ideas")
       .select("id,feed_item_id,title,description,why_interesting,insight,category,source_name,source_url,published_at,status,created_at,analysis,idea_radar_angles(id,angle,why,evidence)")
-      .order("created_at", { ascending: false });
+      .order("published_at", { ascending: false, nullsFirst: false });
     if (!savedOnly) {
-      const cutoff = new Date(Date.now() - IDEA_RADAR_CURRENT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000).toISOString();
-      query = query.or(`feed_item_id.is.null,published_at.gte.${cutoff}`);
+      const cutoff = getIdeaRadarFreshnessWindow().start;
+      query = query.not("feed_item_id", "is", null).gte("published_at", cutoff).lte("published_at", new Date().toISOString());
     }
     if (category) {
       const groupedCategories = getIdeaCategoriesForGroup(category);
@@ -96,8 +96,7 @@ export async function GET(request: Request) {
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
   const filtered = (ideas ?? [])
-    .filter((idea) => !actionMap[idea.id]?.includes("hidden"))
-    .filter((idea) => !savedOnly || actionMap[idea.id]?.includes("saved"))
+    .filter((idea) => shouldShowIdeaInRadar(actionMap[idea.id] ?? [], savedOnly))
     // Stored and previously saved rows are not exempt from the new eligibility
     // policy. Keep the records and actions intact but omit unsuitable cards.
     .filter((idea) => !sourceEditorialExclusion({ title: idea.title, summary: idea.description }))

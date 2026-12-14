@@ -17,3 +17,10 @@ export function savedIdeaIdBatches(index: Record<string, string[]>): string[][] 
   for (let offset = 0; offset < ids.length; offset += 50) batches.push(ids.slice(offset, offset + 50));
   return batches;
 }
+
+/** Hidden items never appear; used items disappear from Current but remain in Saved. */
+export function shouldShowIdeaInRadar(actions: readonly string[], savedOnly = false): boolean {
+  if (actions.includes("hidden")) return false;
+  if (savedOnly) return actions.includes("saved");
+  return !actions.includes("used");
+}

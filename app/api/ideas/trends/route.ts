@@ -11,18 +11,16 @@ import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
 import { assessLinkedInSuitability } from "@/lib/ai/linkedin-suitability";
 import { sourceEditorialExclusion } from "@/lib/ai/linkedin-suitability-output.mjs";
 import { verifySourceUrl } from "@/lib/research/verify-source";
-import { IDEA_RADAR_CURRENT_MAX_AGE_DAYS } from "@/lib/idea-radar/freshness";
+import { isFreshIdeaRadarPublication, getIdeaRadarFreshnessWindow } from "@/lib/idea-radar/freshness";
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
 import { sourceIdentity } from "@/lib/idea-radar/temporal-story-layer";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-const freshnessCutoff = () => Date.now() - IDEA_RADAR_CURRENT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+
 
 function isEligibleTrendStory(story: { title: string; description: string | null; published_at: string | null }) {
-  const publishedAt = Date.parse(story.published_at || "");
-  return Number.isFinite(publishedAt) && publishedAt >= freshnessCutoff()
-    && publishedAt <= Date.now() + 24 * 60 * 60 * 1000
+  return isFreshIdeaRadarPublication(story.published_at)
     && !sourceEditorialExclusion({ title: story.title, summary: story.description });
 }
 
@@ -42,7 +40,8 @@ export async function GET(request: Request) {
   const { data: stories, error } = await admin
     .from("idea_radar_feed_items")
     .select("id,title,description,category,source_name,source_url,published_at,created_at,category_intelligence,topic_intelligence,source_key,source_domain,story_cluster_key,story_cluster_confidence,event_key,event_confidence,event_entities")
-    .gte("published_at", new Date(freshnessCutoff()).toISOString())
+    .gte("published_at", getIdeaRadarFreshnessWindow().start)
+    .lte("published_at", new Date().toISOString())
     .order("published_at", { ascending: false, nullsFirst: false })
     .limit(1000);
 
