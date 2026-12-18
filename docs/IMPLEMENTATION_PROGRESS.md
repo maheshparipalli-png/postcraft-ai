@@ -1,7 +1,7 @@
 # Implementation Progress
 
 **Last Updated:** 18 December 2026  
-**Current Phase:** Stage 4 Complete in Isolated Worktree (`feat/postcraft-studio-stage1`, uncommitted over Stage 3 `cf8639d`) — **Awaiting Approval to Commit / Start Stage 5**
+**Current Phase:** Stage 5 Complete, Applied to DB (`zbrooqkufiaqoqtrdqrz`), & Ready to Commit (`feat/postcraft-studio-stage1`)
 
 ---
 
@@ -13,8 +13,8 @@
 | **Stage 1** | Safe Branch Reconciliation, Security/Bug Hotfixes & Schema Drift Migrations | **Completed (`9c4acb1` + DB Migrated)** | Reconciled `0fbd586` WIP into `feat/postcraft-studio-stage1`, applied Stage 1 security & bug fixes, committed (`9c4acb1`), and applied/verified `20261211133747` & `20261218090000` on `zbrooqkufiaqoqtrdqrz`. Original `postcraft-ai` untouched. |
 | **Stage 2** | Unified Studio Foundation | **Completed (`94fc5ab` + DB Migrated)** | Unified 6-pillar + Admin navigation (`HOME/DISCOVER/CREATE/ENGAGE/PUBLISH/ANALYSE/ADMIN`), Studio Home `/home`, Unified Studio `/studio`, Brand & Voice `/settings/brand`, `/publish`, `/analyse`, `/discover/inspiration`, AI orchestrator + `/admin/usage`, applied/verified `20261218103000` on `zbrooqkufiaqoqtrdqrz`, and committed (`94fc5ab`). |
 | **Stage 3** | Discovery & Inspiration | **Completed (`cf8639d` + DB Migrated)** | Shared Content Intelligence Engine (`/api/studio/projects/[id]/analyze`), Manual LinkedIn Inspiration Engine (`/discover/inspiration`, OCR + magic-byte upload + PDF extraction + AI structure analysis + non-plagiarizing Studio launch), Idea Radar "Send to Content Studio" (`/ideas`), applied/verified `20261218120000` on `zbrooqkufiaqoqtrdqrz`, and committed (`cf8639d`). |
-| **Stage 4** | Multi-Format Content Creation | **Completed (Local Worktree Verified — Commit Pending Approval)** | Expanded `card-layout.ts` (`infographic`, `stat`, `comparison`, `timeline`, `process`, `before_after`), multi-format deliverables generator & immutable `content_revisions` store/APIs, in-Studio tabbed workbench (`deliverables-workbench.tsx`) with live SVG & PDF export + PostCard/Carousel handoff, and passed `npm test` (`371/371`), `tsc`, `lint`, and `build`. |
-| **Stage 5** | Story Studio & Video Worker | **Pending Approval** | OCI VM capacity check, TTS evaluation (Piper/Kokoro), isolated FFmpeg worker. |
+| **Stage 4** | Multi-Format Content Creation | **Completed (`b9d2c32`)** | Expanded `card-layout.ts` (`infographic`, `stat`, `comparison`, `timeline`, `process`, `before_after`), multi-format deliverables generator & immutable `content_revisions` store/APIs, in-Studio tabbed workbench (`deliverables-workbench.tsx`) with live SVG & PDF export + PostCard/Carousel handoff, committed (`b9d2c32`). |
+| **Stage 5** | Story Studio & Video Worker | **Completed (DB Migrated & Ready for Commit)** | Authored & applied `20261218140000_story_studio_and_render_jobs.sql` (`render_jobs`, lease RPC, image/audio support), `story-engine.ts` + `tts-router.ts` (self-hosted + FreeLLMAPI + Kokoro), `worker-runner.ts` + `workers/video-render-worker.mjs` + `Dockerfile.render-worker`, `/api/video/{story,jobs,render,assets}`, upgraded `/video` & `/story-studio`, and passed `npm test` (`375/375`), `tsc`, `lint`, `build`, and local FFmpeg smoke render. |
 | **Stage 6** | Publishing & Engagement | **Pending Approval** | Unified LinkedIn Text/Image/PDF/Video publish, Content Calendar, CommentCraft V2. |
 | **Stage 7** | Analytics | **Pending Approval** | Performance dashboard & future content recommendations. |
 | **Stage 8** | Complete Testing & Release | **Pending Approval** | Full unit, RLS, worker, regression, and approval-gated E2E verification. |
@@ -144,4 +144,29 @@
 - `npx next typegen ; npx tsc --noEmit`: **Passed** — exited `0`.
 - `npm run lint`: **Passed** — exited `0` (`0` errors, `22` pre-existing warnings).
 - `npm run build`: **Passed** — exit `0` (`next build` compiled all Stage 4 pages and APIs).
-- Stage 4 git commit/push and live deploy: **Not run** (require explicit user approval).
+- Committed locally as `b9d2c32`; remote git push and live Vercel deploy: **Not run** (require explicit user approval).
+
+---
+
+## Stage 5 Execution Log (18 December 2026)
+
+### 1. Stage 5 Database & Storage Migration (Applied & Verified on `zbrooqkufiaqoqtrdqrz`)
+- Authored and applied `supabase/migrations/20261218140000_story_studio_and_render_jobs.sql` extending `video_projects` (`studio_project_id`, `narrative_style`, `voice_id`, `subtitle_mode`), allowing still images & audio tracks in `video_assets` and private `postcraft-videos`, and creating `public.render_jobs` + atomic `service_role` `acquire_render_job_lease` RPC.
+- Recorded `20261218140000` (`story_studio_and_render_jobs`) in `supabase_migrations.schema_migrations` and verified table/RLS, columns, RPC, and bucket MIME list via `--read-only`.
+
+### 2. Story Studio Engine, Multi-Route TTS & Isolated FFmpeg Worker
+- Added `lib/video/story-engine.ts` (7 narrative modes, 6 HD/fast presets, SRT builder, Ken Burns image-to-video & color-card FFmpeg arg builders, WAV/MP3 validators, storyboard prompt/parser) and `lib/video/story-studio.test.mjs`.
+- Added `lib/video/tts-router.ts` (self-hosted Piper/Kokoro `TTS_API_URL` -> FreeLLMAPI `/v1/audio/speech` -> Kokoro ZeroGPU fallback, with `ai_usage_records` telemetry).
+- Added `lib/video/worker-runner.ts`, `workers/video-render-worker.mjs` (`--once` / polling worker), and `Dockerfile.render-worker` supporting clips, Ken Burns stills, motion cards, music ducking, SRT embedding, and `ffprobe` validation.
+
+### 3. APIs & Video Studio UI Upgrades
+- Added `/api/video/story`, `/api/video/jobs` (`GET`/`POST`/`PATCH` cancel/retry), `/story-studio` route, and upgraded `/api/video/assets`, `/api/video/render`, and `app/video/video-studio-client.tsx` (bridging `?studioProjectId=` from `/studio`).
+
+### 4. Verification Results (`C:\Users\mahes\Documents\postcraft-studio`)
+- `npm test`: **Passed** — `375/375` tests passed (`0` failed, `0` skipped), including `lib/video/story-studio.test.mjs`.
+- Local FFmpeg + FFprobe Ken Burns smoke render (`C:\ffmpeg\bin\`): **Passed** — rendered valid `720x1280` H.264/AAC MP4 (`6424` bytes).
+- `npx next typegen ; npx tsc --noEmit`: **Passed** — exited `0`.
+- `npm run lint`: **Passed** — exited `0` (`0` errors, `22` pre-existing warnings).
+- `npm run build`: **Passed** — exit `0`.
+- Live DB verification (`zbrooqkufiaqoqtrdqrz` `--read-only`): Verified `render_jobs` (`rls=true`), `acquire_render_job_lease`, `video_projects` columns, `postcraft-videos` MIME types, and `schema_migrations` record `20261218140000`.
+- Stage 5 git push, OCI worker container deployment, and live TTS/LinkedIn video publish: **Not run** (require explicit user approval / OCI VM verification).

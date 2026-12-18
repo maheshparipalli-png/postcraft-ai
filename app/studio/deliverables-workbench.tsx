@@ -832,7 +832,7 @@ export default function DeliverablesWorkbench({
                   onChange={(e) => setDraftPayload({ ...draftPayload, title: e.target.value })}
                   className="min-w-[220px] flex-1 rounded-xl border border-neutral-300 bg-[#faf9f6] px-3.5 py-2 text-sm font-semibold"
                 />
-                <Link href="/video" className="rounded-full bg-neutral-900 px-4 py-2 text-xs font-medium text-white hover:bg-neutral-800">
+                <Link href={`/video?studioProjectId=${encodeURIComponent(projectId)}`} className="rounded-full bg-neutral-900 px-4 py-2 text-xs font-medium text-white hover:bg-neutral-800">
                   Open Story Video Studio →
                 </Link>
               </div>

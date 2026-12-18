@@ -47,7 +47,7 @@ export const STUDIO_SECTIONS: StudioSection[] = [
     id: "create",
     label: "Create",
     href: "/studio",
-    ownedPrefixes: ["/studio", "/create", "/postcard", "/postcard-v2", "/carousel-ideas", "/carousels", "/video", "/visual-explainer"],
+    ownedPrefixes: ["/studio", "/create", "/postcard", "/postcard-v2", "/carousel-ideas", "/carousels", "/video", "/story-studio", "/visual-explainer"],
     subLinks: [
       { label: "Unified Content Studio", description: "One idea across multiple LinkedIn formats", href: "/studio" },
       { label: "Text Writer", description: "Write & refine grounded LinkedIn posts", href: "/create" },

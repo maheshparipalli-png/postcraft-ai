@@ -2,6 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient as createSupabaseClient } from "@/lib/supabase/client";
+import {
+  RENDER_PRESETS,
+  STORY_NARRATIVE_MODES,
+  type RenderPreset,
+  type StoryNarrativeMode,
+} from "@/lib/video/story-engine";
 
 type LicenseKind = "owned" | "licensed" | "creative-commons" | "public-domain";
 type Asset = {
@@ -24,6 +30,16 @@ type Scene = { id: string; title: string; visual: string; narration: string; sec
 type Draft = { title: string; topic: string; audience: string; format: "9:16" | "16:9" | "1:1" | "4:5"; script: string; scenes: Scene[]; assets: Asset[]; youtubeResearch?: YoutubeResearch };
 type ProviderReport = { status: string; message: string; models: Array<{ id: string; name: string; platform: string; quotaLabel: string | null; priceVerifiedFree: boolean; inferenceVerified: boolean }> };
 type LinkedinPublication = { id: string; status: string; caption: string; linkedinVideoUrn: string | null; linkedinPostUrn: string | null };
+type RenderJobItem = {
+  id: string;
+  status: string;
+  preset: string;
+  progress: number;
+  error_message: string | null;
+  output_asset_id: string | null;
+  outputSignedUrl?: string | null;
+  created_at: string;
+};
 
 const STORAGE_KEY = "postcraft.video-studio.draft.v1";
 const PROJECT_ID_KEY = "postcraft.video-studio.project-id.v1";
@@ -108,11 +124,40 @@ export default function VideoStudioClient() {
   const [linkedinPublication, setLinkedinPublication] = useState<LinkedinPublication | null>(null);
   const [linkedinHistory, setLinkedinHistory] = useState<LinkedinPublication[]>([]);
   const [linkedinBusy, setLinkedinBusy] = useState(false);
+  const [studioProjectId, setStudioProjectId] = useState<string | null>(null);
+  const [narrativeMode, setNarrativeMode] = useState<StoryNarrativeMode>("explainer");
+  const [factGaps, setFactGaps] = useState<string[]>([]);
+  const [renderPreset, setRenderPreset] = useState<RenderPreset>("portrait_1080");
+  const [voiceId, setVoiceId] = useState("af_heart");
+  const [ttsProvider, setTtsProvider] = useState<"auto" | "freellmapi" | "self_hosted" | "kokoro_free">("auto");
+  const [subtitleMode, setSubtitleMode] = useState<"soft_sub" | "none">("soft_sub");
+  const [musicAssetId, setMusicAssetId] = useState("");
+  const [musicVolume, setMusicVolume] = useState(0.18);
+  const [renderJobs, setRenderJobs] = useState<RenderJobItem[]>([]);
+  const [queueBusy, setQueueBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     try {
+      const params = new URLSearchParams(window.location.search);
+      const studioId = params.get("studioProjectId");
+      if (studioId && /^[0-9a-f-]{36}$/i.test(studioId)) {
+        setStudioProjectId(studioId);
+        void fetch(`/api/studio/projects/${encodeURIComponent(studioId)}`, { cache: "no-store" })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            if (!data?.project) return;
+            setDraft((current) => ({
+              ...current,
+              title: data.project.title || current.title,
+              topic: data.project.topic || current.topic,
+              script: data.project.summary || current.script,
+            }));
+            setNotice(`Linked to Studio project "${data.project.title}".`);
+          })
+          .catch(() => undefined);
+      }
       const saved = window.localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as Draft;
@@ -203,19 +248,82 @@ export default function VideoStudioClient() {
     } catch (error) { setNotice(error instanceof Error ? error.message : "Free scene generation failed. No paid fallback was attempted."); }
     finally { setBusyScene(null); }
   }
-  async function renderVideo() {
-    if (draft.scenes.length === 0 || draft.scenes.some((scene) => !scene.assetId)) { setNotice("Generate a clip for every scene before rendering the MP4."); return; }
-    setRendering(true);
-    setNotice("Rendering generated clips with FFmpeg and creating free Kokoro narration. This can take a few minutes.");
+  async function refreshRenderJobs(targetProjectId?: string | null) {
+    const idToQuery = targetProjectId ?? projectId;
+    if (!idToQuery) return;
+    const res = await fetch(`/api/video/jobs?videoProjectId=${encodeURIComponent(idToQuery)}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const payload = (await res.json()) as { jobs?: RenderJobItem[] };
+    setRenderJobs(Array.isArray(payload.jobs) ? payload.jobs : []);
+  }
+
+  async function queueBackgroundRender() {
+    if (!draft.scenes.length) {
+      setNotice("Build at least one scene before queueing a render.");
+      return;
+    }
+    setQueueBusy(true);
     try {
       const savedId = await saveProject();
-      const response = await fetch("/api/video/render", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId: savedId }) });
-      const result = await response.json() as { asset?: { id: string; signedUrl: string | null }; error?: string };
+      const res = await fetch("/api/video/jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          videoProjectId: savedId,
+          studioProjectId,
+          preset: renderPreset,
+          voiceId,
+          ttsProvider,
+          subtitleMode,
+          musicAssetId: musicAssetId || null,
+          musicVolume,
+        }),
+      });
+      const payload = (await res.json()) as { job?: RenderJobItem; error?: string };
+      if (!res.ok || !payload.job) throw new Error(payload.error || "Could not queue render job.");
+      await refreshRenderJobs(savedId);
+      setNotice("Render job queued for the isolated worker.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not queue render job.");
+    } finally {
+      setQueueBusy(false);
+    }
+  }
+
+  async function updateRenderJob(jobId: string, action: "cancel" | "retry") {
+    const res = await fetch("/api/video/jobs", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jobId, action }),
+    });
+    if (res.ok) await refreshRenderJobs();
+  }
+
+  async function renderVideo() {
+    if (draft.scenes.length === 0) { setNotice("Add at least one scene before rendering the MP4."); return; }
+    setRendering(true);
+    setNotice("Rendering scenes with FFmpeg and synthesizing narration. This can take a moment.");
+    try {
+      const savedId = await saveProject();
+      const response = await fetch("/api/video/render", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: savedId,
+          preset: renderPreset,
+          voiceId,
+          ttsProvider,
+          subtitleMode,
+          musicAssetId: musicAssetId || null,
+          musicVolume,
+        }),
+      });
+      const result = await response.json() as { asset?: { id: string; signedUrl: string | null }; ttsProvider?: string; error?: string };
       if (!response.ok || !result.asset?.signedUrl) throw new Error(result.error || "MP4 rendering failed.");
       setGeneratedUrl(result.asset.signedUrl);
       setRenderAssetId(result.asset.id);
       setLinkedinPublication(null);
-      setNotice("MP4 rendered with H.264 video, AAC narration, and scene-timed subtitles. Preview it here or download it.");
+      setNotice(`MP4 rendered with H.264/AAC (${result.ttsProvider || "TTS"}) and subtitles. Preview or download it here.`);
     } catch (error) { setNotice(error instanceof Error ? error.message : "MP4 rendering failed."); }
     finally { setRendering(false); }
   }
@@ -238,7 +346,19 @@ export default function VideoStudioClient() {
       const supabase = createSupabaseClient();
       const { data: { user }, error: userError } = await supabase.auth.getUser();
       if (userError || !user) throw new Error("Sign in to upload this video to your private PostCraft storage.");
-      const extension = asset.mime === "video/mp4" ? "mp4" : asset.mime === "video/webm" ? "webm" : "mov";
+      const extMap: Record<string, string> = {
+        "video/mp4": "mp4",
+        "video/webm": "webm",
+        "video/quicktime": "mov",
+        "image/png": "png",
+        "image/jpeg": "jpg",
+        "image/webp": "webp",
+        "audio/wav": "wav",
+        "audio/mpeg": "mp3",
+        "audio/ogg": "ogg",
+        "audio/mp4": "m4a",
+      };
+      const extension = extMap[asset.mime] || "mp4";
       const storagePath = `${user.id}/${savedProjectId}/uploads/${id()}.${extension}`;
       const uploaded = await supabase.storage.from("postcraft-videos").upload(storagePath, asset.file, { contentType: asset.mime, cacheControl: "3600", upsert: false });
       if (uploaded.error) throw new Error(`Private storage upload failed: ${uploaded.error.message}`);
@@ -285,10 +405,22 @@ export default function VideoStudioClient() {
     setDraft((current) => ({ ...current, assets: current.assets.filter((item) => item.id !== asset.id) }));
   }
   function addFiles(files: FileList | File[]) {
+    const allowed = new Set([
+      "video/mp4",
+      "video/webm",
+      "video/quicktime",
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "audio/wav",
+      "audio/mpeg",
+      "audio/ogg",
+      "audio/mp4",
+    ]);
     const next: Asset[] = [];
     const rejected: string[] = [];
     for (const file of Array.from(files)) {
-      if (!["video/mp4", "video/webm", "video/quicktime"].includes(file.type)) { rejected.push(`${file.name}: choose MP4, WebM, or MOV video.`); continue; }
+      if (!allowed.has(file.type)) { rejected.push(`${file.name}: choose MP4/WebM/MOV video, PNG/JPEG/WEBP image, or WAV/MP3/OGG/M4A audio.`); continue; }
       if (file.size > 500 * 1024 * 1024) { rejected.push(`${file.name}: file is over the 500 MB local preview limit.`); continue; }
       next.push({ id: id(), name: file.name, mime: file.type, bytes: file.size, license: "owned", sourceUrl: "", licenseUrl: "", creator: "", attribution: "", rightsConfirmed: false, file, previewUrl: URL.createObjectURL(file) });
     }
@@ -296,7 +428,48 @@ export default function VideoStudioClient() {
       setDraft((current) => ({ ...current, assets: [...current.assets, ...next] }));
       setTab("rights");
     }
-    setNotice(rejected.length ? rejected.join(" ") : next.length ? `${next.length} video${next.length === 1 ? "" : "s"} added in this browser. Files have not been uploaded.` : "");
+    setNotice(rejected.length ? rejected.join(" ") : next.length ? `${next.length} file${next.length === 1 ? "" : "s"} added in this browser. Files have not been uploaded.` : "");
+  }
+  async function generateStoryboard() {
+    if (!draft.topic.trim() && !draft.script.trim() && !draft.youtubeResearch) {
+      setNotice("Add a topic or notes before generating a Story Studio storyboard.");
+      return;
+    }
+    setGenerating(true);
+    setNotice("");
+    setFactGaps([]);
+    try {
+      const response = await fetch("/api/video/story", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studioProjectId,
+          mode: narrativeMode,
+          topic: draft.topic,
+          audience: draft.audience,
+          aspectRatio: draft.format,
+          sourceMaterial: [draft.script, draft.youtubeResearch?.researchText].filter(Boolean).join("\n\n"),
+        }),
+      });
+      const data = (await response.json()) as {
+        storyboard?: { title: string; script: string; factGaps: string[]; scenes: Scene[] };
+        error?: string;
+      };
+      if (!response.ok || !data.storyboard) throw new Error(data.error || "Story Studio could not draft storyboard.");
+      setDraft((current) => ({
+        ...current,
+        title: data.storyboard!.title || current.title,
+        script: data.storyboard!.script || current.script,
+        scenes: data.storyboard!.scenes.length ? data.storyboard!.scenes : current.scenes,
+      }));
+      setFactGaps(data.storyboard.factGaps || []);
+      setTab("scenes");
+      setNotice("Grounded Story Studio script & scene storyboard created. Review missing-fact prompts before rendering.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Storyboard generation failed.");
+    } finally {
+      setGenerating(false);
+    }
   }
   async function generateScript() {
     if (!draft.topic.trim()) { setNotice("Add a topic before asking PostCraft AI to draft a script."); return; }
@@ -417,9 +590,18 @@ export default function VideoStudioClient() {
               </label>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3.5">
-              <p className="max-w-xl text-xs leading-5 text-stone-600">Script drafting uses the AI provider configured for PostCraft and may consume that provider’s quota. No generation starts until you click.</p>
-              <button type="button" onClick={generateScript} disabled={generating || !draft.topic.trim()} className={`${buttonClass} bg-stone-900 text-white hover:bg-stone-700`}>{generating ? "Drafting…" : "Draft with PostCraft AI"}</button>
+              <div className="flex flex-wrap items-center gap-2">
+                <select className="rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs font-medium text-stone-800" value={narrativeMode} onChange={(e) => setNarrativeMode(e.target.value as StoryNarrativeMode)}>
+                  {STORY_NARRATIVE_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                </select>
+                <p className="max-w-md text-xs leading-5 text-stone-600">Draft narration or build a grounded multi-scene storyboard using PostCraft Studio AI.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={generateScript} disabled={generating || !draft.topic.trim()} className={`${buttonClass} bg-white text-stone-800 ring-1 ring-stone-300 hover:bg-stone-100`}>{generating ? "Drafting…" : "Draft script"}</button>
+                <button type="button" onClick={() => void generateStoryboard()} disabled={generating || (!draft.topic.trim() && !draft.script.trim() && !draft.youtubeResearch)} className={`${buttonClass} bg-stone-900 text-white hover:bg-stone-700`}>{generating ? "Building…" : "Generate Storyboard"}</button>
+              </div>
             </div>
+            {factGaps.length > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"><p className="font-semibold">Fact-gaps to confirm before narration (never invented):</p><ul className="mt-1 list-disc pl-4">{factGaps.map((g, i) => <li key={i}>{g}</li>)}</ul></div>}
             <label htmlFor="video-script" className="block text-sm font-medium text-stone-700">Narration script</label>
             <textarea id="video-script" className={`${inputClass} min-h-52 resize-y leading-7`} value={draft.script} onChange={(event) => update("script", event.target.value)} placeholder="Write or generate the spoken script. Keep claims accurate and source any specific facts." maxLength={8000} />
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -439,14 +621,14 @@ export default function VideoStudioClient() {
               </div>
               <label className="mt-3 block text-xs font-medium text-stone-600">Visual direction<textarea className={`${inputClass} mt-1.5 min-h-20 resize-y`} value={scene.visual} onChange={(event) => setDraft((current) => ({ ...current, scenes: current.scenes.map((item) => item.id === scene.id ? { ...item, visual: event.target.value } : item) }))} placeholder="Describe the shot or choose a rights-cleared clip." maxLength={500} /></label>
               <label className="mt-3 block text-xs font-medium text-stone-600">Voiceover and subtitle text<textarea className={`${inputClass} mt-1.5 min-h-20 resize-y`} value={scene.narration} onChange={(event) => setDraft((current) => ({ ...current, scenes: current.scenes.map((item) => item.id === scene.id ? { ...item, narration: event.target.value } : item) }))} placeholder="What is spoken or displayed in this scene?" maxLength={1200} /></label>
-              {draft.assets.some((asset) => asset.storedId && asset.rightsConfirmed && !rightsNeedDetails(asset)) && <label className="mt-3 block text-xs font-medium text-stone-600">Authorized uploaded clip<select className={`${inputClass} mt-1.5`} value={scene.assetId && draft.assets.some((asset) => asset.storedId === scene.assetId) ? scene.assetId : ""} onChange={(event) => setDraft((current) => ({ ...current, scenes: current.scenes.map((item) => item.id === scene.id ? { ...item, assetId: event.target.value || undefined } : item) }))}><option value="">Generate a new AI scene</option>{draft.assets.filter((asset) => asset.storedId && asset.rightsConfirmed && !rightsNeedDetails(asset)).map((asset) => <option key={asset.storedId} value={asset.storedId}>{asset.name}</option>)}</select><span className="mt-1 block font-normal">Only rights-confirmed files already uploaded to your private storage are available here.</span></label>}
+              {draft.assets.some((asset) => asset.storedId && asset.rightsConfirmed && !rightsNeedDetails(asset) && !asset.mime.startsWith("audio/")) && <label className="mt-3 block text-xs font-medium text-stone-600">Visual source (video, photo, or default motion card)<select className={`${inputClass} mt-1.5`} value={scene.assetId && draft.assets.some((asset) => asset.storedId === scene.assetId) ? scene.assetId : ""} onChange={(event) => setDraft((current) => ({ ...current, scenes: current.scenes.map((item) => item.id === scene.id ? { ...item, assetId: event.target.value || undefined } : item) }))}><option value="">Default motion typography card</option>{draft.assets.filter((asset) => asset.storedId && asset.rightsConfirmed && !rightsNeedDetails(asset) && !asset.mime.startsWith("audio/")).map((asset) => <option key={asset.storedId} value={asset.storedId}>{asset.name}</option>)}</select><span className="mt-1 block font-normal">Supports rights-confirmed videos, photos/PostCards (Ken Burns motion), or motion cards.</span></label>}
               <div className="mt-3 flex flex-wrap items-center gap-2"><button type="button" onClick={() => generateScene(scene)} disabled={!!busyScene || !scene.visual.trim()} className={`${buttonClass} bg-stone-900 text-white hover:bg-stone-700`}>{busyScene === scene.id ? "Generating free scene…" : scene.assetId ? "Regenerate scene" : "Generate free scene"}</button><span className="text-xs text-stone-500">Uses Hugging Face ZeroGPU daily quota; no paid fallback.</span></div>
             </article>)}</div>
           </div>}
 
           {tab === "rights" && <div className="space-y-5 pt-5">
-            <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold text-stone-900">Video sources and rights</h2><p className="mt-1 max-w-2xl text-xs leading-5 text-stone-500">Files stay in this browser in this preview. YouTube links are recorded as source references only; PostCraft does not download them.</p></div><button type="button" onClick={() => fileRef.current?.click()} className={`${buttonClass} bg-stone-900 text-white hover:bg-stone-700`}>Add video files</button><input ref={fileRef} className="hidden" type="file" accept="video/*" multiple onChange={(event) => { if (event.target.files) addFiles(event.target.files); event.target.value = ""; }} /></div>
-            {!draft.assets.length && <div onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); addFiles(event.dataTransfer.files); }} className="cursor-pointer rounded-xl border border-dashed border-stone-300 bg-stone-50 p-8 text-center" onClick={() => fileRef.current?.click()}><p className="font-medium text-stone-800">Drop your clips here</p><p className="mt-1 text-sm text-stone-500">MP4, MOV, or WebM · up to 500 MB per file · stays on this device</p></div>}
+            <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold text-stone-900">Video, Photo &amp; Music Sources</h2><p className="mt-1 max-w-2xl text-xs leading-5 text-stone-500">Attach videos, photos/PostCard images, or licensed background music. YouTube links remain metadata research references only.</p></div><button type="button" onClick={() => fileRef.current?.click()} className={`${buttonClass} bg-stone-900 text-white hover:bg-stone-700`}>Add media files</button><input ref={fileRef} className="hidden" type="file" accept="video/*,image/png,image/jpeg,image/webp,audio/wav,audio/mpeg,audio/ogg,audio/mp4" multiple onChange={(event) => { if (event.target.files) addFiles(event.target.files); event.target.value = ""; }} /></div>
+            {!draft.assets.length && <div onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); addFiles(event.dataTransfer.files); }} className="cursor-pointer rounded-xl border border-dashed border-stone-300 bg-stone-50 p-8 text-center" onClick={() => fileRef.current?.click()}><p className="font-medium text-stone-800">Drop your clips, photos, or music tracks here</p><p className="mt-1 text-sm text-stone-500">MP4/MOV/WebM, PNG/JPG/WEBP, or WAV/MP3 · up to 500 MB</p></div>}
             {draft.assets.map((asset) => <article key={asset.id} className="rounded-xl border border-stone-200 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-semibold text-stone-900">{asset.name}</p><p className="mt-1 text-xs text-stone-500">{asset.mime || "video"} · {formatBytes(asset.bytes)}</p></div><button type="button" onClick={() => removeAsset(asset)} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-stone-500 hover:bg-red-50 hover:text-red-700">Remove</button></div>
               {asset.previewUrl && <video className="mt-3 max-h-64 w-full rounded-lg bg-black" src={asset.previewUrl} controls preload="metadata" />}
@@ -475,7 +657,83 @@ export default function VideoStudioClient() {
             <div className="mt-4 grid grid-cols-2 gap-2 text-xs"><div className="rounded-lg bg-stone-50 p-2.5"><p className="text-stone-500">Scenes</p><p className="mt-1 font-semibold text-stone-900">{draft.scenes.length}</p></div><div className="rounded-lg bg-stone-50 p-2.5"><p className="text-stone-500">Run time</p><p className="mt-1 font-semibold text-stone-900">{totalSeconds}s</p></div></div>
           </div>
           <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"><h2 className="text-sm font-semibold text-stone-900">Prepare files</h2><p className="mt-1 text-xs leading-5 text-stone-500">Subtitle timings use your scene durations. Review them before use.</p><div className="mt-3 grid gap-2"><button type="button" onClick={exportSrt} disabled={!draft.scenes.some((scene) => scene.narration.trim())} className={`${buttonClass} w-full bg-stone-900 text-white hover:bg-stone-700`}>Download subtitles · SRT</button><button type="button" onClick={exportProject} className={`${buttonClass} w-full bg-white text-stone-800 ring-1 ring-stone-300 hover:bg-stone-50`}>Download project outline</button></div></div>
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"><p className="text-sm font-semibold text-stone-900">Render and download</p><p className="mt-1 text-xs leading-5 text-stone-500">Generate a clip for each scene. Rendering uses FFmpeg and free Kokoro TTS quota.</p><button type="button" onClick={() => void renderVideo()} disabled={rendering || !draft.scenes.length || draft.scenes.some((scene) => !scene.assetId)} className={`${buttonClass} mt-3 w-full bg-stone-900 text-white hover:bg-stone-700`}>{rendering ? "Rendering MP4…" : "Render MP4"}</button>{generatedUrl && <a href={generatedUrl} download={`${safeFilename(draft.title)}.mp4`} className={`${buttonClass} mt-2 w-full bg-white text-stone-800 ring-1 ring-stone-300`}>Download current video</a>}</div>
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+            <p className="text-sm font-semibold text-stone-900">Render &amp; Voice Controls</p>
+            <div className="mt-3 grid gap-2 text-xs">
+              <label className="grid gap-1 font-medium text-stone-600">Resolution Preset
+                <select className="rounded-lg border border-stone-200 bg-white px-2.5 py-2 text-xs" value={renderPreset} onChange={(e) => setRenderPreset(e.target.value as RenderPreset)}>
+                  {Object.entries(RENDER_PRESETS).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
+                </select>
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="grid gap-1 font-medium text-stone-600">Voice
+                  <select className="rounded-lg border border-stone-200 bg-white px-2 py-2 text-xs" value={voiceId} onChange={(e) => setVoiceId(e.target.value)}>
+                    <option value="af_heart">Heart (Warm F)</option>
+                    <option value="af_bella">Bella (Clear F)</option>
+                    <option value="am_adam">Adam (Grounded M)</option>
+                    <option value="bf_emma">Emma (British F)</option>
+                    <option value="bm_george">George (British M)</option>
+                  </select>
+                </label>
+                <label className="grid gap-1 font-medium text-stone-600">TTS Route
+                  <select className="rounded-lg border border-stone-200 bg-white px-2 py-2 text-xs" value={ttsProvider} onChange={(e) => setTtsProvider(e.target.value as typeof ttsProvider)}>
+                    <option value="auto">Auto (FreeLLMAPI/Kokoro)</option>
+                    <option value="freellmapi">FreeLLMAPI TTS</option>
+                    <option value="self_hosted">Self-hosted Piper/Kokoro</option>
+                    <option value="kokoro_free">Kokoro Free Space</option>
+                  </select>
+                </label>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="grid gap-1 font-medium text-stone-600">Subtitles
+                  <select className="rounded-lg border border-stone-200 bg-white px-2 py-2 text-xs" value={subtitleMode} onChange={(e) => setSubtitleMode(e.target.value as "soft_sub" | "none")}>
+                    <option value="soft_sub">Embed SRT Track</option>
+                    <option value="none">No Subtitles</option>
+                  </select>
+                </label>
+                <label className="grid gap-1 font-medium text-stone-600">Music Track
+                  <select className="rounded-lg border border-stone-200 bg-white px-2 py-2 text-xs" value={musicAssetId} onChange={(e) => setMusicAssetId(e.target.value)}>
+                    <option value="">No music</option>
+                    {draft.assets.filter((a) => a.storedId && a.mime.startsWith("audio/") && a.rightsConfirmed).map((a) => <option key={a.storedId} value={a.storedId}>{a.name}</option>)}
+                  </select>
+                </label>
+              </div>
+              {musicAssetId && (
+                <label className="grid gap-1 font-medium text-stone-600">Music Volume ({Math.round(musicVolume * 100)}%)
+                  <input type="range" min={0.05} max={0.45} step={0.02} value={musicVolume} onChange={(e) => setMusicVolume(Number(e.target.value))} />
+                </label>
+              )}
+            </div>
+            <div className="mt-3 grid gap-2">
+              <button type="button" onClick={() => void queueBackgroundRender()} disabled={queueBusy || !draft.scenes.length} className={`${buttonClass} w-full bg-emerald-800 text-white hover:bg-emerald-900`}>{queueBusy ? "Queueing…" : "Queue Worker Render"}</button>
+              <button type="button" onClick={() => void renderVideo()} disabled={rendering || !draft.scenes.length} className={`${buttonClass} w-full bg-stone-900 text-white hover:bg-stone-700`}>{rendering ? "Rendering MP4…" : "Render MP4 Now"}</button>
+              {generatedUrl && <a href={generatedUrl} download={`${safeFilename(draft.title)}.mp4`} className={`${buttonClass} w-full bg-white text-stone-800 ring-1 ring-stone-300`}>Download current video</a>}
+            </div>
+            {projectId && (
+              <div className="mt-3 border-t border-stone-200 pt-3">
+                <div className="flex items-center justify-between text-xs font-semibold text-stone-700">
+                  <span>Background Render Jobs</span>
+                  <button type="button" onClick={() => void refreshRenderJobs()} className="underline">Refresh</button>
+                </div>
+                {renderJobs.length > 0 && (
+                  <ul className="mt-2 space-y-1.5 text-xs">
+                    {renderJobs.slice(0, 4).map((job) => (
+                      <li key={job.id} className="rounded-lg bg-stone-50 p-2">
+                        <div className="flex items-center justify-between font-medium">
+                          <span>{job.status} ({job.progress}%)</span>
+                          <span>{job.preset}</span>
+                        </div>
+                        {job.error_message && <p className="mt-0.5 text-red-700">{job.error_message}</p>}
+                        {job.outputSignedUrl && <a href={job.outputSignedUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block font-semibold text-emerald-800 underline">Download Worker MP4</a>}
+                        {job.status === "failed" && <button type="button" onClick={() => void updateRenderJob(job.id, "retry")} className="ml-2 underline">Retry</button>}
+                        {job.status === "queued" && <button type="button" onClick={() => void updateRenderJob(job.id, "cancel")} className="ml-2 underline">Cancel</button>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
           <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"><p className="text-sm font-semibold text-stone-900">LinkedIn video post</p><p className="mt-1 text-xs leading-5 text-stone-500">Upload the rendered MP4 first. Publishing is a separate action with an explicit confirmation.</p><label className="mt-3 block text-xs font-medium text-stone-600">Caption<textarea className={`${inputClass} mt-1.5 min-h-24 resize-y`} value={linkedinCaption} onChange={(event) => setLinkedinCaption(event.target.value)} maxLength={3000} placeholder="Write your LinkedIn caption…" /></label><p className="mt-1 text-right text-xs text-stone-500">{linkedinCaption.length}/3000</p><button type="button" onClick={() => void uploadToLinkedIn()} disabled={linkedinBusy || !renderAssetId || !projectId || !linkedinCaption.trim()} className={`${buttonClass} mt-2 w-full bg-stone-900 text-white hover:bg-stone-700`}>{linkedinBusy ? "Uploading to LinkedIn…" : linkedinPublication?.status === "uploaded" ? "Upload another copy" : "Upload to LinkedIn · not published"}</button>{linkedinPublication && <div className="mt-3 rounded-lg bg-stone-50 p-3 text-xs text-stone-700"><p>Upload status: <strong>{linkedinPublication.status}</strong></p>{linkedinPublication.status === "uploaded" && <button type="button" onClick={() => void publishToLinkedIn()} disabled={linkedinBusy} className={`${buttonClass} mt-2 w-full bg-amber-700 text-white hover:bg-amber-800`}>Publish publicly to LinkedIn…</button>}{linkedinPublication.status === "published" && <p className="mt-1">Publication confirmed and saved in history.</p>}{linkedinPublication.status === "uncertain" && <p className="mt-1 text-amber-800">Check LinkedIn before retrying this post.</p>}</div>}{linkedinHistory.length > 0 && <div className="mt-3 border-t border-stone-200 pt-3"><p className="text-xs font-semibold text-stone-700">Publication history</p><ul className="mt-2 space-y-2">{linkedinHistory.slice(0, 5).map((entry) => <li key={entry.id} className="rounded-lg bg-stone-50 p-2 text-xs"><span className="font-semibold">{entry.status}</span><span className="ml-2 line-clamp-2 text-stone-600">{entry.caption}</span></li>)}</ul></div>}</div>
           <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"><p className="text-sm font-semibold text-stone-900">Project and providers</p><p className="mt-1 text-xs leading-5 text-stone-600">Free LTX scene generation is wired to the verified Hugging Face Space. Save requires the Video Studio migration. FFmpeg rendering and LinkedIn upload are still being completed.</p><button type="button" onClick={() => void saveProject().then(() => setNotice("Project saved to your PostCraft account.")).catch((error) => setNotice(error.message))} className={`${buttonClass} mt-3 w-full bg-stone-900 text-white hover:bg-stone-700`}>Save to PostCraft</button><button type="button" disabled={checkingProviders} onClick={checkVideoProviders} className={`${buttonClass} mt-2 w-full bg-white text-stone-700 ring-1 ring-stone-300 hover:bg-stone-100`}>{checkingProviders ? "Checking FreeLLMAPI…" : "Check FreeLLMAPI catalogue"}</button>{providerReport && <div className="mt-3 rounded-lg bg-stone-50 p-3 text-xs text-stone-700"><p aria-live="polite">{providerReport.message}</p>{providerReport.models.length > 0 && <ul className="mt-2 space-y-1">{providerReport.models.map((model) => <li key={`${model.platform}:${model.id}`} className="flex flex-wrap justify-between gap-x-2"><span className="font-medium">{model.name} · {model.platform}</span><span className="text-stone-500">{model.quotaLabel || "price unknown"}</span></li>)}</ul>}</div>}</div>
           {draft.assets.length > 0 && <div className={`rounded-xl px-3 py-2.5 text-xs ${rightsComplete ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`}>{rightsComplete ? "Rights records complete for uploaded sources." : `${incompleteRights} source${incompleteRights === 1 ? " needs" : "s need"} rights details or confirmation.`}</div>}
