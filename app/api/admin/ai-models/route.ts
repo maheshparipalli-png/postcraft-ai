@@ -3,12 +3,14 @@ import { getAdminAccess } from "@/lib/admin/access";
 import { getRuntimeAIConfig } from "@/lib/ai/config";
 import { getRuntimeImageConfigs } from "@/lib/ai/image-config";
 import { getVerifiedImageModels, normalizeModelList } from "@/lib/ai/model-catalog";
+import { assertPublicUrl } from "@/lib/research/public-fetch";
 
 function normalizeBaseUrl(value: string) {
   return value.trim().replace(/\/+$/, "");
 }
 
 async function fetchModels(baseUrl: string, apiKey: string | null, provider: string) {
+  await assertPublicUrl(baseUrl);
   const response = await fetch(`${normalizeBaseUrl(baseUrl)}/models`, {
     headers: {
       Accept: "application/json",

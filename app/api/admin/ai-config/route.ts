@@ -12,6 +12,7 @@ import { createOllamaProvider } from "@/lib/ai/ollama";
 import { AIProviderError, httpStatusForAIError, userFacingAIError } from "@/lib/ai/errors";
 import { getAIBackupStatus, getConfiguredBackupProvider } from "@/lib/ai/failover-config";
 import { createFailoverAIProvider } from "@/lib/ai/failover";
+import { assertPublicUrl } from "@/lib/research/public-fetch";
 
 const providers: AIProviderName[] = ["ollama", "freellmapi", "openai", "anthropic", "google", "custom"];
 
@@ -22,7 +23,7 @@ type AIConfigRequest = {
   apiKey?: unknown;
 };
 
-function validateInput(body: AIConfigRequest) {
+async function validateInput(body: AIConfigRequest) {
   const provider = typeof body.provider === "string" ? body.provider as AIProviderName : undefined;
   const model = typeof body.model === "string" ? body.model.trim() : "";
   const rawBaseUrl = typeof body.baseUrl === "string" ? body.baseUrl.trim() : "";
@@ -47,6 +48,8 @@ function validateInput(body: AIConfigRequest) {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       throw new Error("Base URL must start with http:// or https://");
     }
+
+    await assertPublicUrl(baseUrl);
   }
 
   return {
@@ -73,7 +76,7 @@ export async function POST(request: Request) {
     const body = await request.json() as unknown;
     if (!body || typeof body !== "object") throw new Error("Invalid request body.");
 
-    const input = validateInput(body as AIConfigRequest);
+    const input = await validateInput(body as AIConfigRequest);
     const existing = await getPublicAIConfig();
 
     if (
@@ -138,14 +141,19 @@ export async function PUT(request: Request) {
       if (!verified) throw new AIProviderError("malformed_response", "Backup did not return the expected structured test response.", { provider: backup.name });
       return NextResponse.json({ ok: true, response: "BACKUP_OK", elapsedMs: Date.now() - startedAt, backup: getAIBackupStatus(current?.provider) });
     }
-    const input = validateInput(body);
+    const input = await validateInput(body);
 
     let provider;
     if (input.provider === "ollama") {
       provider = createOllamaProvider({ baseUrl: undefined, model: input.model });
     } else {
       const runtime = await getRuntimeAIConfig();
-      const apiKey = input.apiKey || (runtime?.provider === input.provider ? runtime.apiKey : null) || "";
+      const apiKey =
+        input.apiKey ||
+        (runtime?.provider === input.provider && (runtime.baseUrl || null) === (input.baseUrl || null)
+          ? runtime.apiKey
+          : null) ||
+        "";
       if (!apiKey) throw new Error("API key is required to test this provider.");
 
       if (input.provider === "anthropic") {

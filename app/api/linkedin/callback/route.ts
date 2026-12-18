@@ -15,6 +15,7 @@ export async function GET(request: NextRequest) {
     target.searchParams.set("linkedinError", message);
     const response = NextResponse.redirect(target);
     response.cookies.delete("postcraft_linkedin_return");
+    response.cookies.delete("postcraft_linkedin_state");
     return response;
   };
 
@@ -59,6 +60,7 @@ export async function GET(request: NextRequest) {
     });
     response.cookies.delete("postcraft_linkedin_state");
     response.cookies.delete("postcraft_linkedin_return");
+    response.cookies.delete("postcraft_linkedin_state");
     return response;
   } catch (err) {
     return errorRedirect(err instanceof Error ? err.message : "LinkedIn connection failed.");

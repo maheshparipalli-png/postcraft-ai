@@ -1,0 +1,72 @@
+# Implementation Progress
+
+**Last Updated:** 18 December 2026  
+**Current Phase:** Stage 1 Complete in Isolated Worktree (`feat/postcraft-studio-stage1`) — **Awaiting User Review & Approval to Commit / Apply DB Migrations / Start Stage 2**
+
+---
+
+## Stage Status Overview
+
+| Stage | Description | Status | Notes |
+|---|---|---|---|
+| **Stage 0** | Complete Read-Only Audit | **Completed** | Verified local repos (`postcraft-ai`, `freellmapi`), GitHub/Vercel prod (`8cab5c2` vs `0fbd586`), DNS, tests, lint, tsc; delivered 13 audit & architecture docs in `docs/`. |
+| **Stage 1** | Safe Branch Reconciliation, Security/Bug Hotfixes & Schema Drift Migrations | **Completed (Local Worktree Verified — Uncommitted)** | Reconciled unique `0fbd586` WIP into `C:\Users\mahes\Documents\postcraft-studio` (`feat/postcraft-studio-stage1` off `8cab5c2`), fixed Stage 1 security & bug issues, added schema drift migration, and passed `npm test` (355/355), `npx tsc --noEmit`, `npm run lint`, and `npm run build`. Original `postcraft-ai` untouched. |
+| **Stage 2** | Unified Studio Foundation | **Pending Approval** | Unified nav, Home dashboard, `content_projects` schema, shared AI telemetry. |
+| **Stage 3** | Discovery & Inspiration | **Pending Approval** | Manual LinkedIn import, Inspiration Library, Idea Radar & Trend integration. |
+| **Stage 4** | Multi-Format Content Creation | **Pending Approval** | Writer, PostCard V2, Carousel Ideas/PDF, Infographics, Docs, Polls. |
+| **Stage 5** | Story Studio & Video Worker | **Pending Approval** | OCI VM capacity check, TTS evaluation (Piper/Kokoro), isolated FFmpeg worker. |
+| **Stage 6** | Publishing & Engagement | **Pending Approval** | Unified LinkedIn Text/Image/PDF/Video publish, Content Calendar, CommentCraft V2. |
+| **Stage 7** | Analytics | **Pending Approval** | Performance dashboard & future content recommendations. |
+| **Stage 8** | Complete Testing & Release | **Pending Approval** | Full unit, RLS, worker, regression, and approval-gated E2E verification. |
+
+---
+
+## Stage 0 Audit Log (18 December 2026)
+
+- **Codebase Changes Made:** None (strictly read-only). Only documentation deliverables in `docs/` were created.
+- **Deployments / Infra Changes Made:** None.
+- **Paid API Calls Made:** None.
+
+---
+
+## Stage 1 Execution Log (18 December 2026)
+
+### 1. Preservation & Isolated Worktree
+- **Original repository preserved untouched:** `C:\Users\mahes\Documents\postcraft-ai` (`reconcile/idea-radar-20261209` @ `0fbd586`, all local dirty/untracked work untouched).
+- **Backup created:** `C:\Users\mahes\Documents\postcraft-backups\stage1-reconcile-backup-20261218` (104 modified/untracked files + `reconcile-0fbd586.patch`).
+- **Stage 1 worktree:** `C:\Users\mahes\Documents\postcraft-studio` on branch `feat/postcraft-studio-stage1` based on `origin/codex/ai-visual-explainer-production` (`8cab5c2`), with `npm ci` installed cleanly.
+
+### 2. Reconciled Unique Enhancements from `0fbd586` WIP
+- Ported 18 unique helper/migration/test files including `supabase/migrations/20261211133747_idea_radar_refresh_lease.sql`, `lib/ai/image-fallback.*`, `lib/postcard/commentary-template.*`, `lib/postcard/commentary-visual.*`, `lib/research/article-content.*`, `lib/research/discovery-recency.*`, `lib/research/youtube-freshness.*`, and `lib/research/youtube-discovery.test.mjs`.
+- Merged unique improvements across `lib/content-interests.ts` (`"Business & Market Intelligence"`), `lib/research/rss-discovery.ts`, `lib/research/youtube-discovery.ts`, `lib/research/verify-source.ts`, `lib/research/discovery.ts`, `lib/idea-radar/discovery-intelligence.mjs`, `lib/ai/image.ts`, `app/api/postcard-v2/visual/route.ts`, `app/api/ideas/refresh/route.ts` (`refreshWithDatabaseLease` + authenticated/billed `POST`), and `app/create/page.tsx` (dual-mode UI + PostCard handoff).
+
+### 3. Security Hotfixes, Bug Fixes & Schema Drift Migrations
+- **AI & Source SSRF / Auth / Billing Hardening:**
+  - `app/api/ai/route.ts`: Added server-side `getBillingAccess()` authentication (`401`) and subscription/trial (`402`) enforcement on `POST`.
+  - `app/api/verify-source/route.ts`: Added `getBillingAccess()` authentication (`401`) and subscription/trial (`402`) enforcement on `POST`.
+  - `app/api/admin/ai-config/route.ts`: Added `assertPublicUrl` validation for provider `baseUrl` on `POST`/`PUT` and required exact `(runtime.provider, runtime.baseUrl)` match before reusing stored `runtime.apiKey` in `PUT`.
+  - `app/api/admin/ai-models/route.ts`: Added `assertPublicUrl` check before fetching `${baseUrl}/models`.
+  - `lib/postcard/image-storage.ts`: Replaced raw `fetch()` with SSRF-safe bounded `publicFetch()`.
+- **Admin Audit PII & Query Scaling:**
+  - `app/api/admin/audit/route.ts`: Replaced `admin.auth.admin.listUsers({ perPage: 1000 })` with targeted `getUserById(id)` lookups and restricted email output to `access.role === "super_admin"`.
+- **LinkedIn Session, Callback & Publish Hardening:**
+  - `lib/linkedin.ts`: Enforced explicit `LINKEDIN_COOKIE_SECRET` in `NODE_ENV === "production"` (removed `SUPABASE_SERVICE_ROLE_KEY` fallback in production).
+  - `app/api/linkedin/callback/route.ts`: Deleted `postcraft_linkedin_state` cookie on error redirects alongside `postcraft_linkedin_return`.
+  - `app/api/linkedin/publish/route.ts`: Enforced `safeSourceUrl()` on both legacy and V2 payloads and scoped reservation recovery `.update()` with `.eq("user_id", authUserId)`.
+- **Proxy, Video Billing Guard, Carousel Empty Code & Lint Cleanup:**
+  - `lib/supabase/proxy.ts` + `lib/supabase/proxy.test.mjs`: Added `/video` and `/visual-explainer` to `isProtected()` and allowed authenticated accounts to reach `/api/linkedin/status` and `/api/linkedin/disconnect`.
+  - `app/video/page.tsx`: Added server-side `getBillingAccess()` auth/subscription redirect guard mirroring `/visual-explainer`.
+  - `app/api/carousel-ideas/route.ts`: Persisted `empty.error_code` instead of `null` on empty daily shortlists.
+  - `app/api/ideas/social/route.ts` & `app/auto-publish/page.tsx`: Fixed remaining 2 ESLint errors (`prefer-const` and `next/link`).
+- **Schema Drift & Pending Migrations (Applied to Production `zbrooqkufiaqoqtrdqrz` with User Approval):**
+  - Inspected remote schema (`--read-only`) via authenticated Supabase CLI `3.6.0` and confirmed `idea_radar_refresh_leases` and its lease RPCs were absent, while `idea_radar_feed_items` columns and `support_requests` (with `(select auth.uid()) = user_id` initplan policies) already existed via remote history.
+  - Updated `supabase/migrations/20261218090000_schema_drift_reconciliation.sql` to preserve `(select auth.uid()) = user_id` initplan RLS policies on `support_requests`.
+  - Applied `20261211133747_idea_radar_refresh_lease.sql` and `20261218090000_schema_drift_reconciliation.sql` to `zbrooqkufiaqoqtrdqrz` and recorded both versions in `supabase_migrations.schema_migrations`.
+
+### 4. Verification Results (Local Worktree `C:\Users\mahes\Documents\postcraft-studio`)
+- `npm test`: **Passed** — `355/355` tests passed (`0` failed, `0` skipped), including all 6 newly ported test suites and new proxy rules.
+- `npx next typegen ; npx tsc --noEmit`: **Passed** — exited `0` (verified after all code edits).
+- `npm run lint`: **Passed** — exited `0` (`0` errors, `22` pre-existing warnings).
+- `npm run build`: **Passed** — Next.js `16.3.4` (Turbopack) production build compiled and generated all routes including `ƒ /video` cleanly.
+- Live DB verification (`zbrooqkufiaqoqtrdqrz` `--read-only`): Verified `idea_radar_refresh_leases` (RLS enabled), `acquire_idea_radar_refresh_lease` & `release_idea_radar_refresh_lease` routines, `support_requests` initplan RLS policies, and `schema_migrations` records (`20261211133747`, `20261218090000`).
+- Git commit/push, Vercel deploy, and live LinkedIn publish tests: **Not run** (require explicit user approval).

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getBillingAccess } from "@/lib/billing/access";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { EVERGREEN_IDEAS } from "@/lib/idea-radar/evergreen";
 import { classifyIdea } from "@/lib/idea-radar/category-intelligence";
@@ -28,24 +29,71 @@ async function addAngles(admin: ReturnType<typeof createAdminClient>, ideaId: st
 
 const runRefresh = createRefreshGuard();
 
-async function handleRefresh(request: Request) {
-  if (!isIdeaRadarJob(request)) {
-    return NextResponse.json({ error: "Idea Radar maintenance requires job authorization." }, { status: 403 });
+async function refreshWithDatabaseLease() {
+  const admin = createAdminClient();
+  const owner = crypto.randomUUID();
+  const { data: acquired, error } = await admin.rpc("acquire_idea_radar_refresh_lease", {
+    p_owner: owner,
+    p_lease_seconds: 330,
+  });
+
+  if (error) {
+    console.error("Idea Radar refresh lease unavailable:", error.code || "database_error");
+    if (error.code === "PGRST202" || error.code === "42883") {
+      if (process.env.NODE_ENV !== "production") {
+        console.warn("Using the local single-process Idea Radar refresh guard; apply the lease migration before production use.");
+        return refresh();
+      }
+      throw new Error("Idea Radar refresh requires the latest database migration before it can run.");
+    }
+    throw new Error("Unable to reserve the Idea Radar refresh job. Please retry.");
   }
+  if (acquired !== true) return null;
+
   try {
-    return await runRefresh(refresh) ?? NextResponse.json({ error: "Idea Radar maintenance is already running." }, { status: 409 });
-  } catch {
-    console.error("Idea Radar maintenance failed.");
-    return NextResponse.json({ error: "Idea Radar maintenance failed. Retry the job." }, { status: 503 });
+    return await refresh();
+  } finally {
+    const { error: releaseError } = await admin.rpc("release_idea_radar_refresh_lease", {
+      p_owner: owner,
+    });
+    if (releaseError) {
+      console.error("Idea Radar refresh lease release failed:", releaseError.code || "database_error");
+    }
+  }
+}
+
+async function handleRefresh(request: Request, mode: "job" | "user") {
+  if (mode === "job") {
+    if (!isIdeaRadarJob(request)) {
+      return NextResponse.json({ error: "Idea Radar maintenance requires job authorization." }, { status: 403 });
+    }
+  } else {
+    const access = await getBillingAccess();
+    if (!access.authenticated) {
+      return NextResponse.json({ error: "Sign in to refresh Idea Radar." }, { status: 401 });
+    }
+    if (!access.allowed) {
+      return NextResponse.json({ error: "An active subscription is required to refresh Idea Radar." }, { status: 402 });
+    }
+  }
+
+  try {
+    return await runRefresh(refreshWithDatabaseLease) ?? NextResponse.json({ error: "Idea Radar discovery is already running. Please wait for it to finish." }, { status: 409 });
+  } catch (error) {
+    console.error("Idea Radar maintenance failed:", error instanceof Error ? error.message : "Unknown error");
+    const message = error instanceof Error && error.message.includes("requires the latest database migration")
+      ? error.message
+      : "Idea Radar discovery failed. Please retry shortly.";
+    return NextResponse.json({ error: message }, { status: 503 });
   }
 }
 
 export async function GET(request: Request) {
-  return handleRefresh(request);
+  return handleRefresh(request, "job");
 }
 
 export async function POST(request: Request) {
-  return handleRefresh(request);
+  return handleRefresh(request, "user");
 }
 
 async function refresh() {

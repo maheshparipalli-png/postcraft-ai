@@ -5,7 +5,12 @@ const PRODUCTION_REDIRECT_URI =
   "https://www.ninety6ai.online/api/linkedin/callback";
 
 function getKey() {
-  const secret = process.env.LINKEDIN_COOKIE_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.LINKEDIN_CLIENT_SECRET;
+  const explicit = process.env.LINKEDIN_COOKIE_SECRET?.trim();
+  const fallback =
+    process.env.NODE_ENV === "production"
+      ? ""
+      : process.env.LINKEDIN_CLIENT_SECRET?.trim() || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
+  const secret = explicit || fallback;
   if (!secret) throw new Error("Missing LINKEDIN_COOKIE_SECRET.");
   return crypto.createHash("sha256").update(secret).digest();
 }

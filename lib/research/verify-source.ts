@@ -1,6 +1,7 @@
 import { publicFetch } from "@/lib/research/public-fetch";
 export { assertPublicUrl } from "@/lib/research/public-fetch";
 import { getYouTubeTranscript, isYouTubeUrl } from "@/lib/research/youtube-transcript";
+import { extractJsonLdArticleBody } from "@/lib/research/article-content.mjs";
 
 export type VerifiedSource = {
   verified: true;
@@ -161,6 +162,8 @@ function isAggregatorSource(source: string) {
 }
 
 function extractArticleContent(html: string) {
+  const jsonLdArticleBody = extractJsonLdArticleBody(html);
+  if (jsonLdArticleBody) return jsonLdArticleBody;
   const articleMatch = html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
   const container = articleMatch?.[1] || html;
   const cleaned = container

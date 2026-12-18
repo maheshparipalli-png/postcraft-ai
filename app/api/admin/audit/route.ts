@@ -33,8 +33,17 @@ export async function GET(request: Request) {
     : { data: [] };
   const profileById = new Map((profiles ?? []).map((profile) => [profile.user_id, profile]));
 
-  const authUsers = await admin.auth.admin.listUsers({ perPage: 1000 });
-  const emailById = new Map((authUsers.data.users ?? []).map((user) => [user.id, user.email ?? ""]));
+  const emailById = new Map<string, string>();
+  if (access.role === "super_admin" && ids.length) {
+    const results = await Promise.all(
+      ids.map((id) => admin.auth.admin.getUserById(id).catch(() => null)),
+    );
+    for (const res of results) {
+      if (res?.data?.user) {
+        emailById.set(res.data.user.id, res.data.user.email ?? "");
+      }
+    }
+  }
 
   return NextResponse.json({
     logs: (data ?? []).map((item) => ({

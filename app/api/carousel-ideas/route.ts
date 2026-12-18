@@ -170,7 +170,7 @@ async function createDailyShortlist(userId: string, shortlistDate: string): Prom
   const candidates = await verifyCandidates(((ideas || []) as IdeaRow[]).filter((idea) => !hidden.has(idea.id) && !recentlyUsed.has(idea.id)), excludedIds, excludedUrls);
   if (!candidates.length) {
     const empty: ShortlistRow = { user_id: userId, shortlist_date: shortlistDate, status: "empty", recommendations: [], reviewed_candidate_count: 0, updated_at: new Date().toISOString(), error_code: `carousel_v${CAROUSEL_CURATION_VERSION}_no_verified_sources` };
-    const { data, error } = await admin.from(TABLE).update({ status: empty.status, recommendations: [], reviewed_candidate_count: 0, error_code: null, updated_at: empty.updated_at }).eq("user_id", userId).eq("shortlist_date", shortlistDate).select("user_id,shortlist_date,status,recommendations,reviewed_candidate_count,updated_at,error_code").single();
+    const { data, error } = await admin.from(TABLE).update({ status: empty.status, recommendations: [], reviewed_candidate_count: 0, error_code: empty.error_code, updated_at: empty.updated_at }).eq("user_id", userId).eq("shortlist_date", shortlistDate).select("user_id,shortlist_date,status,recommendations,reviewed_candidate_count,updated_at,error_code").single();
     if (error) throw error;
     return data as ShortlistRow;
   }

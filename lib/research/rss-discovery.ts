@@ -15,13 +15,13 @@ type RssSource = {
 // remains independent and never imports these current stories.
 const RSS_SOURCES: RssSource[] = [
   { name: "MIT Technology Review", url: "https://www.technologyreview.com/feed/", interests: ["AI & Technology", "Science", "Business"] },
-  { name: "Harvard Business Review", url: "https://feeds.feedburner.com/harvardbusiness", baseUrl: "https://hbr.org/", interests: ["Business", "Leadership", "Entrepreneurship", "Career & Work", "Marketing & Sales", "Productivity"] },
-  { name: "McKinsey Insights", url: "https://www.mckinsey.com/insights/rss", interests: ["Business", "Leadership", "Finance & Economy", "Career & Work", "Marketing & Sales", "Productivity"] },
+  { name: "Harvard Business Review", url: "https://feeds.feedburner.com/harvardbusiness", baseUrl: "https://hbr.org/", interests: ["Business", "Business & Market Intelligence", "Leadership", "Entrepreneurship", "Career & Work", "Marketing & Sales", "Productivity"] },
+  { name: "McKinsey Insights", url: "https://www.mckinsey.com/insights/rss", interests: ["Business", "Business & Market Intelligence", "Leadership", "Finance & Economy", "Career & Work", "Marketing & Sales", "Productivity"] },
   { name: "Google AI Blog", url: "https://blog.google/technology/ai/rss/", interests: ["AI & Technology", "Science", "Education"] },
   { name: "Microsoft Research", url: "https://www.microsoft.com/en-us/research/feed/", interests: ["AI & Technology", "Science", "Education", "Healthcare"] },
   { name: "OpenAI News", url: "https://openai.com/news/rss.xml", interests: ["AI & Technology", "Science", "Business", "Education"] },
   { name: "BBC World News", url: "https://feeds.bbci.co.uk/news/world/rss.xml", interests: ["Geopolitics"] },
-  { name: "HubSpot Marketing", url: "https://blog.hubspot.com/marketing/rss.xml", interests: ["Marketing & Sales", "Business", "Entrepreneurship"] },
+  { name: "HubSpot Marketing", url: "https://blog.hubspot.com/marketing/rss.xml", interests: ["Marketing & Sales", "Business", "Business & Market Intelligence", "Entrepreneurship"] },
   { name: "WIRED AI", url: "https://www.wired.com/feed/tag/ai/latest/rss", interests: ["AI & Technology", "Science", "Business"] },
   { name: "BBC Technology", url: "https://feeds.bbci.co.uk/news/technology/rss.xml", interests: ["AI & Technology", "Science", "Business"] },
   { name: "The Verge", url: "https://www.theverge.com/rss/index.xml", interests: ["AI & Technology", "Science", "Business", "Marketing & Sales"] },
@@ -34,7 +34,7 @@ const RSS_SOURCES: RssSource[] = [
 ];
 
 const MAX_FEED_ITEMS = 15;
-const MAX_AGE_DAYS = 14;
+const MAX_AGE_DAYS = 7;
 
 function canonicalUrl(value: string): string {
   try {

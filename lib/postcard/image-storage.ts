@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import sharp from "sharp";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { publicFetch } from "@/lib/research/public-fetch";
 
 const BUCKET = "postcraft-images";
 
@@ -14,7 +15,10 @@ export async function persistGeneratedImage(input: {
   if (input.image.b64Json) {
     bytes = Buffer.from(input.image.b64Json, "base64");
   } else if (input.image.url) {
-    const response = await fetch(input.image.url, { cache: "no-store" });
+    const response = await publicFetch(input.image.url, {
+      maxBytes: 15_000_000,
+      signal: AbortSignal.timeout(20_000),
+    });
     if (!response.ok) {
       throw new Error(`Generated image download failed (${response.status}).`);
     }

@@ -1,5 +1,6 @@
 import { getRuntimeImageConfigs } from "./image-config";
 import { AIProviderError } from "./errors";
+import { imageCandidates } from "./image-fallback.mjs";
 
 export const DEFAULT_IMAGE_MODELS = {
   freellmapi: "@cf/black-forest-labs/flux-2-klein-4b",
@@ -47,7 +48,7 @@ function validateDimension(value: number | undefined, fallback: number) {
 
 async function requestJson(url: string, apiKey: string, body: JsonRecord, provider: string) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 180_000);
+  const timer = setTimeout(() => controller.abort(), 70_000);
   timer.unref?.();
 
   try {
@@ -193,18 +194,7 @@ export async function generateAIImage(prompt: string, options: AIImageOptions = 
   const width = validateDimension(options.width, 1200);
   const height = validateDimension(options.height, 1500);
   const requestedModel = options.model;
-  const requestedCandidates = requestedModel
-    ? configs.filter((config) =>
-        config.model === requestedModel ||
-        (config.provider === "freellmapi" && requestedModel.startsWith("@cf/")),
-      )
-    : [];
-
-  // Prefer the requested style model, but keep the normal configured provider
-  // as a fallback so a missing optional model never breaks image generation.
-  const candidates = requestedModel
-    ? [...requestedCandidates, ...configs.filter((config) => !requestedCandidates.includes(config))]
-    : configs;
+  const candidates = imageCandidates(configs, requestedModel);
 
   if (!candidates.length) {
     throw new AIProviderError("invalid_config", "No usable image provider is configured.", { provider: "Image Router" });
@@ -213,9 +203,7 @@ export async function generateAIImage(prompt: string, options: AIImageOptions = 
   const failures: string[] = [];
   for (const config of candidates) {
     try {
-      const requestConfig = requestedModel && config.provider === "freellmapi"
-        ? { ...config, model: requestedModel }
-        : config;
+      const requestConfig = config;
       const images = await generateWithProvider(requestConfig, cleanPrompt, width, height);
       return { provider: config.provider, model: requestConfig.model, images };
     } catch (error) {

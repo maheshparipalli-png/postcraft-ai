@@ -1,3 +1,4 @@
+import { getBillingAccess } from "@/lib/billing/access";
 import { NextResponse } from "next/server";
 import { getAIProvider } from "@/lib/ai/provider";
 import { Evidence, generateEditorialAngles, generateEditorialCardPoints, generateEditorialDraft, generateEditorialPost } from "@/lib/ai/editorial";
@@ -39,6 +40,14 @@ function extractMode(prompt: string) {
 
 export async function POST(request: Request) {
   try {
+    const access = await getBillingAccess();
+    if (!access.authenticated) {
+      return NextResponse.json({ error: "Please sign in to continue." }, { status: 401 });
+    }
+    if (!access.allowed) {
+      return NextResponse.json({ error: "Start your free trial or subscribe to continue." }, { status: 402 });
+    }
+
     const body = await request.json();
     const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
     const action = typeof body?.action === "string" ? body.action : "";

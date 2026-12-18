@@ -1,8 +1,10 @@
 import { publicFetch } from "@/lib/research/public-fetch";
 import type { ResearchItem } from "@/lib/research/news";
 import type { ContentInterest } from "@/lib/content-interests";
+import { parseYouTubeRelativePublishedDate, isRecentYouTubePublication } from "@/lib/research/youtube-freshness.mjs";
 
 export type YouTubeResearchItem = ResearchItem & { interest: ContentInterest };
+type VideoResult = { id: string; title: string; channel: string; published: string; views: string; duration: string };
 
 const SEARCH_TERMS: Partial<Record<ContentInterest, string>> = {
   "AI & Technology": "artificial intelligence AI technology",
@@ -17,6 +19,7 @@ const SEARCH_TERMS: Partial<Record<ContentInterest, string>> = {
   Healthcare: "healthcare medical innovation",
   Sustainability: "sustainability climate energy",
   "Finance & Economy": "economy finance business",
+  "Business & Market Intelligence": "business strategy industry transformation customer behaviour leadership innovation entrepreneurship workforce trends market opportunities",
   Geopolitics: "geopolitics global affairs",
   India: "India technology business current affairs",
 };
@@ -45,17 +48,6 @@ function extractInitialData(html: string) {
   return null;
 }
 
-function publishedDate(label: string): string {
-  const match = label.toLowerCase().match(/(\d+)\s+(minute|hour|day|week|month|year)s?\s+ago/);
-  if (!match) return "";
-  const amount = Number(match[1]);
-  const unit = match[2];
-  const ms = amount * ({ minute: 60_000, hour: 3_600_000, day: 86_400_000, week: 604_800_000, month: 2_592_000_000, year: 31_536_000_000 } as const)[unit as "minute" | "hour" | "day" | "week" | "month" | "year"];
-  return new Date(Date.now() - ms).toISOString();
-}
-
-type VideoResult = { id: string; title: string; channel: string; published: string; views: string; duration: string };
-
 function collectVideos(value: unknown, output: VideoResult[]) {
   if (!value || typeof value !== "object") return;
   const record = value as Record<string, unknown>;
@@ -77,7 +69,7 @@ function collectVideos(value: unknown, output: VideoResult[]) {
 export async function discoverYouTubeVideos(interests: ContentInterest[], limit = 12): Promise<YouTubeResearchItem[]> {
   const selected = interests.map((interest) => ({ interest, terms: SEARCH_TERMS[interest] })).filter((item): item is { interest: ContentInterest; terms: string } => Boolean(item.terms)).slice(0, 6);
   const batches = await Promise.all(selected.map(async ({ interest, terms }) => {
-    const url = "https://www.youtube.com/results?search_query=" + encodeURIComponent(terms);
+    const url = "https://www.youtube.com/results?search_query=" + encodeURIComponent(terms) + "&sp=CAI%3D";
     try {
       const response = await publicFetch(url, {
         headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36", Accept: "text/html" },
@@ -90,7 +82,7 @@ export async function discoverYouTubeVideos(interests: ContentInterest[], limit 
       const videos: VideoResult[] = [];
       collectVideos(data, videos);
       return videos.map((video): YouTubeResearchItem => {
-        const publishedAt = publishedDate(video.published);
+        const publishedAt = parseYouTubeRelativePublishedDate(video.published);
         const ageHours = publishedAt ? (Date.now() - Date.parse(publishedAt)) / 3_600_000 : Number.POSITIVE_INFINITY;
         return {
           title: video.title,
@@ -101,7 +93,7 @@ export async function discoverYouTubeVideos(interests: ContentInterest[], limit 
           score: Math.max(0, 336 - ageHours) + 20,
           interest,
         };
-      }).filter((item) => item.publishedAt && Date.now() - Date.parse(item.publishedAt) <= 30 * 86_400_000).slice(0, 8);
+      }).filter((item) => isRecentYouTubePublication(item.publishedAt)).slice(0, 8);
     } catch (error) {
       console.warn("Discover YouTube search unavailable:", interest, error instanceof Error ? error.message : String(error));
       return [];

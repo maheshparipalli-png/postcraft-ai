@@ -22,7 +22,7 @@ function isPublic(pathname: string) {
 }
 
 function isProtected(pathname: string) {
-  return ["/create", "/postcard", "/postcard-v2", "/carousel-ideas", "/carousels", "/commentcraft", "/commentcraft_old", "/comment", "/ideas", "/workspace", "/auto-post", "/auto-publish"]
+  return ["/create", "/postcard", "/postcard-v2", "/carousel-ideas", "/carousels", "/commentcraft", "/commentcraft_old", "/comment", "/ideas", "/workspace", "/auto-post", "/auto-publish", "/video", "/visual-explainer"]
     .some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
 }
 
@@ -116,7 +116,7 @@ export async function updateSession(request: NextRequest, createClient = createS
     return finish(NextResponse.redirect(new URL("/", request.url)));
   }
 
-  if (pathname === "/billing" || isBillingApi) return response;
+  if (pathname === "/billing" || isBillingApi || pathname === "/api/linkedin/status" || pathname === "/api/linkedin/disconnect") return response;
 
   // Active admins can use the product without a subscription. Suspended accounts
   // are rejected above before this entitlement is applied.

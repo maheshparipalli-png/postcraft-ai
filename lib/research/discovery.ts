@@ -3,6 +3,7 @@ import { discoverFromRss } from "@/lib/research/rss-discovery";
 import { discoverYouTubeVideos } from "@/lib/research/youtube-discovery";
 import type { ContentInterest } from "@/lib/content-interests";
 import { sourceEditorialExclusion } from "@/lib/ai/linkedin-suitability-output.mjs";
+import { discoveryRank } from "@/lib/research/discovery-recency.mjs";
 
 export type InterestResearchItem = ResearchItem & { interest: ContentInterest };
 export type InterestDiscoveryResult = {
@@ -13,7 +14,7 @@ export type InterestDiscoveryResult = {
 };
 
 export function selectInterestAwareCandidates(candidates: InterestResearchItem[], limit = 12): InterestResearchItem[] {
-  const sorted = [...candidates].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  const sorted = [...candidates].sort((a, b) => discoveryRank(b) - discoveryRank(a));
   const selected: InterestResearchItem[] = [];
   const covered = new Set<string>();
   for (const candidate of sorted) {
@@ -22,7 +23,7 @@ export function selectInterestAwareCandidates(candidates: InterestResearchItem[]
     selected.push(candidate);
     covered.add(candidate.interest);
   }
-  // Prefer publisher diversity before filling remaining slots by score.
+  // Prefer publisher diversity before filling remaining slots by recency-weighted rank.
   for (const cap of [2, Infinity]) {
     for (const candidate of sorted) {
       if (selected.length >= limit) break;
@@ -32,7 +33,7 @@ export function selectInterestAwareCandidates(candidates: InterestResearchItem[]
       selected.push(candidate);
     }
   }
-  return selected.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  return selected.sort((a, b) => discoveryRank(b) - discoveryRank(a));
 }
 
 export async function discoverAcrossInterests(interests: ContentInterest[]): Promise<InterestDiscoveryResult> {

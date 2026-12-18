@@ -88,6 +88,7 @@ async function publishDocument(accessToken: string, owner: string, dataUrl: stri
 export async function POST(request: NextRequest) {
   let dbClient: Awaited<ReturnType<typeof createClient>> | null = null;
   let reservationId: string | null = null;
+  let authUserId: string | null = null;
   let postRequestStarted = false;
   try {
     const cookie = request.cookies.get(linkedinCookieName())?.value;
@@ -97,7 +98,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const postId = typeof body?.postId === "string" ? body.postId.trim() : null;
     const isV2 = body?.composerVersion === 2;
-    const sourceUrl = isV2 ? safeSourceUrl(body?.sourceUrl) || null : typeof body?.sourceUrl === "string" ? body.sourceUrl.trim() : null;
+    const sourceUrl = safeSourceUrl(body?.sourceUrl) || null;
     const sourceTitle = typeof body?.sourceTitle === "string" ? body.sourceTitle.trim() : null;
     const ideaId = isV2 && typeof body?.ideaId === "string" && body.ideaId.trim().length <= 150 ? body.ideaId.trim() : null;
     const quoteHash = typeof body?.quoteHash === "string" ? body.quoteHash.trim() : null;
@@ -122,6 +123,7 @@ export async function POST(request: NextRequest) {
     dbClient = supabase;
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+    authUserId = user.id;
     if (session.userId !== user.id) return NextResponse.json({ error: "LinkedIn connection does not belong to this account. Please reconnect LinkedIn." }, { status: 403 });
 
     if (postId) {
@@ -274,9 +276,11 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (dbClient && reservationId) {
       const publishStatus = failedReservationStatus(postRequestStarted);
-      const { error: reservationUpdateError } = await dbClient.from("postcraft_publications")
+      let reservationQuery = dbClient.from("postcraft_publications")
         .update({ publish_status: publishStatus })
         .eq("id", reservationId);
+      if (authUserId) reservationQuery = reservationQuery.eq("user_id", authUserId);
+      const { error: reservationUpdateError } = await reservationQuery;
       if (reservationUpdateError) console.error("Could not recover LinkedIn reservation state:", reservationUpdateError);
     }
     const message = postRequestStarted

@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { generateEditorialCardPoints } from "@/lib/ai/editorial";
+import { getAIProvider } from "@/lib/ai/provider";
+import { httpStatusForAIError, userFacingAIError } from "@/lib/ai/errors";
+import { generateCommentaryVisual } from "@/lib/postcard/commentary-visual";
+import { commentaryTemplate } from "@/lib/postcard/commentary-template.mjs";
 import { verifySourceUrl } from "@/lib/research/verify-source";
 import { safeSourceUrl, sourceEvidence, POST_LIMIT, trendSourceFallback } from "@/lib/postcard/composer";
 
@@ -20,12 +24,42 @@ export async function POST(request: Request) {
     const trend = body?.origin === "idea-radar-trend";
     const requested = Array.isArray(body?.urls) ? body.urls : [];
     const urls = [...new Set<string>(requested.slice(0, 4).map(safeSourceUrl).filter(Boolean))];
-    if (!commentary || commentary.length > POST_LIMIT || !urls.length) {
-      return NextResponse.json({ error: "A LinkedIn draft and at least one source URL are required." }, { status: 400 });
+    if (!commentary || commentary.length > POST_LIMIT) {
+      return NextResponse.json({ error: "A LinkedIn draft of 3,000 characters or fewer is required." }, { status: 400 });
     }
-    const results = await Promise.allSettled(urls.map(url => verifySourceUrl(url)));
+    const results = urls.length ? await Promise.allSettled(urls.map(url => verifySourceUrl(url))) : [];
     const verified = results.flatMap(result => result.status === "fulfilled" && sourceEvidence(result.value).status === "verified" ? [result.value] : []);
-    if (!verified.length) return NextResponse.json({ error: "No publisher article or transcript could be verified. Keep the post text-only, or create a visual manually with independently checked facts." }, { status: 422 });
+
+    // Source-less or unverifiable drafts can still produce an author-perspective
+    // visual. This path never labels commentary as publisher-verified evidence.
+    if (!verified.length) {
+      let visual;
+      try {
+        const provider = await getAIProvider();
+        visual = await generateCommentaryVisual(commentary, prompt => provider.generateText(prompt, {
+          temperature: 0.2, numPredict: 500, format: "json",
+        }));
+      } catch (error) {
+        const template = commentaryTemplate(commentary);
+        if (!template) throw error;
+        return NextResponse.json({
+          ...template,
+          sourceLabel: "Commentary excerpts",
+          evidence: body?.evidence === "authored" ? "authored" : "unverified",
+          evidenceLabel: "Exact excerpts from supplied commentary; not independently verified",
+        });
+      }
+      const authorProvided = body?.origin === "create" && body?.evidence === "authored";
+      const evidence = authorProvided ? "authored" : "unverified";
+      return NextResponse.json({
+        ...visual,
+        sourceLabel: authorProvided ? "Author-provided commentary" : "Source not independently verified",
+        evidence,
+        evidenceLabel: authorProvided
+          ? "Visual summarises the author's own commentary; no external facts were added"
+          : "Visual summarises the supplied commentary only; factual claims have not been independently verified",
+      });
+    }
     const content = verified.map(source => source.title + "\nPublisher: " + source.source + "\n" + source.content.slice(0, 6000)).join("\n\n").slice(0, 16000);
     const summary = verified.map(source => source.summary.slice(0, 1000)).join("\n");
     const single = verified.length === 1;

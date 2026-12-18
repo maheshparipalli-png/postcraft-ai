@@ -4,6 +4,7 @@ export const CONTENT_INTERESTS = [
   { id: "Leadership", description: "Leadership, management, decision-making and culture" },
   { id: "Entrepreneurship", description: "Startups, founders, products and building businesses" },
   { id: "Finance & Economy", description: "Economy, markets, investing, inflation and financial trends" },
+  { id: "Business & Market Intelligence", description: "LinkedIn-relevant business strategy, industry shifts, customer behaviour, leadership, innovation, entrepreneurship, workforce trends and market opportunities" },
   { id: "Career & Work", description: "Jobs, skills, workplace change and professional growth" },
   { id: "Marketing & Sales", description: "Marketing, sales, customers, brands and growth" },
   { id: "Science", description: "Scientific discoveries, research and breakthroughs" },
