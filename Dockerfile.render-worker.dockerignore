@@ -1,0 +1,9 @@
+*
+!Dockerfile.render-worker
+!package.json
+!package-lock.json
+!tsconfig.json
+!lib/
+!lib/**
+!workers/
+!workers/**

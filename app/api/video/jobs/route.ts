@@ -171,11 +171,22 @@ export async function PATCH(request: Request) {
     const supabase = await createClient();
     const { data: existing } = await supabase
       .from("render_jobs")
-      .select("id,status")
+      .select("id,status,attempt,max_attempts")
       .eq("id", jobId)
       .eq("user_id", access.user.id)
       .maybeSingle();
     if (!existing) return NextResponse.json({ error: "Render job not found." }, { status: 404 });
+
+    if (action === "cancel" && existing.status !== "queued") {
+      return NextResponse.json({ error: "Only queued render jobs can be cancelled." }, { status: 409 });
+    }
+    if (action === "retry" && existing.status !== "failed" && existing.status !== "cancelled") {
+      return NextResponse.json({ error: "Only failed or cancelled render jobs can be retried." }, { status: 409 });
+    }
+
+    if (action === "retry" && existing.attempt >= existing.max_attempts) {
+      return NextResponse.json({ error: "This job has exhausted its retry limit. Queue a new render." }, { status: 409 });
+    }
 
     const updates =
       action === "cancel"
@@ -187,6 +198,7 @@ export async function PATCH(request: Request) {
       .update(updates)
       .eq("id", jobId)
       .eq("user_id", access.user.id)
+      .eq("status", existing.status)
       .select("id,video_project_id,status,preset,progress,error_message,updated_at")
       .single();
     if (error) throw error;

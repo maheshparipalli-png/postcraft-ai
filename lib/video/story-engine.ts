@@ -55,6 +55,7 @@ export function validateSpeechAudioBuffer(
   bytes: Buffer,
   contentType?: string | null,
 ): { extension: "wav" | "mp3"; mimeType: "audio/wav" | "audio/mpeg" } {
+  void contentType;
   if (!bytes || bytes.length < 16) {
     throw new Error("TTS provider returned an empty audio payload.");
   }
@@ -71,8 +72,7 @@ export function validateSpeechAudioBuffer(
 
   const isMp3 =
     bytes.subarray(0, 3).toString("ascii") === "ID3" ||
-    (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) ||
-    /mpeg|mp3/i.test(contentType || "");
+    (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0);
   if (isMp3) {
     return { extension: "mp3", mimeType: "audio/mpeg" };
   }

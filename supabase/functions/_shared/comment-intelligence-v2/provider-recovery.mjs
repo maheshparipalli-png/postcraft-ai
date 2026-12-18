@@ -40,7 +40,7 @@ export function publicFailure(error) {
 
 // Choose the provider that last completed a valid stage, but allow alternatives
 // when it fails. One formatting retry is permitted only after other routes fail.
-export function createRecoveryLlm({ routes, budgetMs = 46_000, stageBudgetMs = 23_000, now = Date.now, onAttempt = () => {} }) {
+export function createRecoveryLlm({ routes, budgetMs = 46_000, stageBudgetMs = 23_000, now = Date.now, onAttempt = (/** @type {Record<string, unknown>} */ attempt) => { void attempt; } }) {
   const deadline = now() + budgetMs;
   let preferred = null;
   const unavailable = new Map();

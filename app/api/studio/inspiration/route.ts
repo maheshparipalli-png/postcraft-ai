@@ -43,6 +43,7 @@ export async function POST(request: Request) {
     const contentType = request.headers.get("content-type") || "";
     let body: Record<string, unknown> = {};
     let fileBytes: Buffer | null = null;
+    let fileMime: string | undefined;
     let analyzeWithAI = true;
 
     if (contentType.includes("multipart/form-data")) {
@@ -65,6 +66,7 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: "Uploaded file must be 15 MB or smaller." }, { status: 400 });
         }
         fileBytes = Buffer.from(await file.arrayBuffer());
+        fileMime = file.type;
       }
     } else {
       const json = (await request.json()) as Record<string, unknown>;
@@ -78,6 +80,7 @@ export async function POST(request: Request) {
       userId: access.user.id,
       body,
       fileBytes,
+      fileMime,
       analyzeWithAI,
     });
     return NextResponse.json(result, { status: 201 });

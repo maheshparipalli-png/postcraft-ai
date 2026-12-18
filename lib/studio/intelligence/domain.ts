@@ -53,7 +53,13 @@ export type InspectedAsset = {
   sizeBytes: number;
 };
 
-export function inspectUploadedAsset(bytes: Buffer): InspectedAsset {
+export function inspectUploadedAsset(bytes: Buffer, declaredMime?: string): InspectedAsset {
+  function confirmMime(asset: InspectedAsset): InspectedAsset {
+    if (declaredMime && declaredMime !== "application/octet-stream" && declaredMime !== asset.mimeType) {
+      throw new Error("Uploaded file signature does not match its declared media type.");
+    }
+    return asset;
+  }
   if (!bytes || bytes.length < 8) {
     throw new Error("Uploaded file is empty or too small.");
   }
@@ -72,12 +78,12 @@ export function inspectUploadedAsset(bytes: Buffer): InspectedAsset {
     bytes[6] === 0x1a &&
     bytes[7] === 0x0a
   ) {
-    return { kind: "image", mimeType: "image/png", extension: "png", sizeBytes: bytes.length };
+    return confirmMime({ kind: "image", mimeType: "image/png", extension: "png", sizeBytes: bytes.length });
   }
 
   // JPEG magic bytes: FF D8 FF
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return { kind: "image", mimeType: "image/jpeg", extension: "jpg", sizeBytes: bytes.length };
+    return confirmMime({ kind: "image", mimeType: "image/jpeg", extension: "jpg", sizeBytes: bytes.length });
   }
 
   // WEBP magic bytes: RIFF....WEBP
@@ -86,12 +92,12 @@ export function inspectUploadedAsset(bytes: Buffer): InspectedAsset {
     bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
     bytes.subarray(8, 12).toString("ascii") === "WEBP"
   ) {
-    return { kind: "image", mimeType: "image/webp", extension: "webp", sizeBytes: bytes.length };
+    return confirmMime({ kind: "image", mimeType: "image/webp", extension: "webp", sizeBytes: bytes.length });
   }
 
   // PDF magic bytes: %PDF-
   if (bytes.subarray(0, 5).toString("ascii") === "%PDF-") {
-    return { kind: "pdf", mimeType: "application/pdf", extension: "pdf", sizeBytes: bytes.length };
+    return confirmMime({ kind: "pdf", mimeType: "application/pdf", extension: "pdf", sizeBytes: bytes.length });
   }
 
   throw new Error("Unsupported file signature. Upload a valid PNG, JPEG, WEBP image, or PDF document.");

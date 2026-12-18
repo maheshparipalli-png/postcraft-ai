@@ -14,6 +14,7 @@ import {
   type RenderPreset,
 } from "./story-engine";
 import { synthesizeNarrationSpeech, type TTSProviderPreference } from "./tts-router";
+import { matchesMediaSignature } from "./media-signature";
 
 const run = promisify(execFile);
 const MAX_OUTPUT = 500 * 1024 * 1024;
@@ -133,9 +134,15 @@ export async function executeRenderComposition(params: {
           .download(asset.storage_path);
         if (downloadError || !blob) throw new Error("Could not download a scene asset from private storage.");
 
-        const ext = asset.storage_path.split(".").pop() || (isImage ? "png" : "mp4");
+        const ext = ({
+          "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp",
+          "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov",
+        } as Record<string, string>)[asset.mime_type];
         const inputFile = path.join(dir, `input-${String(i).padStart(2, "0")}.${ext}`);
-        await writeFile(inputFile, Buffer.from(await blob.arrayBuffer()));
+        if (blob.size !== asset.size_bytes || blob.size > MAX_OUTPUT) throw new Error("Scene asset size is invalid.");
+        const bytes = Buffer.from(await blob.arrayBuffer());
+        if (!matchesMediaSignature(bytes, asset.mime_type)) throw new Error("Scene asset signature does not match its media type.");
+        await writeFile(inputFile, bytes);
 
         const args = buildSceneFfmpegArgs({
           inputPath: inputFile,
@@ -189,7 +196,10 @@ export async function executeRenderComposition(params: {
         if (musicBlob) {
           const ext = musicAsset.storage_path.split(".").pop() || "mp3";
           musicPath = path.join(dir, `music.${ext}`);
-          await writeFile(musicPath, Buffer.from(await musicBlob.arrayBuffer()));
+          if (musicBlob.size !== musicAsset.size_bytes || musicBlob.size > MAX_OUTPUT) throw new Error("Music asset size is invalid.");
+          const bytes = Buffer.from(await musicBlob.arrayBuffer());
+          if (!matchesMediaSignature(bytes, musicAsset.mime_type)) throw new Error("Music asset signature does not match its media type.");
+          await writeFile(musicPath, bytes);
         }
       }
     }
@@ -213,6 +223,7 @@ export async function executeRenderComposition(params: {
     }
     const srtInputIndex = musicPath ? 3 : 2;
     const includeSoftSubs = Boolean(srtContent) && params.subtitleMode !== "burn_in";
+    const includeBurnedSubs = Boolean(srtContent) && params.subtitleMode === "burn_in";
     if (includeSoftSubs) {
       muxArgs.push("-i", subtitlePath);
     }
@@ -234,6 +245,8 @@ export async function executeRenderComposition(params: {
       muxArgs.push("-map", `${srtInputIndex}:s:0`);
     }
 
+    if (includeBurnedSubs) muxArgs.push("-vf", "subtitles=subtitles.srt");
+
     muxArgs.push(
       "-c:v",
       "libx264",
@@ -252,7 +265,7 @@ export async function executeRenderComposition(params: {
       outputPath,
     );
 
-    await run(ffmpeg, muxArgs, { timeout: 240_000, maxBuffer: 4 * 1024 * 1024 });
+    await run(ffmpeg, muxArgs, { cwd: dir, timeout: 240_000, maxBuffer: 4 * 1024 * 1024 });
     await params.onProgress?.(88, "validating");
 
     const rendered = await readFile(outputPath);
@@ -391,7 +404,8 @@ export async function processNextRenderJob(workerId: string) {
     await admin
       .from("video_projects")
       .update({ status: "failed", last_error: message, updated_at: new Date().toISOString() })
-      .eq("id", job.video_project_id);
+      .eq("id", job.video_project_id)
+      .eq("user_id", job.user_id);
     return { processed: true as const, jobId: job.id, status: "failed" as const, error: message };
   }
 }

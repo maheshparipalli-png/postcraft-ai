@@ -51,7 +51,7 @@ function distinctReviewedComments(candidates, source) {
 
 // Batch the drafting and independent review stages so the entire operation fits
 // inside the authenticated web route's request budget.
-export async function runBatchedCommentIntelligenceV2({ source, llmJson, voice = null, position = 'best', style = 'Natural', length = 'Standard', maxCandidates = 3 }) {
+export async function runBatchedCommentIntelligenceV2({ source, llmJson, voice = /** @type {string | Record<string, unknown> | null} */ (null), position = 'best', style = 'Natural', length = 'Standard', maxCandidates = 3 }) {
   if (!source?.trim()) throw new Error('A source post is required.');
   const limit = Math.min(3, Math.max(1, maxCandidates));
   const wordLimit = { Quick: 35, Standard: 70, Thoughtful: 110 }[length] ?? 70;
@@ -121,7 +121,7 @@ export async function runBatchedCommentIntelligenceV2({ source, llmJson, voice =
 export async function runCommentIntelligenceV2({
   source,
   llmJson,
-  voice = null,
+  voice = /** @type {string | Record<string, unknown> | null} */ (null),
   position = 'best',
   style = 'Natural',
   length = 'Standard',

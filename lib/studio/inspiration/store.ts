@@ -122,6 +122,7 @@ export async function createInspirationItem(params: {
   userId: string;
   body: Record<string, unknown>;
   fileBytes?: Buffer | null;
+  fileMime?: string;
   analyzeWithAI?: boolean;
 }) {
   const { workspace, migrationPending } = await ensurePersonalWorkspace(params.supabase, params.userId);
@@ -134,7 +135,7 @@ export async function createInspirationItem(params: {
   let inspectedKind: "image" | "pdf" | null = null;
 
   if (params.fileBytes && params.fileBytes.length > 0) {
-    const inspected = inspectUploadedAsset(params.fileBytes);
+    const inspected = inspectUploadedAsset(params.fileBytes, params.fileMime);
     inspectedKind = inspected.kind;
     if (inspected.kind === "pdf") {
       extractedFromPdf = extractPdfReadableText(params.fileBytes);

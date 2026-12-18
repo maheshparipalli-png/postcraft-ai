@@ -1,7 +1,7 @@
 # Implementation Progress
 
 **Last Updated:** 18 December 2026  
-**Current Phase:** Stage 7 Analytics Built & Verified Locally (`feat/postcraft-studio-stage1` — Migration `20261218180000` Pending DB Approval)
+**Current Phase:** Stage 7 complete (db50d96); Stage 8 release verification in progress
 
 ---
 
@@ -16,8 +16,8 @@
 | **Stage 4** | Multi-Format Content Creation | **Completed (`b9d2c32`)** | Expanded `card-layout.ts` (`infographic`, `stat`, `comparison`, `timeline`, `process`, `before_after`), multi-format deliverables generator & immutable `content_revisions` store/APIs, in-Studio tabbed workbench (`deliverables-workbench.tsx`) with live SVG & PDF export + PostCard/Carousel handoff, committed (`b9d2c32`). |
 | **Stage 5** | Story Studio & Video Worker | **Completed (`b0e4f88` + DB Migrated)** | Authored & applied `20261218140000_story_studio_and_render_jobs.sql`, `story-engine.ts` + `tts-router.ts`, `worker-runner.ts`, upgraded `/video` & `/story-studio`, committed (`b0e4f88`) and pushed Vercel Preview. |
 | **Stage 6** | Publishing & Engagement | **Completed (`114197f` + DB Migrated)** | Authored & applied `20261218160000_publishing_and_engagement.sql`, domain helpers (`publish/domain.ts`, `engage/domain.ts`), `/api/studio/{calendar,publish,engage}`, unified `/publish` Hub + Calendar & `/engage` Hub + CommentCraft V2, retired `/auto-publish` & `/auto-post`, committed (`114197f`). |
-| **Stage 7** | Analytics | **Completed (DB Migrated)** | Authored `20261218180000_analytics_snapshots.sql`, `lib/studio/analyse/domain.ts`, `/api/studio/analyse`, unified `/analyse` hub (verified output ledger, manual + CSV metric import, format/topic/hook comparisons, data-grounded AI recommendations), passed `383/383` tests, `tsc`, `lint`, `build`. |
-| **Stage 8** | Complete Testing & Release | **In progress** | Full unit, RLS, worker, regression, and approval-gated E2E verification. |
+| **Stage 7** | Analytics | **Completed (db50d96 + DB Migrated)** | Authored `20261218180000_analytics_snapshots.sql`, `lib/studio/analyse/domain.ts`, `/api/studio/analyse`, unified `/analyse` hub (verified output ledger, manual + CSV metric import, format/topic/hook comparisons, data-grounded AI recommendations), passed `383/383` tests, `tsc`, `lint`, `build`. |
+| **Stage 8** | Complete Testing & Release | **Locally verified, live acceptance pending** | 385 unit tests; Deno checks, isolated RLS and worker tests; preview and authenticated acceptance pending. |
 
 ---
 
@@ -221,3 +221,19 @@
 - `npm run build`: **Passed** — Next.js `16.3.4` (Turbopack) compiled and generated `/analyse` and `/api/studio/analyse`.
 - Review remediation: strict non-negative Postgres integer and UUID validation, malformed CSV and batch-limit rejection, removal of synthetic template metrics, API and database ownership checks, exact inventory counts, explicit latest-100 snapshot scope, and failure on inventory query errors.
 - DB migration `20261218180000`: **Passed** (applied and verified with user approval). Remote push, Vercel deployment, and live LinkedIn publishing remain pending.
+
+---
+
+## Stage 8 Execution Log (18 December 2026)
+
+- Stage 7 was committed locally as db50d96 after approval, migration and read-only catalog verification.
+- Added API security regression coverage for authentication, billing and suspended-account responses. Corrected three Edge Function type errors and verified both CommentCraft entrypoints using Deno.
+- Added image/PDF declared MIME rejection and bounded video-upload signature verification; worker media signature revalidation and spoofed audio tests.
+- Corrected standalone worker module resolution with locked tsx dependency; added an isolated one-shot worker harness covering 1-second square, 30-second portrait and 60-second landscape H.264/AAC output, soft and burned-in captions, and failed-attempt recovery.
+- Ran the actual Studio migrations in an isolated disposable Supabase PostgreSQL 17 container with minimal dependency schema fixtures. Two-user RLS tests passed across all 12 tables, including cross-user analytics link denial.
+- Authored a Stage 8 render-job write-guard migration, tested locally with two-user RLS and render-state assertions. Applied migration 20261218200000 to the hosted project after separate user approval. Read-only verification confirmed the history record, active RLS, restricted authenticated columns and linked-record policies, and preserved service-role updates.
+- Dependency audit identified critical/high advisories in Next.js 16.3.4 and Sharp 0.35.4 plus transitive dependency findings. Upgraded Next.js and eslint-config-next to 16.5.3, Sharp to 0.35.5 and resolved affected transitive dependencies. Full npm audit and production-only audit returned zero known vulnerabilities. Current production 8cab5c2 still contains the earlier Next.js version; production rollout requires separate approval.
+- Final local verification passed: 385 unit tests, 4 isolated worker integration tests, TypeScript, lint (22 existing warnings), Deno and Next.js 16.5.3 production build. Docker image postcraft-stage8-worker:verified built successfully with zero production package vulnerabilities and passed the container binary smoke check.
+- Current application production remains 8cab5c2, and the last READY Studio preview before Stage 8 rollout is b0e4f88. Release is held pending authenticated acceptance, worker hosting, and production approval.
+
+See [Stage 8 Release Readiness Report](STAGE_8_RELEASE_READINESS_REPORT.md) for the full results, unresolved release gates, and rollback instructions.

@@ -442,7 +442,7 @@ async function generateWithGemini(body: RequestBody, apiKey: string | undefined,
       const data = await response.json();
       if (!response.ok) {
         lastError = new Error(data?.error?.message || `Gemini request failed with status ${response.status}`);
-        if (((response.status === 500 || response.status === 503) || (response.status === 429 && !/quota|resource.?exhausted|generate_content_free_tier_requests/i.test(lastError?.message || ""))) && attempt < 3) {
+        if (((response.status === 500 || response.status === 503) || (response.status === 429 && !/quota|resource.?exhausted|generate_content_free_tier_requests/i.test(lastError instanceof Error ? lastError.message : ""))) && attempt < 3) {
           await new Promise((resolve) => setTimeout(resolve, attempt * 1200));
           continue;
         }

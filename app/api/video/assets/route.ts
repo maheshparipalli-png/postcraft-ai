@@ -2,6 +2,7 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 import { getBillingAccess } from "@/lib/billing/access";
 import { createClient } from "@/lib/supabase/server";
+import { matchesMediaSignature } from "@/lib/video/media-signature";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -85,6 +86,37 @@ export async function POST(request: Request) {
   const stored = listed?.find((item) => item.name === filename);
   if (listError || !stored || Number(stored.metadata?.size ?? 0) !== size) {
     return fail("The uploaded object could not be verified. Retry the upload.", 409);
+  }
+
+  const { data: signatureUrl } = await supabase.storage.from("postcraft-videos").createSignedUrl(storagePath, 60);
+  if (!signatureUrl?.signedUrl) return fail("Could not inspect the uploaded object.", 503);
+  try {
+    const response = await fetch(signatureUrl.signedUrl, {
+      headers: { Range: "bytes=0-31" },
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+      cache: "no-store",
+    });
+    if (!response.ok || !response.body) return fail("Could not inspect the uploaded object.", 409);
+    const reader = response.body.getReader();
+    const prefix = Buffer.alloc(32);
+    let length = 0;
+    try {
+      while (length < prefix.length) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const chunk = Buffer.from(value.subarray(0, prefix.length - length));
+        chunk.copy(prefix, length);
+        length += chunk.length;
+      }
+    } finally {
+      await reader.cancel();
+    }
+    if (!matchesMediaSignature(prefix.subarray(0, length), mime)) {
+      return fail("Uploaded file signature does not match its media type.", 415);
+    }
+  } catch {
+    return fail("Could not inspect the uploaded object.", 503);
   }
 
   const assetKind = mime.startsWith("image/") ? "image" : mime.startsWith("audio/") ? "music" : "upload";
