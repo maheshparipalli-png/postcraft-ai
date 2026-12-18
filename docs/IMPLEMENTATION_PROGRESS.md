@@ -1,7 +1,7 @@
 # Implementation Progress
 
 **Last Updated:** 18 December 2026  
-**Current Phase:** Stage 6 Complete & Applied to DB (`zbrooqkufiaqoqtrdqrz`) — Starting Stage 7 Analytics
+**Current Phase:** Stage 7 Analytics Built & Verified Locally (`feat/postcraft-studio-stage1` — Migration `20261218180000` Pending DB Approval)
 
 ---
 
@@ -15,9 +15,9 @@
 | **Stage 3** | Discovery & Inspiration | **Completed (`cf8639d` + DB Migrated)** | Shared Content Intelligence Engine (`/api/studio/projects/[id]/analyze`), Manual LinkedIn Inspiration Engine (`/discover/inspiration`, OCR + magic-byte upload + PDF extraction + AI structure analysis + non-plagiarizing Studio launch), Idea Radar "Send to Content Studio" (`/ideas`), applied/verified `20261218120000` on `zbrooqkufiaqoqtrdqrz`, and committed (`cf8639d`). |
 | **Stage 4** | Multi-Format Content Creation | **Completed (`b9d2c32`)** | Expanded `card-layout.ts` (`infographic`, `stat`, `comparison`, `timeline`, `process`, `before_after`), multi-format deliverables generator & immutable `content_revisions` store/APIs, in-Studio tabbed workbench (`deliverables-workbench.tsx`) with live SVG & PDF export + PostCard/Carousel handoff, committed (`b9d2c32`). |
 | **Stage 5** | Story Studio & Video Worker | **Completed (`b0e4f88` + DB Migrated)** | Authored & applied `20261218140000_story_studio_and_render_jobs.sql`, `story-engine.ts` + `tts-router.ts`, `worker-runner.ts`, upgraded `/video` & `/story-studio`, committed (`b0e4f88`) and pushed Vercel Preview. |
-| **Stage 6** | Publishing & Engagement | **Completed (DB Migrated & Verified)** | Authored & applied `20261218160000_publishing_and_engagement.sql`, domain helpers (`publish/domain.ts`, `engage/domain.ts`), `/api/studio/{calendar,publish,engage}`, unified `/publish` Hub + Calendar & `/engage` Hub + CommentCraft V2, retired `/auto-publish` & `/auto-post`, passed `379/379` tests, `tsc`, `lint`, `build`. |
-| **Stage 7** | Analytics | **Pending Approval** | Performance dashboard & future content recommendations. |
-| **Stage 8** | Complete Testing & Release | **Pending Approval** | Full unit, RLS, worker, regression, and approval-gated E2E verification. |
+| **Stage 6** | Publishing & Engagement | **Completed (`114197f` + DB Migrated)** | Authored & applied `20261218160000_publishing_and_engagement.sql`, domain helpers (`publish/domain.ts`, `engage/domain.ts`), `/api/studio/{calendar,publish,engage}`, unified `/publish` Hub + Calendar & `/engage` Hub + CommentCraft V2, retired `/auto-publish` & `/auto-post`, committed (`114197f`). |
+| **Stage 7** | Analytics | **Completed (DB Migrated)** | Authored `20261218180000_analytics_snapshots.sql`, `lib/studio/analyse/domain.ts`, `/api/studio/analyse`, unified `/analyse` hub (verified output ledger, manual + CSV metric import, format/topic/hook comparisons, data-grounded AI recommendations), passed `383/383` tests, `tsc`, `lint`, `build`. |
+| **Stage 8** | Complete Testing & Release | **In progress** | Full unit, RLS, worker, regression, and approval-gated E2E verification. |
 
 ---
 
@@ -199,3 +199,25 @@
 - `npm run build`: **Passed** — Next.js `16.3.4` (Turbopack) production build compiled and generated `/publish`, `/engage`, `/auto-publish`, `/auto-post`, `/api/studio/calendar`, `/api/studio/publish`, and `/api/studio/engage`.
 - Live DB verification (`zbrooqkufiaqoqtrdqrz` `--read-only`): Verified `studio_calendar_items` & `engagement_records` (`rowsecurity = true`, user-scoped RLS policies), `postcraft_publications.deliverable_id`, and `schema_migrations` record `20261218160000`.
 - Live LinkedIn publish, remote git push, and Vercel deployment: **Not run** (awaiting explicit user approval).
+
+---
+
+## Stage 7 Execution Log (18 December 2026)
+
+### 1. Stage 7 Additive Migration (Applied and Verified on `zbrooqkufiaqoqtrdqrz`)
+- Authored `supabase/migrations/20261218180000_analytics_snapshots.sql` adding `public.analytics_snapshots` (optional FKs to `postcraft_publications`, `content_deliverables`, and `content_projects`, `source in ('user_import', 'linkedin_export', 'linkedin_api')`, non-negative `impressions`, `reactions`, `comments`, `reposts`, `clicks`, `audience_notes`, and RLS `(select auth.uid()) = user_id`).
+- API routes handle a missing analytics table gracefully. The migration was applied in one transaction with its migration history record; read-only verification confirmed 18 columns, RLS enabled, and ownership checks for all three optional links.
+
+### 2. Analytics Domain, CSV Importer, API & Dashboard
+- Added `lib/studio/analyse/domain.ts` (`normalizeAnalyticsSnapshotInput`, `parseLinkedinMetricsCsv`, `computeEngagementRatePct`, `aggregateAnalyticsSnapshots`, `buildAnalyticsRecommendationsPrompt`, `parseAnalyticsRecommendations`) and `lib/studio/analyse/stage7.test.mjs` (registered in `package.json`).
+- Enforces strict anti-fabrication rules: never invents impressions, engagement rates, or growth figures; computes engagement rate only when `impressions > 0`.
+- Added `app/api/studio/analyse/route.ts` (`GET` aggregated summary + verified output ledger, `POST` `record_snapshot` / `import_csv` / `generate_recommendations` via `getStudioAIProvider`, `DELETE` owned snapshot).
+- Built `app/analyse/analyse-hub-client.tsx` and upgraded `app/analyse/page.tsx` with verified output KPI cards, Format/Topic/Hook comparisons, manual & CSV performance import forms, audience response notes, and data-grounded future content recommendations linking to `/studio`.
+
+### 3. Verification Results (`C:\Users\mahes\Documents\postcraft-studio`)
+- `npm test`: **Passed** — `383/383` tests passed (`0` failed, `0` skipped), including `lib/studio/analyse/stage7.test.mjs`.
+- `npx next typegen ; npx tsc --noEmit`: **Passed** — exited `0`.
+- `npm run lint`: **Passed** — exited `0` (`0` errors, `22` pre-existing warnings; zero warnings in Stage 7 files).
+- `npm run build`: **Passed** — Next.js `16.3.4` (Turbopack) compiled and generated `/analyse` and `/api/studio/analyse`.
+- Review remediation: strict non-negative Postgres integer and UUID validation, malformed CSV and batch-limit rejection, removal of synthetic template metrics, API and database ownership checks, exact inventory counts, explicit latest-100 snapshot scope, and failure on inventory query errors.
+- DB migration `20261218180000`: **Passed** (applied and verified with user approval). Remote push, Vercel deployment, and live LinkedIn publishing remain pending.
