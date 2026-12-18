@@ -1,7 +1,7 @@
 # Implementation Progress
 
 **Last Updated:** 18 December 2026  
-**Current Phase:** Stage 1 Complete in Isolated Worktree (`feat/postcraft-studio-stage1`) — **Awaiting User Review & Approval to Commit / Apply DB Migrations / Start Stage 2**
+**Current Phase:** Stage 2 Complete, Applied to DB (`zbrooqkufiaqoqtrdqrz`), & Ready to Commit (`feat/postcraft-studio-stage1`)
 
 ---
 
@@ -10,8 +10,8 @@
 | Stage | Description | Status | Notes |
 |---|---|---|---|
 | **Stage 0** | Complete Read-Only Audit | **Completed** | Verified local repos (`postcraft-ai`, `freellmapi`), GitHub/Vercel prod (`8cab5c2` vs `0fbd586`), DNS, tests, lint, tsc; delivered 13 audit & architecture docs in `docs/`. |
-| **Stage 1** | Safe Branch Reconciliation, Security/Bug Hotfixes & Schema Drift Migrations | **Completed (Local Worktree Verified — Uncommitted)** | Reconciled unique `0fbd586` WIP into `C:\Users\mahes\Documents\postcraft-studio` (`feat/postcraft-studio-stage1` off `8cab5c2`), fixed Stage 1 security & bug issues, added schema drift migration, and passed `npm test` (355/355), `npx tsc --noEmit`, `npm run lint`, and `npm run build`. Original `postcraft-ai` untouched. |
-| **Stage 2** | Unified Studio Foundation | **Pending Approval** | Unified nav, Home dashboard, `content_projects` schema, shared AI telemetry. |
+| **Stage 1** | Safe Branch Reconciliation, Security/Bug Hotfixes & Schema Drift Migrations | **Completed (`9c4acb1` + DB Migrated)** | Reconciled `0fbd586` WIP into `feat/postcraft-studio-stage1`, applied Stage 1 security & bug fixes, committed (`9c4acb1`), and applied/verified `20261211133747` & `20261218090000` on `zbrooqkufiaqoqtrdqrz`. Original `postcraft-ai` untouched. |
+| **Stage 2** | Unified Studio Foundation | **Completed (DB Migrated & Ready for Commit)** | Unified 6-pillar + Admin navigation (`HOME/DISCOVER/CREATE/ENGAGE/PUBLISH/ANALYSE/ADMIN`), Studio Home `/home`, Unified Studio `/studio`, Brand & Voice `/settings/brand`, `/publish`, `/analyse`, `/discover/inspiration`, AI orchestrator + `/admin/usage`, applied/verified `20261218103000` on `zbrooqkufiaqoqtrdqrz`, and passed `npm test` (`363/363`), `tsc`, `lint`, and `build`. |
 | **Stage 3** | Discovery & Inspiration | **Pending Approval** | Manual LinkedIn import, Inspiration Library, Idea Radar & Trend integration. |
 | **Stage 4** | Multi-Format Content Creation | **Pending Approval** | Writer, PostCard V2, Carousel Ideas/PDF, Infographics, Docs, Polls. |
 | **Stage 5** | Story Studio & Video Worker | **Pending Approval** | OCI VM capacity check, TTS evaluation (Piper/Kokoro), isolated FFmpeg worker. |
@@ -70,3 +70,29 @@
 - `npm run build`: **Passed** — Next.js `16.3.4` (Turbopack) production build compiled and generated all routes including `ƒ /video` cleanly.
 - Live DB verification (`zbrooqkufiaqoqtrdqrz` `--read-only`): Verified `idea_radar_refresh_leases` (RLS enabled), `acquire_idea_radar_refresh_lease` & `release_idea_radar_refresh_lease` routines, `support_requests` initplan RLS policies, and `schema_migrations` records (`20261211133747`, `20261218090000`).
 - Git commit/push, Vercel deploy, and live LinkedIn publish tests: **Not run** (require explicit user approval).
+
+---
+
+## Stage 2 Execution Log (18 December 2026)
+
+### 1. Stage 2 Schema & Private Storage Migration (Applied & Verified on `zbrooqkufiaqoqtrdqrz`)
+- Authored and applied `supabase/migrations/20261218103000_studio_foundation.sql` adding `workspaces`, `brand_profiles`, `content_projects`, `research_sources`, `content_strategies`, `content_deliverables`, `content_revisions`, `ai_usage_records` (all RLS-enabled with `(select auth.uid())` initplans), and private storage bucket `postcraft-studio-private`.
+- Recorded `20261218103000` (`studio_foundation`) in `supabase_migrations.schema_migrations` and verified all 8 tables + bucket via `--read-only`.
+
+### 2. Shared AI Orchestration & Telemetry
+- Added pure telemetry instrumentation (`lib/ai/usage-instrumentation.ts`), server usage recording & 7-day summary query (`lib/ai/usage.ts`), unified capability/provider wrapper (`lib/ai/orchestrator.ts`), `/api/admin/usage`, `/admin/usage`, and `Usage` link in `app/admin/admin-nav.tsx`.
+- Added unit suite `lib/ai/orchestrator.test.mjs`.
+
+### 3. Unified Navigation, Domain Layer, APIs & Pages
+- Added `lib/studio/navigation.ts`, `lib/studio/projects-domain.ts`, `lib/studio/studio-store.ts`, and `lib/studio/studio.test.mjs`.
+- Updated `app/ui/site-nav.tsx` with unified top-level sections (`Home`, `Discover`, `Create`, `Engage`, `Publish`, `Analyse`) + contextual sub-navigation strip + `Brand & Voice` and `AI Usage` menu entries.
+- Added `app/api/studio/{dashboard,projects,projects/[id],brand-profile}/route.ts`, `app/home/*`, `app/studio/*`, `app/settings/brand/*`, `app/publish/page.tsx`, `app/analyse/page.tsx`, and `app/discover/inspiration/page.tsx`.
+- Updated `lib/supabase/proxy.ts` and `lib/supabase/proxy.test.mjs` to enforce auth & billing across all Stage 2 routes.
+
+### 4. Verification Results (`C:\Users\mahes\Documents\postcraft-studio`)
+- `npm test`: **Passed** — `363/363` tests passed (`0` failed, `0` skipped), including `lib/ai/orchestrator.test.mjs`, `lib/studio/studio.test.mjs`, and Stage 2 proxy tests.
+- `npx next typegen ; npx tsc --noEmit`: **Passed** — exited `0`.
+- `npm run lint`: **Passed** — exited `0` (`0` errors, `22` pre-existing warnings).
+- `npm run build`: **Passed** — exit `0` (`next build` compiled and generated all Stage 2 routes).
+- Live DB verification (`zbrooqkufiaqoqtrdqrz` `--read-only`): Verified all 8 Stage 2 tables (`rls=true`), private bucket `postcraft-studio-private` (`public=false`, 50 MB limit), and `schema_migrations` record `20261218103000`.
+- Remote git push and live Vercel deploy: **Not run** (require explicit user approval).

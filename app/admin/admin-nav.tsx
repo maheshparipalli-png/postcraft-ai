@@ -8,6 +8,7 @@ const links = [
   ["Users", "/admin/users"],
   ["Audit log", "/admin/audit"],
   ["AI Configuration", "/admin/ai-settings"],
+  ["Usage", "/admin/usage"],
 ];
 
 export default function AdminNav() {

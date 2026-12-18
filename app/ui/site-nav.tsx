@@ -4,24 +4,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { activeStudioSection, STUDIO_SECTIONS } from "@/lib/studio/navigation";
 
-type NavLink = { label: string; href: string; exact?: boolean };
-
-const primaryLinks: NavLink[] = [
-  { label: "Discover", href: "/", exact: true },
-  { label: "Idea Radar", href: "/ideas" },
-  { label: "Write", href: "/create" },
-  { label: "PostCard", href: "/postcard-v2" },
-  { label: "Video Studio", href: "/video" },
-  { label: "AI Visual Explainer", href: "/visual-explainer" },
-  { label: "Carousel Ideas", href: "/carousel-ideas" },
-  { label: "Carousel Studio", href: "/carousels" },
-  { label: "CommentCraft", href: "/comment" },
-  { label: "Workspace", href: "/workspace" },
-];
-
-function isActive(pathname: string, link: NavLink) {
-  return link.exact ? pathname === link.href : pathname === link.href || pathname.startsWith(link.href + "/");
+function isSubLinkActive(pathname: string, href: string, exact?: boolean) {
+  const cleanHref = href.split("?")[0];
+  return exact ? pathname === cleanHref : pathname === cleanHref || pathname.startsWith(cleanHref + "/");
 }
 
 export default function SiteNav() {
@@ -131,7 +118,6 @@ export default function SiteNav() {
         setUserEmail(session?.user.email ?? "");
       }
       if (authTimer) clearTimeout(authTimer);
-      // Do not perform Supabase requests inside its synchronous auth callback.
       authTimer = setTimeout(() => { void loadAuth(); }, 0);
     });
     return () => {
@@ -176,7 +162,10 @@ export default function SiteNav() {
   if (pathname === "/login") return null;
 
   const helpActive = pathname === "/help" || pathname.startsWith("/help/");
-  const accountActive = pathname === "/billing";
+  const accountActive = pathname === "/billing" || pathname === "/settings/brand";
+  const currentSectionId = activeStudioSection(pathname);
+  const activeSection = STUDIO_SECTIONS.find((section) => section.id === currentSectionId) ?? null;
+  const showSubNav = (!authReady || signedIn) && activeSection && activeSection.subLinks.length > 1;
 
   async function signOut() {
     setSigningOut(true);
@@ -201,8 +190,12 @@ export default function SiteNav() {
     <header className="postcraft-site-nav sticky top-0 z-50 border-b border-neutral-300/80 bg-[#f7f6f2]/95 backdrop-blur">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex min-h-16 items-center justify-between gap-4">
-          <Link href="/" onClick={() => setMobileOpen(false)} className="shrink-0 font-serif text-[21px] font-semibold tracking-[-0.04em] text-neutral-950">
-            POSTCRAFT
+          <Link
+            href={signedIn ? "/home" : "/"}
+            onClick={() => setMobileOpen(false)}
+            className="shrink-0 font-serif text-[21px] font-semibold tracking-[-0.04em] text-neutral-950"
+          >
+            POSTCRAFT <span className="font-sans text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500">Studio</span>
           </Link>
 
           {!authReady || signedIn ? (
@@ -214,17 +207,17 @@ export default function SiteNav() {
               )}
 
               <nav className="flex items-center gap-1" aria-label="Primary navigation">
-                {primaryLinks.map((link) => {
-                  const active = isActive(pathname, link);
+                {STUDIO_SECTIONS.map((section) => {
+                  const active = currentSectionId === section.id;
                   return (
                     <Link
-                      key={link.href}
-                      href={link.href}
+                      key={section.id}
+                      href={section.href}
                       className={active
                         ? "rounded-full bg-neutral-900 px-3.5 py-2 text-xs font-medium text-white"
                         : "rounded-full px-3.5 py-2 text-xs font-medium text-neutral-600 transition hover:bg-neutral-200/70 hover:text-neutral-950"}
                     >
-                      {link.label}
+                      {section.label}
                     </Link>
                   );
                 })}
@@ -237,6 +230,7 @@ export default function SiteNav() {
                     onClick={() => {
                       setHelpOpen((open) => !open);
                       setAccountOpen(false);
+                      setAdminOpen(false);
                     }}
                     className={helpActive || helpOpen
                       ? "rounded-full bg-neutral-900 px-3.5 py-2 text-xs font-medium text-white"
@@ -257,7 +251,11 @@ export default function SiteNav() {
                     type="button"
                     aria-expanded={accountOpen}
                     aria-haspopup="menu"
-                    onClick={() => setAccountOpen((open) => !open)}
+                    onClick={() => {
+                      setAccountOpen((open) => !open);
+                      setHelpOpen(false);
+                      setAdminOpen(false);
+                    }}
                     className={accountActive || accountOpen
                       ? "rounded-full bg-neutral-900 px-3.5 py-2 text-xs font-medium text-white"
                       : "rounded-full px-3.5 py-2 text-xs font-medium text-neutral-600 transition hover:bg-neutral-200/70 hover:text-neutral-950"}
@@ -265,49 +263,56 @@ export default function SiteNav() {
                     Account <span className="ml-1 text-[10px]">{accountOpen ? "⌃" : "⌄"}</span>
                   </button>
                   {accountOpen && (
-                  <div className="absolute right-0 top-full mt-2 w-56 overflow-hidden rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg" role="menu">
-                    <div className="px-3 py-2.5">
-                      <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Signed in as</div>
-                      <div className="mt-1 truncate text-xs font-medium text-neutral-800" title={userEmail}>{userEmail || "Signed-in user"}</div>
-                    </div>
-                    <Link href="/billing" className={pathname === "/billing" ? "block rounded-lg bg-neutral-100 px-3 py-2.5 text-xs font-semibold" : "block rounded-lg px-3 py-2.5 text-xs hover:bg-neutral-50"}>
-                      Billing
-                      <span className="mt-0.5 block text-[10px] font-normal text-neutral-500">Plan &amp; trial</span>
-                    </Link>
-
-                    <div className="my-1 border-t border-neutral-100" />
-
-                    {linkedinConnected ? (
-                      <div className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5">
-                        <span className="text-xs font-medium text-neutral-800">LinkedIn Connected</span>
-                        <button type="button" onClick={() => { void disconnectLinkedIn(); setAccountOpen(false); }} className="text-[10px] text-neutral-500 hover:text-neutral-950">
-                          Disconnect
-                        </button>
+                    <div className="absolute right-0 top-full mt-2 w-56 overflow-hidden rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg" role="menu">
+                      <div className="px-3 py-2.5">
+                        <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Signed in as</div>
+                        <div className="mt-1 truncate text-xs font-medium text-neutral-800" title={userEmail}>{userEmail || "Signed-in user"}</div>
                       </div>
-                    ) : (
-                      <Link href="/api/linkedin/connect" className="block rounded-lg px-3 py-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50">
-                        Connect LinkedIn
-                        <span className="mt-0.5 block text-[10px] font-normal text-neutral-500">Enable LinkedIn publishing</span>
+                      <Link href="/settings/brand" onClick={() => setAccountOpen(false)} className={pathname === "/settings/brand" ? "block rounded-lg bg-neutral-100 px-3 py-2.5 text-xs font-semibold" : "block rounded-lg px-3 py-2.5 text-xs hover:bg-neutral-50"}>
+                        Brand &amp; Voice
+                        <span className="mt-0.5 block text-[10px] font-normal text-neutral-500">Audience, tone &amp; signature</span>
                       </Link>
-                    )}
+                      <Link href="/billing" onClick={() => setAccountOpen(false)} className={pathname === "/billing" ? "block rounded-lg bg-neutral-100 px-3 py-2.5 text-xs font-semibold" : "block rounded-lg px-3 py-2.5 text-xs hover:bg-neutral-50"}>
+                        Billing
+                        <span className="mt-0.5 block text-[10px] font-normal text-neutral-500">Plan &amp; trial</span>
+                      </Link>
 
-                    <div className="my-1 border-t border-neutral-100" />
+                      <div className="my-1 border-t border-neutral-100" />
 
-                    <button
-                      type="button"
-                      onClick={() => { void signOut(); setAccountOpen(false); }}
-                      disabled={signingOut}
-                      className="block w-full rounded-lg px-3 py-2.5 text-left text-xs font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50"
-                    >
-                      {signingOut ? "Signing out…" : "Sign out"}
-                    </button>
-                  </div>
+                      {linkedinConnected ? (
+                        <div className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5">
+                          <span className="text-xs font-medium text-neutral-800">LinkedIn Connected</span>
+                          <button type="button" onClick={() => { void disconnectLinkedIn(); setAccountOpen(false); }} className="text-[10px] text-neutral-500 hover:text-neutral-950">
+                            Disconnect
+                          </button>
+                        </div>
+                      ) : (
+                        <Link href="/api/linkedin/connect" className="block rounded-lg px-3 py-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50">
+                          Connect LinkedIn
+                          <span className="mt-0.5 block text-[10px] font-normal text-neutral-500">Enable LinkedIn publishing</span>
+                        </Link>
+                      )}
+
+                      <div className="my-1 border-t border-neutral-100" />
+
+                      <button
+                        type="button"
+                        onClick={() => { void signOut(); setAccountOpen(false); }}
+                        disabled={signingOut}
+                        className="block w-full rounded-lg px-3 py-2.5 text-left text-xs font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50"
+                      >
+                        {signingOut ? "Signing out…" : "Sign out"}
+                      </button>
+                    </div>
                   )}
                 </div>
 
                 {isAdmin && (
                   <div ref={adminRef} className="relative">
-                    <button type="button" aria-expanded={adminOpen} aria-haspopup="menu"
+                    <button
+                      type="button"
+                      aria-expanded={adminOpen}
+                      aria-haspopup="menu"
                       onClick={() => {
                         setAdminOpen((open) => !open);
                         setHelpOpen(false);
@@ -315,12 +320,15 @@ export default function SiteNav() {
                       }}
                       className={pathname.startsWith("/admin") || adminOpen
                         ? "rounded-full bg-neutral-900 px-3.5 py-2 text-xs font-medium text-white"
-                        : "rounded-full px-3.5 py-2 text-xs font-medium text-neutral-600 transition hover:bg-neutral-200/70 hover:text-neutral-950"}>
+                        : "rounded-full px-3.5 py-2 text-xs font-medium text-neutral-600 transition hover:bg-neutral-200/70 hover:text-neutral-950"}
+                    >
                       Admin <span className="ml-1 text-[10px]">{adminOpen ? "⌃" : "⌄"}</span>
                     </button>
                     {adminOpen && (
                       <div className="absolute right-0 top-full mt-2 w-52 overflow-hidden rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg" role="menu">
                         <Link href="/admin" onClick={() => setAdminOpen(false)} className={pathname === "/admin" ? "block rounded-lg bg-neutral-100 px-3 py-2.5 text-xs font-semibold" : "block rounded-lg px-3 py-2.5 text-xs hover:bg-neutral-50"}>Control room<span className="mt-0.5 block text-[10px] font-normal text-neutral-500">System overview</span></Link>
+                        <Link href="/admin/ai-settings" onClick={() => setAdminOpen(false)} className={pathname.startsWith("/admin/ai-settings") ? "block rounded-lg bg-neutral-100 px-3 py-2.5 text-xs font-semibold" : "block rounded-lg px-3 py-2.5 text-xs hover:bg-neutral-50"}>AI Providers<span className="mt-0.5 block text-[10px] font-normal text-neutral-500">Text &amp; image routing</span></Link>
+                        <Link href="/admin/usage" onClick={() => setAdminOpen(false)} className={pathname.startsWith("/admin/usage") ? "block rounded-lg bg-neutral-100 px-3 py-2.5 text-xs font-semibold" : "block rounded-lg px-3 py-2.5 text-xs hover:bg-neutral-50"}>AI Usage<span className="mt-0.5 block text-[10px] font-normal text-neutral-500">Telemetry &amp; latency</span></Link>
                         <Link href="/admin/users" onClick={() => setAdminOpen(false)} className={pathname.startsWith("/admin/users") ? "block rounded-lg bg-neutral-100 px-3 py-2.5 text-xs font-semibold" : "block rounded-lg px-3 py-2.5 text-xs hover:bg-neutral-50"}>Users<span className="mt-0.5 block text-[10px] font-normal text-neutral-500">Accounts &amp; billing</span></Link>
                         <Link href="/admin/audit" onClick={() => setAdminOpen(false)} className={pathname.startsWith("/admin/audit") ? "block rounded-lg bg-neutral-100 px-3 py-2.5 text-xs font-semibold" : "block rounded-lg px-3 py-2.5 text-xs hover:bg-neutral-50"}>Audit log<span className="mt-0.5 block text-[10px] font-normal text-neutral-500">Privileged actions</span></Link>
                       </div>
@@ -347,50 +355,94 @@ export default function SiteNav() {
           </button>
         </div>
 
+        {showSubNav && activeSection && (
+          <nav
+            aria-label={`${activeSection.label} sub-navigation`}
+            className="hidden items-center gap-1 overflow-x-auto border-t border-neutral-200/80 py-2 lg:flex"
+          >
+            <span className="mr-2 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">
+              {activeSection.label}
+            </span>
+            {activeSection.subLinks.map((sub) => {
+              const active = isSubLinkActive(pathname, sub.href, sub.exact);
+              return (
+                <Link
+                  key={sub.href}
+                  href={sub.href}
+                  title={sub.description}
+                  className={active
+                    ? "whitespace-nowrap rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-neutral-950 shadow-xs ring-1 ring-neutral-300"
+                    : "whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium text-neutral-600 transition hover:bg-white/70 hover:text-neutral-950"}
+                >
+                  {sub.label}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
+
         {mobileOpen && (
           <div id="postcraft-mobile-navigation" className="border-t border-neutral-200 py-3 lg:hidden">
             {!authReady || signedIn ? (
-              <nav className="grid gap-1" aria-label="Mobile navigation">
-                {primaryLinks.map((link) => {
-                  const active = isActive(pathname, link);
-                  return (
-                    <Link key={link.href} href={link.href} onClick={() => setMobileOpen(false)} className={active ? "rounded-lg bg-neutral-900 px-3 py-2.5 text-sm font-medium text-white" : "rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100"}>
-                      {link.label}
-                    </Link>
-                  );
-                })}
+              <nav className="grid gap-3" aria-label="Mobile navigation">
+                {STUDIO_SECTIONS.map((section) => (
+                  <div key={section.id} className="grid gap-1">
+                    <div className="px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">
+                      {section.label}
+                    </div>
+                    {section.subLinks.map((sub) => {
+                      const active = isSubLinkActive(pathname, sub.href, sub.exact);
+                      return (
+                        <Link
+                          key={sub.href}
+                          href={sub.href}
+                          onClick={() => setMobileOpen(false)}
+                          className={active
+                            ? "rounded-lg bg-neutral-900 px-3 py-2 text-sm font-medium text-white"
+                            : "rounded-lg px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100"}
+                        >
+                          {sub.label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ))}
 
-                <div className="mt-2 border-t border-neutral-200 pt-2">
-                  <div className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Account</div>
-                  <div className="px-3 py-2.5"><div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Signed in as</div><div className="mt-1 truncate text-sm font-medium text-neutral-800" title={userEmail}>{userEmail || "Signed-in user"}</div></div>
-                  <Link href="/billing" onClick={() => setMobileOpen(false)} className={pathname === "/billing" ? "block rounded-lg bg-neutral-900 px-3 py-2.5 text-sm text-white" : "block rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100"}>Billing</Link>
+                <div className="mt-1 border-t border-neutral-200 pt-2">
+                  <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Account</div>
+                  <div className="px-3 py-2">
+                    <div className="truncate text-sm font-medium text-neutral-800" title={userEmail}>{userEmail || "Signed-in user"}</div>
+                  </div>
+                  <Link href="/billing" onClick={() => setMobileOpen(false)} className={pathname === "/billing" ? "block rounded-lg bg-neutral-900 px-3 py-2 text-sm text-white" : "block rounded-lg px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100"}>Billing</Link>
 
                   {linkedinConnected ? (
-                    <button type="button" onClick={disconnectLinkedIn} className="block w-full rounded-lg px-3 py-2.5 text-left text-sm text-neutral-700 hover:bg-neutral-100">
+                    <button type="button" onClick={disconnectLinkedIn} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-100">
                       LinkedIn Connected · Disconnect
                     </button>
                   ) : (
-                    <Link href="/api/linkedin/connect" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100">
+                    <Link href="/api/linkedin/connect" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100">
                       Connect LinkedIn
                     </Link>
                   )}
 
                   {isAdmin && (
                     <div className="mt-2 border-t border-neutral-200 pt-2">
-                      <div className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Admin</div>
-                      <Link href="/admin" onClick={() => setMobileOpen(false)} className={pathname === "/admin" ? "block rounded-lg bg-neutral-900 px-3 py-2.5 text-sm text-white" : "block rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100"}>Control room</Link>
-                      <Link href="/admin/users" onClick={() => setMobileOpen(false)} className={pathname.startsWith("/admin/users") ? "block rounded-lg bg-neutral-900 px-3 py-2.5 text-sm text-white" : "block rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100"}>Users</Link>
-                      <Link href="/admin/audit" onClick={() => setMobileOpen(false)} className={pathname.startsWith("/admin/audit") ? "block rounded-lg bg-neutral-900 px-3 py-2.5 text-sm text-white" : "block rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100"}>Audit log</Link>
+                      <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">Admin</div>
+                      <Link href="/admin" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100">Control room</Link>
+                      <Link href="/admin/ai-settings" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100">AI Providers</Link>
+                      <Link href="/admin/usage" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100">AI Usage</Link>
+                      <Link href="/admin/users" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100">Users</Link>
+                      <Link href="/admin/audit" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100">Audit log</Link>
                     </div>
                   )}
-                  <Link href="/help" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100">Help Center</Link>
-                  <Link href="/help/contact" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-100">Contact Support</Link>
+                  <Link href="/help" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100">Help Center</Link>
+                  <Link href="/help/contact" onClick={() => setMobileOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100">Contact Support</Link>
 
                   <button
                     type="button"
                     onClick={signOut}
                     disabled={signingOut}
-                    className="mt-1 block w-full rounded-lg px-3 py-2.5 text-left text-sm text-neutral-700 hover:bg-neutral-100 disabled:opacity-50"
+                    className="mt-1 block w-full rounded-lg px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-100 disabled:opacity-50"
                   >
                     {signingOut ? "Signing out…" : "Sign out"}
                   </button>
@@ -404,6 +456,7 @@ export default function SiteNav() {
             )}
           </div>
         )}
-      </div>    </header>
+      </div>
+    </header>
   );
 }

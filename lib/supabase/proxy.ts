@@ -22,7 +22,7 @@ function isPublic(pathname: string) {
 }
 
 function isProtected(pathname: string) {
-  return ["/create", "/postcard", "/postcard-v2", "/carousel-ideas", "/carousels", "/commentcraft", "/commentcraft_old", "/comment", "/ideas", "/workspace", "/auto-post", "/auto-publish", "/video", "/visual-explainer"]
+  return ["/home", "/studio", "/discover", "/engage", "/publish", "/analyse", "/settings", "/create", "/postcard", "/postcard-v2", "/carousel-ideas", "/carousels", "/commentcraft", "/commentcraft_old", "/comment", "/ideas", "/workspace", "/auto-post", "/auto-publish", "/video", "/visual-explainer"]
     .some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
 }
 
