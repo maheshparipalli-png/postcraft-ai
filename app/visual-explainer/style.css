@@ -1,0 +1,107 @@
+.explainer {
+  max-width: 1160px;
+  margin: 4vw auto;
+  padding: 24px;
+  color: #152c30;
+  font: 16px/1.5 system-ui;
+  overflow-wrap: anywhere;
+}
+.explainer header,
+.explainer section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+.explainer section {
+  align-items: stretch;
+}
+.explainer article,
+.explainer aside {
+  flex: 1 1 340px;
+  min-width: 0;
+  border: 1px solid #d2dfda;
+  padding: clamp(16px, 3vw, 40px);
+  border-radius: 22px;
+  background: white;
+}
+.explainer aside {
+  background: #0b1923;
+  color: white;
+}
+.explainer small {
+  font: 600 12px monospace;
+  letter-spacing: 0.15em;
+  color: #168064;
+}
+.explainer aside small,
+.explainer a {
+  color: #77ebc2;
+}
+.explainer h1,
+.explainer h2 {
+  font: normal clamp(32px, 4vw, 56px)/1.12 Georgia;
+  letter-spacing: -0.04em;
+  margin: 12px 0;
+}
+.explainer h2 {
+  font-size: 32px;
+}
+.explainer p,
+.explainer label {
+  display: block;
+  margin: 18px 0;
+}
+.explainer select,
+.explainer textarea,
+.explainer input:not([type="checkbox"]) {
+  display: block;
+  background: #f5f8f7;
+  color: #152c30;
+  border: 1px solid #cadbd7;
+  border-radius: 10px;
+  padding: 12px;
+  width: 100%;
+  margin: 6px 0;
+}
+.explainer select {
+  max-width: 260px;
+}
+.explainer button,
+.explainer a {
+  cursor: pointer;
+  display: inline-block;
+  background: #08624f;
+  color: white;
+  border-radius: 30px;
+  margin: 6px 6px 6px 0;
+  padding: 12px 20px;
+  font-weight: 600;
+}
+.explainer aside button,
+.explainer .quiet {
+  background: #cbf5e6;
+  color: #153f3b;
+}
+.explainer button:disabled {
+  opacity: 0.5;
+}
+.explainer canvas,
+.explainer video {
+  width: 100%;
+  max-height: 52vh;
+  object-fit: contain;
+  margin: 16px auto;
+}
+.explainer footer {
+  position: sticky;
+  bottom: 10px;
+  background: #ffefbb;
+  border-radius: 10px;
+  padding: 12px;
+}
+.explainer footer:empty {
+  display: none;
+}

@@ -12,6 +12,8 @@ const primaryLinks: NavLink[] = [
   { label: "Idea Radar", href: "/ideas" },
   { label: "Write", href: "/create" },
   { label: "PostCard", href: "/postcard-v2" },
+  { label: "Video Studio", href: "/video" },
+  { label: "AI Visual Explainer", href: "/visual-explainer" },
   { label: "Carousel Ideas", href: "/carousel-ideas" },
   { label: "Carousel Studio", href: "/carousels" },
   { label: "CommentCraft", href: "/comment" },

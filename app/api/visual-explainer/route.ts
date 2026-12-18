@@ -1,0 +1,70 @@
+import { getBillingAccess } from "@/lib/billing/access";
+import { getRuntimeAIConfig } from "@/lib/ai/config";
+import { analyze } from "./analyze";
+export async function POST(request: Request) {
+  const access = await getBillingAccess();
+  if (!access.user || !access.allowed)
+    return new Response(null, { status: access.user ? 403 : 401 });
+  if (!request.headers.get("content-type")?.startsWith("application/json"))
+    return new Response(null, { status: 415 });
+  const body = await request.json().catch(() => null);
+  const frames = body?.frames;
+  if (
+    typeof body?.topic !== "string" ||
+    !body.topic.trim() ||
+    body.topic.length > 500 ||
+    !Array.isArray(frames) ||
+    frames.length > 3 ||
+    frames.some(
+      (f) =>
+        typeof f !== "string" ||
+        f.length > 300000 ||
+        !/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(f),
+    )
+  )
+    return new Response(null, { status: 400 });
+  const config = await getRuntimeAIConfig();
+  const approved = frames.length
+    ? process.env.EXPLAINER_FREE_VISION
+    : process.env.EXPLAINER_FREE_TEXT;
+  if (
+    config?.provider !== "freellmapi" ||
+    !config.baseUrl?.startsWith("https://") ||
+    !approved
+  )
+    return new Response(null, { status: 503 });
+  const baseUrl = config.baseUrl;
+  const result = await analyze(
+    approved
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 3),
+    frames,
+    body.topic,
+    async (model, content) => {
+      const response = await fetch(
+        baseUrl.replace(/\/$/, "") + "/chat/completions",
+        {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(15000),
+          headers: {
+            "Content-Type": "application/json",
+            ...(config.apiKey
+              ? { Authorization: "Bearer " + config.apiKey }
+              : {}),
+          },
+          body: JSON.stringify({
+            model,
+            messages: [{ role: "user", content }],
+            max_tokens: 900,
+          }),
+        },
+      );
+      if (!response.ok) throw Error();
+      return (await response.json()).choices[0].message.content;
+    },
+  );
+  return result ? Response.json(result) : new Response(null, { status: 503 });
+}

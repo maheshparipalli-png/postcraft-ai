@@ -193,7 +193,7 @@ function extractSummary(html: string) {
   ) ?? "";
 }
 
-export async function verifySourceUrl(url: string, options: { includeTranscript?: boolean } = {}): Promise<VerifiedSource> {
+export async function verifySourceUrl(url: string, options: { includeTranscript?: boolean; allowTranscriptProvider?: boolean } = {}): Promise<VerifiedSource> {
   const trimmedUrl = url.trim();
   if (!trimmedUrl) throw new Error("The original source URL is missing.");
 
@@ -242,7 +242,7 @@ export async function verifySourceUrl(url: string, options: { includeTranscript?
         title, source: "YouTube", publishedAt: extractDate(html), summary,
         content: summary || title, contentSource: summary ? "youtube_description" : "youtube_metadata" };
     }
-    const transcript = await getYouTubeTranscript(isYouTubeUrl(finalUrl) ? finalUrl : trimmedUrl, html);
+    const transcript = await getYouTubeTranscript(isYouTubeUrl(finalUrl) ? finalUrl : trimmedUrl, html, publicFetch, { allowProviderFallback: options.allowTranscriptProvider !== false });
     const usableTranscript = transcript.status === "available" && Boolean(transcript.text);
 
     return {

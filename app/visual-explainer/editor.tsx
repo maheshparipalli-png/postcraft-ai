@@ -1,0 +1,493 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { paint, render, sample, sizes, type Scene } from "./film";
+import "./style.css";
+import { narrate, linkedin, type ExportRecord } from "./cloud";
+type Project = {
+  remote?: ExportRecord;
+  sourceUrl?: string;
+  licenseUrl?: string;
+  post?: string;
+  id: string;
+  topic: string;
+  source: string;
+  rights: string;
+  scenes: Scene[];
+  format: keyof typeof sizes;
+  film?: Blob;
+};
+async function history(owner: string, project?: Project) {
+  const open = indexedDB.open("explainer-" + owner, 1);
+  open.onupgradeneeded = () =>
+    open.result.createObjectStore("projects", { keyPath: "id" });
+  return new Promise<Project[]>((resolve, reject) => {
+    open.onerror = () => reject(Error("Local storage unavailable."));
+    open.onsuccess = () => {
+      const db = open.result,
+        tx = db.transaction("projects", "readwrite"),
+        store = tx.objectStore("projects");
+      if (project) store.put(project);
+      const all = store.getAll();
+      tx.oncomplete = () => {
+        resolve(all.result.reverse());
+        db.close();
+      };
+      tx.onabort = () => {
+        reject(Error("Save failed. Check browser storage."));
+        db.close();
+      };
+    };
+  });
+}
+export default function Editor({ owner }: { owner: string }) {
+  const [topic, T] = useState(""),
+    [url, U] = useState(""),
+    [file, F] = useState<File>(),
+    [rights, R] = useState(""),
+    [ai, A] = useState(false);
+  const [project, P] = useState<Project>(),
+    [list, L] = useState<Project[]>([]),
+    [index, I] = useState(0),
+    [message, M] = useState(""),
+    [busy, B] = useState(false),
+    [video, V] = useState("");
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const scene = project?.scenes[index];
+  useEffect(() => {
+    history(owner)
+      .then(L)
+      .catch((e) => M(e.message));
+  }, [owner]);
+  useEffect(() => {
+    const link = project?.film ? URL.createObjectURL(project.film) : "";
+    V(link);
+    return () => URL.revokeObjectURL(link);
+  }, [project?.film]);
+  useEffect(() => {
+    if (!project || !canvas.current || busy) return;
+    let live = true;
+    paint(canvas.current, project.scenes, project.format)
+      .then((draw) => {
+        if (live) draw(index, 0.7);
+      })
+      .catch(() => M("Frame unavailable."));
+    return () => {
+      live = false;
+    };
+  }, [project, index, busy]);
+  async function run(job: () => Promise<void>) {
+    B(true);
+    M("");
+    try {
+      await job();
+    } catch (e) {
+      M(e instanceof Error ? e.message : "Please try again.");
+    } finally {
+      B(false);
+    }
+  }
+  async function save(p: Project) {
+    L(await history(owner, p));
+    M("Saved on this device.");
+  }
+  async function draft(
+    subject: string,
+    frames: { frame: string; time: number }[],
+  ) {
+    const res = await fetch("/api/visual-explainer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        topic: subject,
+        frames: frames.map((f) => f.frame).filter(Boolean),
+      }),
+    });
+    if (!res.ok)
+      throw Error("Free analysis unavailable. Disable AI to edit manually.");
+    return await res.json();
+  }
+  async function start() {
+    M("Sampling footage…");
+    const frames =
+      file || url
+        ? await sample(file || url)
+        : [0, 1, 2].map(() => ({ frame: "", time: 0 }));
+    M("Preparing storyboard…");
+    const drafts = ai ? await draft(topic, frames) : null;
+    const scenes = frames.map((f, i) => ({
+      ...f,
+      split: false,
+      caption: ["Context", "Mechanism", "Outcome"][i],
+      description: topic,
+      narration: "",
+      ...drafts?.[i],
+      origin: ai ? "AI interpretation · unverified" : "Manual draft",
+    }));
+    const p: Project = {
+      topic,
+      scenes,
+      format: "16:9",
+      source: file?.name || url.split(/[?#]/)[0] || "Topic only",
+      rights: file || url ? rights : "",
+      id: Date.now().toString(),
+    };
+    I(0);
+    P(p);
+    await save(p);
+  }
+  function edit(changes: Partial<Scene>) {
+    if (project) {
+      P({
+        ...project,
+        film: undefined,
+        remote: undefined,
+        scenes: project.scenes.map((s, i) =>
+          i === index ? { ...s, ...changes } : s,
+        ),
+      });
+      M("Unsaved edits");
+    }
+  }
+  return (
+    <main className="explainer">
+      <header>
+        <div>
+          <small>POSTCRAFT / MOTION</small>
+          <h1>AI Visual Explainer</h1>
+        </div>
+        <select
+          aria-label="Project history"
+          value={project?.id || ""}
+          onChange={(e) => {
+            P(list.find((p) => p.id === e.target.value));
+            I(0);
+            M("");
+          }}
+          disabled={busy}
+        >
+          <option value="">New project</option>
+          {list.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.topic} · {new Date(+p.id).toLocaleString()}
+            </option>
+          ))}
+        </select>
+      </header>
+      <fieldset disabled={busy}>
+        {!project ? (
+          <section>
+            <article>
+              <small>01 / SOURCE</small>
+              <h2>What should viewers understand?</h2>
+              <textarea
+                aria-label="Topic"
+                placeholder="Describe a process, event or idea"
+                maxLength={480}
+                value={topic}
+                onChange={(e) => T(e.target.value)}
+              />
+              <label>
+                Optional footage
+                <input
+                  type="file"
+                  accept="video/*"
+                  disabled={!!url}
+                  onChange={(e) => {
+                    R("");
+                    F(e.target.files?.[0]);
+                  }}
+                />
+              </label>
+              <input
+                aria-label="Video URL"
+                disabled={!!file}
+                placeholder="Direct HTTPS video URL with CORS access"
+                value={url}
+                onChange={(e) => {
+                  R("");
+                  U(e.target.value.trim());
+                }}
+              />
+              {(file || url) && (
+                <label>
+                  Confirm usage rights
+                  <select value={rights} onChange={(e) => R(e.target.value)}>
+                    <option value="">Choose permission</option>
+                    <option>I own this footage</option>
+                    <option>Licensed for editing and publication</option>
+                    <option>Verified public domain</option>
+                  </select>
+                </label>
+              )}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={ai}
+                  onChange={(e) => A(e.target.checked)}
+                />{" "}
+                Send topic and sampled frames for free AI analysis
+              </label>
+              <button
+                disabled={!topic.trim() || !!((file || url) && !rights)}
+                onClick={() => run(start)}
+              >
+                Create storyboard →
+              </button>
+            </article>
+            <aside>
+              <small>PRODUCTION NOTES</small>
+              <h2>Three scenes, nine seconds</h2>
+              <p>
+                Inspect frames at 10%, 50% and 90% of the recording. Check
+                rights, attribution and permission to share material with AI
+                providers yourself.
+              </p>
+              <p>
+                AI drafts require configured free models. Review every claim
+                against the source. Silent exports stay on this device. Cloud
+                rendering uploads edited scenes.
+              </p>
+              <p>
+                Local history includes saved edits, frames and exports. Use a
+                trusted browser profile.
+              </p>
+            </aside>
+          </section>
+        ) : (
+          scene && (
+            <>
+              <section>
+                <article>
+                  <small>02 / STORYBOARD</small>
+                  <h2>{project.topic}</h2>
+                  <p>
+                    {project.source} · {project.rights}
+                  </p>
+                  {project.scenes.map((s, i) => (
+                    <button
+                      className={i === index ? "" : "quiet"}
+                      key={i}
+                      onClick={() => I(i)}
+                    >
+                      0{i + 1}
+                    </button>
+                  ))}
+                  <p>
+                    {scene.origin}{" "}
+                    {scene.frame && " · " + scene.time.toFixed(2) + " s"}
+                  </p>
+                  {(["caption", "description", "narration"] as const).map(
+                    (k) => (
+                      <label key={k}>
+                        {
+                          {
+                            caption: "Caption",
+                            description: "Visual description",
+                            narration: "Narration · aim for 6–8 words",
+                          }[k]
+                        }
+                        <textarea
+                          maxLength={240}
+                          value={scene[k]}
+                          onChange={(e) => edit({ [k]: e.target.value })}
+                        />
+                      </label>
+                    ),
+                  )}
+                  {scene.change && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!scene.highlight}
+                        onChange={(e) => edit({ highlight: e.target.checked })}
+                      />{" "}
+                      Mark largest pixel change since previous sample
+                    </label>
+                  )}
+                  {scene.frame && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={scene.split}
+                        onChange={(e) => edit({ split: e.target.checked })}
+                      />{" "}
+                      Split screen with sequence diagram
+                    </label>
+                  )}
+                  <button onClick={() => run(() => save(project))}>Save</button>
+                  <button
+                    className="quiet"
+                    onClick={() =>
+                      run(async () => {
+                        if (
+                          !confirm(
+                            "Send this topic and selected frame to FreeLLM and replace this scene’s text?",
+                          )
+                        )
+                          return;
+                        const result = await draft(project.topic, [scene]);
+                        edit({
+                          ...result[scene.frame ? 0 : index],
+                          origin: "AI interpretation · unverified",
+                        });
+                      })
+                    }
+                  >
+                    Regenerate scene
+                  </button>
+                </article>
+                <aside>
+                  <small>03 / PREVIEW</small>
+                  <select
+                    aria-label="Format"
+                    value={project.format}
+                    onChange={(e) =>
+                      P({
+                        ...project,
+                        film: undefined,
+                        remote: undefined,
+                        format: e.target.value as Project["format"],
+                      })
+                    }
+                  >
+                    {Object.keys(sizes).map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                  <canvas ref={canvas} />
+                  <button
+                    onClick={() =>
+                      run(async () => {
+                        const film = await render(
+                          canvas.current!,
+                          project.scenes,
+                          project.format,
+                          (n) => M("Rendering " + n + "%"),
+                        );
+                        const next = { ...project, film, remote: undefined };
+                        P(next);
+                        await save(next);
+                        M("MP4 ready · saved locally");
+                      })
+                    }
+                  >
+                    Render silent MP4
+                  </button>
+                  {video && (
+                    <>
+                      <video controls src={video} />
+                      <a href={video} download="explainer.mp4">
+                        Download MP4 ↓
+                      </a>
+                    </>
+                  )}
+                  {project.rights && !project.rights.startsWith("I own") && (
+                    <>
+                      <label>
+                        Source URL
+                        <input
+                          value={project.sourceUrl || ""}
+                          onChange={(e) =>
+                            P({
+                              ...project,
+                              sourceUrl: e.target.value,
+                              remote: undefined,
+                              film: undefined,
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        License or permission URL
+                        <input
+                          value={project.licenseUrl || ""}
+                          onChange={(e) =>
+                            P({
+                              ...project,
+                              licenseUrl: e.target.value,
+                              remote: undefined,
+                              film: undefined,
+                            })
+                          }
+                        />
+                      </label>
+                    </>
+                  )}
+                  <p>
+                    Cloud export saves a new version with Kokoro voice and
+                    subtitles. Review timing and rights before sharing.
+                  </p>
+                  <button
+                    onClick={() =>
+                      run(async () => {
+                        const result = await narrate(
+                          project,
+                          owner,
+                          canvas.current!,
+                          project.sourceUrl || "",
+                          project.licenseUrl || "",
+                          M,
+                        );
+                        if (!result) return;
+                        const next = { ...project, ...result };
+                        P(next);
+                        await save(next);
+                        M(
+                          "Narrated MP4 saved. Review playback before uploading.",
+                        );
+                      })
+                    }
+                  >
+                    Render with narration
+                  </button>
+                  {project.remote && video && (
+                    <div>
+                      <label>
+                        LinkedIn caption
+                        <textarea
+                          disabled={!!project.remote.publicationId}
+                          maxLength={3000}
+                          value={project.remote.caption ?? project.post ?? ""}
+                          onChange={(e) =>
+                            P({ ...project, post: e.target.value })
+                          }
+                        />
+                      </label>
+                      <button
+                        disabled={project.remote.published}
+                        onClick={() =>
+                          run(async () => {
+                            const remote = await linkedin(
+                              project.remote!,
+                              project.post || "",
+                            );
+                            if (!remote) return;
+                            const next = { ...project, remote };
+                            P(next);
+                            await save(next);
+                            M(
+                              remote.published
+                                ? "Published on LinkedIn."
+                                : "Uploaded. Wait for LinkedIn processing before publishing.",
+                            );
+                          })
+                        }
+                      >
+                        {project.remote.published
+                          ? "Published"
+                          : project.remote.publicationId
+                            ? "Publish publicly on LinkedIn"
+                            : "Upload to LinkedIn"}
+                      </button>
+                    </div>
+                  )}
+                </aside>
+              </section>
+            </>
+          )
+        )}
+      </fieldset>
+      <footer role="status">{message}</footer>
+    </main>
+  );
+}

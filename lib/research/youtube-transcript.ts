@@ -227,7 +227,7 @@ async function fetchProviderTranscript(videoId: string, fetchSource: typeof publ
   return { status: "processing", method: "asr", confidence: "medium", jobId, error: "Transcript is still processing. Retry source verification to retrieve the completed transcript." };
 }
 
-export async function getYouTubeTranscript(videoUrl: string, html: string, fetchSource = publicFetch): Promise<YouTubeTranscriptResult> {
+export async function getYouTubeTranscript(videoUrl: string, html: string, fetchSource = publicFetch, options: { allowProviderFallback?: boolean } = {}): Promise<YouTubeTranscriptResult> {
   const videoId = extractYouTubeVideoId(videoUrl);
   if (!videoId) {
     return { status: "failed", method: "none", confidence: "low", error: "Unable to identify the YouTube video." };
@@ -250,12 +250,16 @@ export async function getYouTubeTranscript(videoUrl: string, html: string, fetch
     }
   }
 
-  const providerResult = await fetchProviderTranscript(videoId, fetchSource);
-  if (providerResult) return providerResult;
+  if (options.allowProviderFallback !== false) {
+    const providerResult = await fetchProviderTranscript(videoId, fetchSource);
+    if (providerResult) return providerResult;
+  }
 
   return {
     status: "unavailable", method: "none", confidence: "low",
-    error: process.env.YOUTUBE_TRANSCRIPT_API_KEY?.trim()
+    error: options.allowProviderFallback === false
+      ? "No usable public caption track is available. A paid transcript provider was not called."
+      : process.env.YOUTUBE_TRANSCRIPT_API_KEY?.trim()
       ? "YouTube captions were unavailable and the transcript provider did not return a transcript."
       : "YouTube captions were unavailable and YOUTUBE_TRANSCRIPT_API_KEY is not configured. Metadata and description can still be used.",
   };
