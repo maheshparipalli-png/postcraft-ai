@@ -264,6 +264,43 @@ export default function IdeasPage() {
       setMessage(error instanceof Error ? error.message : "Could not prepare this idea. Your Idea Radar item is unchanged.");
     } finally { setBusy(""); }
   }
+
+  async function openInContentStudio(idea: Idea) {
+    setBusy(idea.id + ":studio");
+    setMessage("");
+    try {
+      const summary = [
+        idea.description,
+        idea.why_interesting ? `Why interesting: ${idea.why_interesting}` : "",
+        idea.insight ? `Underlying insight: ${idea.insight}` : "",
+        userPerspective[idea.id] ? `Author perspective: ${userPerspective[idea.id]}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+      const response = await fetch("/api/studio/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: idea.title,
+          topic: idea.category,
+          sourceKind: "idea_radar",
+          sourceIdeaId: idea.id,
+          sourceUrl: idea.source_url,
+          summary,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.project?.id) {
+        throw new Error(data?.error || "Could not send this idea to Content Studio.");
+      }
+      router.push(`/studio/${data.project.id}`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not send this idea to Content Studio.");
+    } finally {
+      setBusy("");
+    }
+  }
   const formatDate = (value: string | null) => value
     ? new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value)) : "";
 
@@ -448,6 +485,10 @@ export default function IdeasPage() {
                   <button type="button" disabled={Boolean(busy)} onClick={() => void openInPostCard(idea)}
                     className="rounded-full bg-[#175c49] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#124737] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#175c49] disabled:cursor-not-allowed disabled:opacity-60">
                     {busy === idea.id + ":post" ? "Preparing LinkedIn post…" : "Send to PostCard"}
+                  </button>
+                  <button type="button" disabled={Boolean(busy)} onClick={() => void openInContentStudio(idea)}
+                    className="rounded-full bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-60">
+                    {busy === idea.id + ":studio" ? "Opening Studio…" : "Send to Content Studio"}
                   </button>
                   <button type="button" disabled={Boolean(busy)} onClick={() => void openInPostCard(idea, true)}
                     className="rounded-full border border-[#175c49] px-3 py-2 text-xs font-medium text-[#175c49] hover:bg-[#eef5f0]">

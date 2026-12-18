@@ -1,7 +1,7 @@
 # Implementation Progress
 
 **Last Updated:** 18 December 2026  
-**Current Phase:** Stage 2 Complete, Applied to DB (`zbrooqkufiaqoqtrdqrz`), & Ready to Commit (`feat/postcraft-studio-stage1`)
+**Current Phase:** Stage 3 Complete, Applied to DB (`zbrooqkufiaqoqtrdqrz`), & Ready to Commit (`feat/postcraft-studio-stage1`)
 
 ---
 
@@ -11,8 +11,8 @@
 |---|---|---|---|
 | **Stage 0** | Complete Read-Only Audit | **Completed** | Verified local repos (`postcraft-ai`, `freellmapi`), GitHub/Vercel prod (`8cab5c2` vs `0fbd586`), DNS, tests, lint, tsc; delivered 13 audit & architecture docs in `docs/`. |
 | **Stage 1** | Safe Branch Reconciliation, Security/Bug Hotfixes & Schema Drift Migrations | **Completed (`9c4acb1` + DB Migrated)** | Reconciled `0fbd586` WIP into `feat/postcraft-studio-stage1`, applied Stage 1 security & bug fixes, committed (`9c4acb1`), and applied/verified `20261211133747` & `20261218090000` on `zbrooqkufiaqoqtrdqrz`. Original `postcraft-ai` untouched. |
-| **Stage 2** | Unified Studio Foundation | **Completed (DB Migrated & Ready for Commit)** | Unified 6-pillar + Admin navigation (`HOME/DISCOVER/CREATE/ENGAGE/PUBLISH/ANALYSE/ADMIN`), Studio Home `/home`, Unified Studio `/studio`, Brand & Voice `/settings/brand`, `/publish`, `/analyse`, `/discover/inspiration`, AI orchestrator + `/admin/usage`, applied/verified `20261218103000` on `zbrooqkufiaqoqtrdqrz`, and passed `npm test` (`363/363`), `tsc`, `lint`, and `build`. |
-| **Stage 3** | Discovery & Inspiration | **Pending Approval** | Manual LinkedIn import, Inspiration Library, Idea Radar & Trend integration. |
+| **Stage 2** | Unified Studio Foundation | **Completed (`94fc5ab` + DB Migrated)** | Unified 6-pillar + Admin navigation (`HOME/DISCOVER/CREATE/ENGAGE/PUBLISH/ANALYSE/ADMIN`), Studio Home `/home`, Unified Studio `/studio`, Brand & Voice `/settings/brand`, `/publish`, `/analyse`, `/discover/inspiration`, AI orchestrator + `/admin/usage`, applied/verified `20261218103000` on `zbrooqkufiaqoqtrdqrz`, and committed (`94fc5ab`). |
+| **Stage 3** | Discovery & Inspiration | **Completed (DB Migrated & Ready for Commit)** | Shared Content Intelligence Engine (`/api/studio/projects/[id]/analyze`), Manual LinkedIn Inspiration Engine (`/discover/inspiration`, OCR + magic-byte upload + PDF extraction + AI structure analysis + non-plagiarizing Studio launch), Idea Radar "Send to Content Studio" (`/ideas`), applied/verified `20261218120000` on `zbrooqkufiaqoqtrdqrz`, and passed `npm test` (`368/368`), `tsc`, `lint`, and `build`. |
 | **Stage 4** | Multi-Format Content Creation | **Pending Approval** | Writer, PostCard V2, Carousel Ideas/PDF, Infographics, Docs, Polls. |
 | **Stage 5** | Story Studio & Video Worker | **Pending Approval** | OCI VM capacity check, TTS evaluation (Piper/Kokoro), isolated FFmpeg worker. |
 | **Stage 6** | Publishing & Engagement | **Pending Approval** | Unified LinkedIn Text/Image/PDF/Video publish, Content Calendar, CommentCraft V2. |
@@ -95,4 +95,30 @@
 - `npm run lint`: **Passed** — exited `0` (`0` errors, `22` pre-existing warnings).
 - `npm run build`: **Passed** — exit `0` (`next build` compiled and generated all Stage 2 routes).
 - Live DB verification (`zbrooqkufiaqoqtrdqrz` `--read-only`): Verified all 8 Stage 2 tables (`rls=true`), private bucket `postcraft-studio-private` (`public=false`, 50 MB limit), and `schema_migrations` record `20261218103000`.
+- Committed locally as `94fc5ab`; remote git push and live Vercel deploy: **Not run** (require explicit user approval).
+
+---
+
+## Stage 3 Execution Log (18 December 2026)
+
+### 1. Stage 3 Inspiration Schema (Applied & Verified on `zbrooqkufiaqoqtrdqrz`)
+- Authored and applied `supabase/migrations/20261218120000_inspiration_and_intelligence.sql` adding `public.inspiration_items` with RLS (`(select auth.uid()) = user_id`), private storage owner-prefix check (`postcraft-studio-private`), and GIN tag index.
+- Recorded `20261218120000` (`inspiration_and_intelligence`) in `supabase_migrations.schema_migrations` and verified table, RLS, policies, and indexes via `--read-only`.
+
+### 2. Shared Content Intelligence Engine
+- Added `lib/studio/intelligence/domain.ts`, `lib/studio/intelligence/analyze-project.ts`, and `app/api/studio/projects/[id]/analyze/route.ts` (`POST` analyze + optional source URL verification via `verifySourceUrl()`, skipping LinkedIn URLs; `PATCH` approve selected angle & formats).
+- Distinguishes `verified_fact`, `source_opinion`, `user_perspective`, `hypothesis`, and `unknown_gap` while injecting Brand & Voice profile rules and never fabricating stats, quotes, or anecdotes.
+- Wired Content Intelligence UI directly into `app/studio/studio-client.tsx`.
+
+### 3. Manual LinkedIn Inspiration Engine & Idea Radar Integration
+- Added `lib/studio/inspiration/domain.ts`, `lib/studio/inspiration/store.ts`, `app/api/studio/inspiration/{route.ts,[id]/route.ts,[id]/analyze/route.ts,[id]/apply/route.ts}`, and `app/discover/inspiration/inspiration-client.tsx`.
+- Supports manual URL metadata, pasted text, client-side Tesseract screenshot/image OCR + private upload, and server-side magic-byte validated PDF upload + `zlib` text stream extraction.
+- Added `"Send to Content Studio"` directly alongside `"Send to PostCard"` in `app/ideas/page.tsx`.
+
+### 4. Verification Results (`C:\Users\mahes\Documents\postcraft-studio`)
+- `npm test`: **Passed** — `368/368` tests passed (`0` failed, `0` skipped), including `lib/studio/intelligence/intelligence.test.mjs`.
+- `npx next typegen ; npx tsc --noEmit`: **Passed** — exited `0`.
+- `npm run lint`: **Passed** — exited `0` (`0` errors, `22` pre-existing warnings).
+- `npm run build`: **Passed** — exit `0` (`next build` compiled and generated all Stage 3 routes).
+- Live DB verification (`zbrooqkufiaqoqtrdqrz` `--read-only`): Verified `inspiration_items` (`rls=true`), `(select auth.uid()) = user_id` policy, indexes, and `schema_migrations` record `20261218120000`.
 - Remote git push and live Vercel deploy: **Not run** (require explicit user approval).
