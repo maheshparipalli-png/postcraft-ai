@@ -10,7 +10,19 @@ type CardInput = {
   template: string; background: string; format: CardFormat; name: string; handle: string;
   headline: string; body: string; closing: string; source: string; photo: string | null;
   label?: string;
-  visualStyle?: "news" | "insights" | "data" | "trend" | "perspective" | "headline";
+  visualStyle?:
+    | "news"
+    | "insights"
+    | "data"
+    | "trend"
+    | "perspective"
+    | "headline"
+    | "infographic"
+    | "stat"
+    | "comparison"
+    | "timeline"
+    | "process"
+    | "before_after";
 };
 
 const escapeXml = (text: string) => text.replace(/[&<>"']/g, c => ({
@@ -122,9 +134,11 @@ export function buildCardSvg(input: CardInput, measure: Measure = estimate) {
     const shown = points.slice(0, multiple ? 3 : 1);
     clipped ||= shown.length < points.length;
     const pointBudget = (available - Math.max(0, shown.length - 1)*12) / Math.max(1, shown.length);
-    const numbered = input.visualStyle === "insights";
+    const numbered = ["insights", "timeline", "process", "infographic"].includes(input.visualStyle || "");
     const markerWidth = multiple ? numbered ? 64 : 32 : 0;
-    const pointWeight = (index: number) => input.visualStyle === "data" && index === 0 ? 700 : 400;
+    const isStat = input.visualStyle === "data" || input.visualStyle === "stat";
+    const isComparison = input.visualStyle === "comparison" || input.visualStyle === "before_after";
+    const pointWeight = (index: number) => (isStat && index === 0) || (isComparison && index === 1) ? 700 : 400;
     const pointFits = shown.map((point, index) => {
       const w = detailWidth - markerWidth;
       for (let size = bodySize; size >= minSize; size--) {
@@ -140,16 +154,28 @@ export function buildCardSvg(input: CardInput, measure: Measure = estimate) {
     bodyMarkup = draw(titleFit, pad, contentTop, 700);
     for (const [index, item] of pointFits.entries()) {
       const markerY = cursor + item.size*.70;
+      const itemHeight = blockHeight(item);
+      if (isComparison && multiple) {
+        const isAfter = input.visualStyle === "before_after" && index > 0;
+        bodyMarkup += `<rect x="${detailX - 10}" y="${cursor - 6}" width="${detailWidth + 16}" height="${itemHeight + 10}" rx="12" fill="${isAfter || index % 2 === 1 ? accent : muted}" opacity="${isAfter ? ".16" : ".09"}"/>`;
+      }
       if (multiple) {
-        if (numbered) bodyMarkup += text(String(index+1).padStart(2,"0"), detailX, markerY + 4, 19, 700, muted);
+        if (input.visualStyle === "timeline" || input.visualStyle === "infographic") {
+          if (index < pointFits.length - 1) {
+            bodyMarkup += `<line x1="${detailX + 16}" y1="${markerY + 14}" x2="${detailX + 16}" y2="${cursor + itemHeight + 12 + extraGap}" stroke="${accent}" stroke-width="3" opacity=".35"/>`;
+          }
+          bodyMarkup += `<circle cx="${detailX + 16}" cy="${markerY - 2}" r="16" fill="${accent}"/>${text(String(index + 1), detailX + 16, markerY + 5, 16, 700, base, "middle")}`;
+        } else if (input.visualStyle === "process") {
+          bodyMarkup += `<rect x="${detailX}" y="${markerY - 17}" width="44" height="28" rx="14" fill="${accent}"/>${text(String(index + 1).padStart(2, "0"), detailX + 22, markerY + 3, 15, 700, base, "middle")}`;
+        } else if (numbered) bodyMarkup += text(String(index+1).padStart(2,"0"), detailX, markerY + 4, 19, 700, muted);
         else if (input.visualStyle === "news") bodyMarkup += `<rect x="${detailX}" y="${markerY-3}" width="13" height="6" rx="2" fill="${accent}"/>`;
         else if (input.visualStyle === "trend") bodyMarkup += `<path d="M${detailX} ${markerY+6}l7 -9 6 4 8 -10" stroke="${accent}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
         else if (input.visualStyle === "perspective") bodyMarkup += `<rect x="${detailX}" y="${cursor+2}" height="${item.size}" width="5" rx="2" fill="${accent}"/>`;
-        else if (input.visualStyle === "data" && index === 0) bodyMarkup += `<rect x="${detailX-12}" y="${cursor-7}" width="${detailWidth+12}" height="${blockHeight(item)+12}" rx="8" fill="${accent}" opacity=".13"/>`;
+        else if (isStat && index === 0) bodyMarkup += `<rect x="${detailX-12}" y="${cursor-7}" width="${detailWidth+12}" height="${itemHeight+12}" rx="8" fill="${accent}" opacity=".13"/>`;
         else bodyMarkup += `<circle cx="${detailX + 7}" cy="${markerY}" r="5" fill="${accent}"/>`;
       }
       bodyMarkup += draw(item, detailX + markerWidth, cursor, pointWeight(index));
-      cursor += blockHeight(item) + 12 + extraGap;
+      cursor += itemHeight + 12 + extraGap;
     }
     if (closingFit.lines.length) {
       const closingTop = Math.min(bottom - blockHeight(closingFit), cursor + 20 + extraGap);
@@ -157,6 +183,15 @@ export function buildCardSvg(input: CardInput, measure: Measure = estimate) {
     }
   }
   const labels: Record<string, string> = { quote: "QUOTE", story: "A SHORT STORY", success: "A SUCCESS STORY", person: "PERSON OF THE DAY", history: "A MOMENT IN HISTORY", thought: "THOUGHT EXPERIMENT" };
+  const styleLabels: Record<string, string> = {
+    infographic: "INFOGRAPHIC",
+    stat: "KEY METRIC",
+    comparison: "COMPARISON",
+    timeline: "TIMELINE",
+    process: "PROCESS FRAMEWORK",
+    before_after: "BEFORE & AFTER",
+  };
+  const resolvedLabel = input.label || (input.visualStyle && styleLabels[input.visualStyle]) || labels[input.template] || "POSTCARD";
   // Keep the established background personalities while using subtle motifs so
   // text remains legible over the entire canvas, not only in one quadrant.
   const motifs: Record<string, string> = {
@@ -173,7 +208,7 @@ export function buildCardSvg(input: CardInput, measure: Measure = estimate) {
     <circle cx="${width}" cy="0" r="${landscape ? 240 : 370}" fill="${accent}" opacity=".08"/>
     <g transform="scale(${width/1080} ${height/1080})">${decoration}</g>
     <rect x="${pad}" y="${landscape ? 126 : 188}" width="58" height="5" rx="2" fill="${accent}"/>
-    ${text(input.label || labels[input.template] || "POSTCARD", pad + 76, landscape ? 135 : 198, landscape ? 17 : 20, 700, muted)}
+    ${text(resolvedLabel, pad + 76, landscape ? 135 : 198, landscape ? 17 : 20, 700, muted)}
     ${avatar}${draw(name, headerX, headerY + 2, 700)}${draw(handle, headerX, headerY + name.size + 12, 400, muted)}
     ${bodyMarkup}
     <line x1="${pad}" y1="${footerY - 28}" x2="${width-pad}" y2="${footerY - 28}" stroke="${accent}" opacity=".4"/>

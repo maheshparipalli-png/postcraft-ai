@@ -10,6 +10,7 @@ import {
   type StudioProjectStatus,
 } from "@/lib/studio/projects-domain";
 import type { AnalyzedClaim, EditorialAngleOption } from "@/lib/studio/intelligence/domain";
+import DeliverablesWorkbench from "./deliverables-workbench";
 
 type ProjectSummary = {
   id: string;
@@ -463,38 +464,12 @@ export default function StudioClient({ initialProjectId }: { initialProjectId: s
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-neutral-300 bg-white p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-serif text-xl font-semibold text-neutral-950">3. Multi-Format Production Matrix</h2>
-                  <span className="text-xs text-neutral-500">Launch active tools directly or queue Stage 4 formats</span>
-                </div>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  {DELIVERABLE_FORMAT_METADATA.map((item) => {
-                    const prioritized = selectedFormats.includes(item.format);
-                    return (
-                      <div key={item.format} className={prioritized ? "flex flex-col justify-between rounded-xl border-2 border-neutral-900 bg-[#faf9f6] p-4" : "flex flex-col justify-between rounded-xl border border-neutral-200 bg-[#faf9f6] p-4"}>
-                        <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-semibold text-neutral-950">{item.label}</span>
-                            <span className={item.availableNow ? "rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800" : "rounded-full bg-neutral-200 px-2 py-0.5 text-[10px] font-semibold text-neutral-600"}>
-                              {prioritized ? `${item.stageTag} · Selected` : item.stageTag}
-                            </span>
-                          </div>
-                          <p className="mt-1 text-xs text-neutral-600">{item.shortDescription}</p>
-                        </div>
-                        <div className="mt-3">
-                          <Link
-                            href={item.launchHref}
-                            className="inline-block rounded-full border border-neutral-300 bg-white px-3.5 py-1.5 text-xs font-medium text-neutral-800 hover:border-neutral-900"
-                          >
-                            {item.availableNow ? `Open ${item.label} →` : `Preview Workspace (${item.stageTag})`}
-                          </Link>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <DeliverablesWorkbench
+                projectId={selectedProject.id}
+                projectTitle={selectedProject.title}
+                sourceUrl={selectedProject.sources[0]?.url ?? null}
+                selectedFormats={selectedFormats}
+              />
             </>
           ) : (
             <div className="rounded-2xl border border-neutral-300 bg-white p-6">

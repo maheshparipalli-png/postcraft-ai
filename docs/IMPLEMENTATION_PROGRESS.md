@@ -1,7 +1,7 @@
 # Implementation Progress
 
 **Last Updated:** 18 December 2026  
-**Current Phase:** Stage 3 Complete, Applied to DB (`zbrooqkufiaqoqtrdqrz`), & Ready to Commit (`feat/postcraft-studio-stage1`)
+**Current Phase:** Stage 4 Complete in Isolated Worktree (`feat/postcraft-studio-stage1`, uncommitted over Stage 3 `cf8639d`) — **Awaiting Approval to Commit / Start Stage 5**
 
 ---
 
@@ -12,8 +12,8 @@
 | **Stage 0** | Complete Read-Only Audit | **Completed** | Verified local repos (`postcraft-ai`, `freellmapi`), GitHub/Vercel prod (`8cab5c2` vs `0fbd586`), DNS, tests, lint, tsc; delivered 13 audit & architecture docs in `docs/`. |
 | **Stage 1** | Safe Branch Reconciliation, Security/Bug Hotfixes & Schema Drift Migrations | **Completed (`9c4acb1` + DB Migrated)** | Reconciled `0fbd586` WIP into `feat/postcraft-studio-stage1`, applied Stage 1 security & bug fixes, committed (`9c4acb1`), and applied/verified `20261211133747` & `20261218090000` on `zbrooqkufiaqoqtrdqrz`. Original `postcraft-ai` untouched. |
 | **Stage 2** | Unified Studio Foundation | **Completed (`94fc5ab` + DB Migrated)** | Unified 6-pillar + Admin navigation (`HOME/DISCOVER/CREATE/ENGAGE/PUBLISH/ANALYSE/ADMIN`), Studio Home `/home`, Unified Studio `/studio`, Brand & Voice `/settings/brand`, `/publish`, `/analyse`, `/discover/inspiration`, AI orchestrator + `/admin/usage`, applied/verified `20261218103000` on `zbrooqkufiaqoqtrdqrz`, and committed (`94fc5ab`). |
-| **Stage 3** | Discovery & Inspiration | **Completed (DB Migrated & Ready for Commit)** | Shared Content Intelligence Engine (`/api/studio/projects/[id]/analyze`), Manual LinkedIn Inspiration Engine (`/discover/inspiration`, OCR + magic-byte upload + PDF extraction + AI structure analysis + non-plagiarizing Studio launch), Idea Radar "Send to Content Studio" (`/ideas`), applied/verified `20261218120000` on `zbrooqkufiaqoqtrdqrz`, and passed `npm test` (`368/368`), `tsc`, `lint`, and `build`. |
-| **Stage 4** | Multi-Format Content Creation | **Pending Approval** | Writer, PostCard V2, Carousel Ideas/PDF, Infographics, Docs, Polls. |
+| **Stage 3** | Discovery & Inspiration | **Completed (`cf8639d` + DB Migrated)** | Shared Content Intelligence Engine (`/api/studio/projects/[id]/analyze`), Manual LinkedIn Inspiration Engine (`/discover/inspiration`, OCR + magic-byte upload + PDF extraction + AI structure analysis + non-plagiarizing Studio launch), Idea Radar "Send to Content Studio" (`/ideas`), applied/verified `20261218120000` on `zbrooqkufiaqoqtrdqrz`, and committed (`cf8639d`). |
+| **Stage 4** | Multi-Format Content Creation | **Completed (Local Worktree Verified — Commit Pending Approval)** | Expanded `card-layout.ts` (`infographic`, `stat`, `comparison`, `timeline`, `process`, `before_after`), multi-format deliverables generator & immutable `content_revisions` store/APIs, in-Studio tabbed workbench (`deliverables-workbench.tsx`) with live SVG & PDF export + PostCard/Carousel handoff, and passed `npm test` (`371/371`), `tsc`, `lint`, and `build`. |
 | **Stage 5** | Story Studio & Video Worker | **Pending Approval** | OCI VM capacity check, TTS evaluation (Piper/Kokoro), isolated FFmpeg worker. |
 | **Stage 6** | Publishing & Engagement | **Pending Approval** | Unified LinkedIn Text/Image/PDF/Video publish, Content Calendar, CommentCraft V2. |
 | **Stage 7** | Analytics | **Pending Approval** | Performance dashboard & future content recommendations. |
@@ -121,4 +121,27 @@
 - `npm run lint`: **Passed** — exited `0` (`0` errors, `22` pre-existing warnings).
 - `npm run build`: **Passed** — exit `0` (`next build` compiled and generated all Stage 3 routes).
 - Live DB verification (`zbrooqkufiaqoqtrdqrz` `--read-only`): Verified `inspiration_items` (`rls=true`), `(select auth.uid()) = user_id` policy, indexes, and `schema_migrations` record `20261218120000`.
-- Remote git push and live Vercel deploy: **Not run** (require explicit user approval).
+- Committed locally as `cf8639d`; remote git push and live Vercel deploy: **Not run** (require explicit user approval).
+
+---
+
+## Stage 4 Execution Log (18 December 2026)
+
+### 1. Visual Production Engine Expansion (`lib/postcard/card-layout.ts`)
+- Preserved all existing templates (`quote`, `story`, `success`, etc.) and styles while adding `infographic`, `stat`, `comparison`, `timeline`, `process`, and `before_after` layouts within the exact overflow-safe `fitCardText` bounds.
+- Expanded `lib/postcard/card-layout.test.mjs` to rasterize and verify dimensions across all 6 new styles via `sharp`.
+
+### 2. Multi-Format Creation Domain, Immutable Revisions & APIs
+- Added `lib/studio/creation/domain.ts`, `lib/studio/creation/store.ts`, `lib/studio/creation/creation.test.mjs`, and API routes `app/api/studio/projects/[id]/deliverables/{route.ts,[deliverableId]/route.ts}`.
+- Supports unified single or batch generation across `text`, `poster`, `infographic`, `carousel`, `presentation`, `article`, `newsletter`, `guide`, `poll`, `discussion`, and `video`, storing every generation, manual edit, approval, or restore as an immutable `content_revisions` record.
+
+### 3. Unified Multi-Format Studio Workbench (`app/studio/deliverables-workbench.tsx`)
+- Replaced the placeholder matrix in `app/studio/studio-client.tsx` with an interactive workbench featuring inline editors for all 11 formats, live PostCard V2 SVG preview, live Carousel Slide SVG preview + one-click LinkedIn PDF export (`renderCarouselPdf`), `.md`/clipboard export, PostCard/Carousel Studio handoffs, and immutable revision restore.
+- Updated `lib/studio/projects-domain.ts` format readiness metadata.
+
+### 4. Verification Results (`C:\Users\mahes\Documents\postcraft-studio`)
+- `npm test`: **Passed** — `371/371` tests passed (`0` failed, `0` skipped), including expanded `card-layout.test.mjs` and `creation.test.mjs`.
+- `npx next typegen ; npx tsc --noEmit`: **Passed** — exited `0`.
+- `npm run lint`: **Passed** — exited `0` (`0` errors, `22` pre-existing warnings).
+- `npm run build`: **Passed** — exit `0` (`next build` compiled all Stage 4 pages and APIs).
+- Stage 4 git commit/push and live deploy: **Not run** (require explicit user approval).

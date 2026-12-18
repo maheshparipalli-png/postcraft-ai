@@ -48,13 +48,13 @@ export const DELIVERABLE_FORMAT_METADATA: DeliverableFormatMeta[] = [
   { format: "poster", label: "PostCard Poster", shortDescription: "Branded single-frame quote, stat, or insight visual.", launchHref: "/postcard-v2", availableNow: true, stageTag: "Active" },
   { format: "carousel", label: "PDF Carousel", shortDescription: "Multi-slide deck exported as LinkedIn PDF.", launchHref: "/carousels", availableNow: true, stageTag: "Active" },
   { format: "video", label: "Story Video", shortDescription: "Scene-based script, narration & MP4 workflow.", launchHref: "/video", availableNow: true, stageTag: "Active" },
-  { format: "infographic", label: "Infographic", shortDescription: "Timelines, comparisons, and structured process visuals.", launchHref: "/postcard-v2", availableNow: false, stageTag: "Stage 4" },
-  { format: "article", label: "LinkedIn Article", shortDescription: "Long-form deep dive from your project evidence.", launchHref: "/studio", availableNow: false, stageTag: "Stage 4" },
-  { format: "newsletter", label: "Newsletter Issue", shortDescription: "Recurring edition synthesized from verified angles.", launchHref: "/studio", availableNow: false, stageTag: "Stage 4" },
-  { format: "presentation", label: "Presentation Deck", shortDescription: "Executive slide narrative built from approved strategy.", launchHref: "/carousels", availableNow: false, stageTag: "Stage 4" },
-  { format: "guide", label: "Playbook / Guide", shortDescription: "Actionable checklist or practical how-to PDF.", launchHref: "/studio", availableNow: false, stageTag: "Stage 4" },
-  { format: "poll", label: "Poll", shortDescription: "Focused audience question backed by editorial context.", launchHref: "/create", availableNow: false, stageTag: "Stage 4" },
-  { format: "discussion", label: "Discussion Starter", shortDescription: "Conversation prompt paired with comment angles.", launchHref: "/comment", availableNow: false, stageTag: "Stage 4" },
+  { format: "infographic", label: "Infographic", shortDescription: "Timelines, comparisons, and structured process visuals.", launchHref: "/studio", availableNow: true, stageTag: "Active" },
+  { format: "article", label: "LinkedIn Article", shortDescription: "Long-form deep dive from your project evidence.", launchHref: "/studio", availableNow: true, stageTag: "Active" },
+  { format: "newsletter", label: "Newsletter Issue", shortDescription: "Recurring edition synthesized from verified angles.", launchHref: "/studio", availableNow: true, stageTag: "Active" },
+  { format: "presentation", label: "Presentation Deck", shortDescription: "Executive slide narrative built from approved strategy.", launchHref: "/carousels", availableNow: true, stageTag: "Active" },
+  { format: "guide", label: "Playbook / Guide", shortDescription: "Actionable checklist or practical how-to guide.", launchHref: "/studio", availableNow: true, stageTag: "Active" },
+  { format: "poll", label: "Poll", shortDescription: "Focused audience question backed by editorial context.", launchHref: "/studio", availableNow: true, stageTag: "Active" },
+  { format: "discussion", label: "Discussion Starter", shortDescription: "Conversation prompt paired with follow-up questions.", launchHref: "/studio", availableNow: true, stageTag: "Active" },
 ];
 
 export type NormalizedProjectInput = {
