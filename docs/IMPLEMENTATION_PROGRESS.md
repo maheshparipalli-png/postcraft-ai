@@ -1,7 +1,7 @@
 # Implementation Progress
 
 **Last Updated:** 18 December 2026  
-**Current Phase:** Stage 5 Complete, Applied to DB (`zbrooqkufiaqoqtrdqrz`), & Ready to Commit (`feat/postcraft-studio-stage1`)
+**Current Phase:** Stage 6 Complete & Applied to DB (`zbrooqkufiaqoqtrdqrz`) — Starting Stage 7 Analytics
 
 ---
 
@@ -14,8 +14,8 @@
 | **Stage 2** | Unified Studio Foundation | **Completed (`94fc5ab` + DB Migrated)** | Unified 6-pillar + Admin navigation (`HOME/DISCOVER/CREATE/ENGAGE/PUBLISH/ANALYSE/ADMIN`), Studio Home `/home`, Unified Studio `/studio`, Brand & Voice `/settings/brand`, `/publish`, `/analyse`, `/discover/inspiration`, AI orchestrator + `/admin/usage`, applied/verified `20261218103000` on `zbrooqkufiaqoqtrdqrz`, and committed (`94fc5ab`). |
 | **Stage 3** | Discovery & Inspiration | **Completed (`cf8639d` + DB Migrated)** | Shared Content Intelligence Engine (`/api/studio/projects/[id]/analyze`), Manual LinkedIn Inspiration Engine (`/discover/inspiration`, OCR + magic-byte upload + PDF extraction + AI structure analysis + non-plagiarizing Studio launch), Idea Radar "Send to Content Studio" (`/ideas`), applied/verified `20261218120000` on `zbrooqkufiaqoqtrdqrz`, and committed (`cf8639d`). |
 | **Stage 4** | Multi-Format Content Creation | **Completed (`b9d2c32`)** | Expanded `card-layout.ts` (`infographic`, `stat`, `comparison`, `timeline`, `process`, `before_after`), multi-format deliverables generator & immutable `content_revisions` store/APIs, in-Studio tabbed workbench (`deliverables-workbench.tsx`) with live SVG & PDF export + PostCard/Carousel handoff, committed (`b9d2c32`). |
-| **Stage 5** | Story Studio & Video Worker | **Completed (DB Migrated & Ready for Commit)** | Authored & applied `20261218140000_story_studio_and_render_jobs.sql` (`render_jobs`, lease RPC, image/audio support), `story-engine.ts` + `tts-router.ts` (self-hosted + FreeLLMAPI + Kokoro), `worker-runner.ts` + `workers/video-render-worker.mjs` + `Dockerfile.render-worker`, `/api/video/{story,jobs,render,assets}`, upgraded `/video` & `/story-studio`, and passed `npm test` (`375/375`), `tsc`, `lint`, `build`, and local FFmpeg smoke render. |
-| **Stage 6** | Publishing & Engagement | **Pending Approval** | Unified LinkedIn Text/Image/PDF/Video publish, Content Calendar, CommentCraft V2. |
+| **Stage 5** | Story Studio & Video Worker | **Completed (`b0e4f88` + DB Migrated)** | Authored & applied `20261218140000_story_studio_and_render_jobs.sql`, `story-engine.ts` + `tts-router.ts`, `worker-runner.ts`, upgraded `/video` & `/story-studio`, committed (`b0e4f88`) and pushed Vercel Preview. |
+| **Stage 6** | Publishing & Engagement | **Completed (DB Migrated & Verified)** | Authored & applied `20261218160000_publishing_and_engagement.sql`, domain helpers (`publish/domain.ts`, `engage/domain.ts`), `/api/studio/{calendar,publish,engage}`, unified `/publish` Hub + Calendar & `/engage` Hub + CommentCraft V2, retired `/auto-publish` & `/auto-post`, passed `379/379` tests, `tsc`, `lint`, `build`. |
 | **Stage 7** | Analytics | **Pending Approval** | Performance dashboard & future content recommendations. |
 | **Stage 8** | Complete Testing & Release | **Pending Approval** | Full unit, RLS, worker, regression, and approval-gated E2E verification. |
 
@@ -170,3 +170,32 @@
 - `npm run build`: **Passed** — exit `0`.
 - Live DB verification (`zbrooqkufiaqoqtrdqrz` `--read-only`): Verified `render_jobs` (`rls=true`), `acquire_render_job_lease`, `video_projects` columns, `postcraft-videos` MIME types, and `schema_migrations` record `20261218140000`.
 - Stage 5 git push, OCI worker container deployment, and live TTS/LinkedIn video publish: **Not run** (require explicit user approval / OCI VM verification).
+
+---
+
+## Stage 6 Execution Log (18 December 2026)
+
+### 1. Stage 6 Additive Migration (Applied & Verified on `zbrooqkufiaqoqtrdqrz`)
+- Authored and applied `supabase/migrations/20261218160000_publishing_and_engagement.sql`:
+  - Added optional `deliverable_id uuid references public.content_deliverables(id) on delete set null` on `public.postcraft_publications`.
+  - Created `public.studio_calendar_items` (human-approved scheduling slots with statuses `planned | ready | approved | published | cancelled`, RLS `(select auth.uid()) = user_id`).
+  - Created `public.engagement_records` (LinkedIn discussion summaries, follow-up questions, AI reply suggestions, and curated `selected_comment`, RLS `(select auth.uid()) = user_id`).
+- Recorded `20261218160000` (`publishing_and_engagement`) in `supabase_migrations.schema_migrations` and verified tables, RLS policies, and `deliverable_id` column via `--read-only`.
+
+### 2. Domain Helpers, APIs & Redirects
+- Added `lib/studio/publish/domain.ts` (`STUDIO_CALENDAR_STATUSES`, `normalizeCalendarInput`, `groupCalendarByDate`, `buildDeliverablePublishSnapshot`) and `lib/studio/engage/domain.ts` (`buildDiscussionIntelligencePrompt`, `parseDiscussionIntelligence` with anti-fabrication guardrails).
+- Added Stage 6 unit tests in `lib/studio/publish/stage6.test.mjs` and updated `lib/studio/studio.test.mjs` and `package.json`.
+- Added Stage 6 API routes (all `getBillingAccess()` `401`/`402` protected):
+  - `app/api/studio/calendar/route.ts` (`GET`, `POST`, `PATCH`, `DELETE`)
+  - `app/api/studio/publish/route.ts` (`GET` unified queue/calendar/publications/drafts/video exports + LinkedIn session check; `POST` explicit human-confirmed LinkedIn publish for approved `text`/`discussion`/`poll` deliverables via `postcraft_publications` idempotent reservation + `content_deliverables.status = 'published'` + `idea_radar_user_actions = 'used'`)
+  - `app/api/studio/engage/route.ts` (`GET` engagement records, `POST` Discussion Intelligence generation via `getStudioAIProvider`, `PATCH` save manually selected comment draft — zero auto-commenting)
+- Built `app/publish/publish-hub-client.tsx` & `app/publish/page.tsx` (Publishing Queue, Human-Approved Content Calendar, History & Exports) and `app/engage/engage-hub-client.tsx` & `app/engage/page.tsx` (Discussion Intelligence + CommentCraft V2 handoff).
+- Updated `lib/studio/navigation.ts` (`Engage` -> `/engage` with `Engage Hub` + `CommentCraft`, `Publish` owning `/auto-post` & `/auto-publish`) and retired `app/auto-publish/page.tsx` & `app/auto-post/page.tsx` cleanly via server `redirect("/publish")`.
+
+### 3. Verification Results (`C:\Users\mahes\Documents\postcraft-studio`)
+- `npm test`: **Passed** — `379/379` tests passed (`0` failed, `0` skipped), including `lib/studio/publish/stage6.test.mjs` and updated `lib/studio/studio.test.mjs`.
+- `npx next typegen ; npx tsc --noEmit`: **Passed** — exited `0`.
+- `npm run lint`: **Passed** — exited `0` (`0` errors, `22` pre-existing warnings; zero warnings in Stage 6 files).
+- `npm run build`: **Passed** — Next.js `16.3.4` (Turbopack) production build compiled and generated `/publish`, `/engage`, `/auto-publish`, `/auto-post`, `/api/studio/calendar`, `/api/studio/publish`, and `/api/studio/engage`.
+- Live DB verification (`zbrooqkufiaqoqtrdqrz` `--read-only`): Verified `studio_calendar_items` & `engagement_records` (`rowsecurity = true`, user-scoped RLS policies), `postcraft_publications.deliverable_id`, and `schema_migrations` record `20261218160000`.
+- Live LinkedIn publish, remote git push, and Vercel deployment: **Not run** (awaiting explicit user approval).

@@ -61,17 +61,18 @@ export const STUDIO_SECTIONS: StudioSection[] = [
   {
     id: "engage",
     label: "Engage",
-    href: "/comment",
+    href: "/engage",
     ownedPrefixes: ["/comment", "/engage", "/commentcraft", "/commentcraft_old"],
     subLinks: [
-      { label: "CommentCraft", description: "Thoughtful LinkedIn comment drafting & review", href: "/comment" },
+      { label: "Engage Hub", description: "Discussion intelligence, follow-ups & reply drafts", href: "/engage", exact: true },
+      { label: "CommentCraft", description: "Thoughtful LinkedIn comment drafting & OCR queue", href: "/comment" },
     ],
   },
   {
     id: "publish",
     label: "Publish",
     href: "/publish",
-    ownedPrefixes: ["/publish", "/workspace", "/auto-publish"],
+    ownedPrefixes: ["/publish", "/workspace", "/auto-publish", "/auto-post"],
     subLinks: [
       { label: "Publish Hub", description: "LinkedIn queue, calendar & publication records", href: "/publish", exact: true },
       { label: "Drafts & Workspace", description: "Manage saved posts & PostCard drafts", href: "/workspace" },
