@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import {
   RENDER_PRESETS,
@@ -137,6 +137,26 @@ export default function VideoStudioClient() {
   const [queueBusy, setQueueBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const restoreFromServer = useRef(false);
+  const jobsRequest = useRef(0);
+
+  const refreshRenderJobs = useCallback(async (targetProjectId?: string | null) => {
+    const idToQuery = targetProjectId ?? projectId;
+    if (!idToQuery) return;
+    const requestId = ++jobsRequest.current;
+    try {
+      const res = await fetch(`/api/video/jobs?videoProjectId=${encodeURIComponent(idToQuery)}`, { cache: "no-store" });
+      const payload = (await res.json()) as { jobs?: RenderJobItem[]; error?: string };
+      if (!res.ok) throw new Error(payload.error || "Could not load render jobs.");
+      if (requestId === jobsRequest.current) setRenderJobs(Array.isArray(payload.jobs) ? payload.jobs : []);
+    } catch (error) {
+      if (requestId === jobsRequest.current) setNotice(error instanceof Error ? error.message : "Could not load render jobs.");
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    if (loaded && projectId) void refreshRenderJobs(projectId);
+  }, [loaded, projectId, refreshRenderJobs]);
 
   useEffect(() => {
     try {
@@ -159,12 +179,16 @@ export default function VideoStudioClient() {
           .catch(() => undefined);
       }
       const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved) {
+      const savedProjectId = window.localStorage.getItem(PROJECT_ID_KEY);
+      const requestedId = params.get("videoProjectId");
+      const explicitProjectId = requestedId && /^[0-9a-f-]{36}$/i.test(requestedId) ? requestedId : null;
+      restoreFromServer.current = Boolean(explicitProjectId && explicitProjectId !== savedProjectId);
+      if (saved && !restoreFromServer.current) {
         const parsed = JSON.parse(saved) as Draft;
         setDraft({ ...blankDraft, ...parsed, assets: (parsed.assets ?? []).map((asset) => ({ ...asset })) });
       }
-      const savedProjectId = window.localStorage.getItem(PROJECT_ID_KEY);
-      if (savedProjectId && /^[0-9a-f-]{36}$/i.test(savedProjectId)) setProjectId(savedProjectId);
+      const selectedProjectId = explicitProjectId ?? savedProjectId;
+      if (selectedProjectId && /^[0-9a-f-]{36}$/i.test(selectedProjectId)) setProjectId(selectedProjectId);
     } catch {
       setNotice("A saved local draft could not be read. You can continue with a new draft.");
     }
@@ -172,7 +196,7 @@ export default function VideoStudioClient() {
   }, []);
 
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || restoreFromServer.current) return;
     const clean = JSON.parse(JSON.stringify(draft, (key, value) => key === "previewUrl" || key === "file" ? undefined : value)) as Draft;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
@@ -182,25 +206,27 @@ export default function VideoStudioClient() {
   }, [draft, loaded]);
 
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || restoreFromServer.current) return;
     if (projectId) window.localStorage.setItem(PROJECT_ID_KEY, projectId);
     else window.localStorage.removeItem(PROJECT_ID_KEY);
   }, [projectId, loaded]);
 
   useEffect(() => {
     if (!loaded || !projectId) return;
-    const hadLocalDraft = Boolean(window.localStorage.getItem(STORAGE_KEY));
+    const hadLocalDraft = !restoreFromServer.current && Boolean(window.localStorage.getItem(STORAGE_KEY));
     let cancelled = false;
     void fetch(`/api/video/projects/${projectId}`, { cache: "no-store" }).then(async (response) => {
-      if (!response.ok) return null;
+      if (!response.ok) throw new Error("Could not load the saved video project.");
       return await response.json() as { project?: { title: string; topic: string; audience: string; aspect_ratio: Draft["format"]; script: string; scenes: Scene[]; source_records: Array<Record<string, unknown>> }; assets?: Array<{ id: string; kind: string; original_filename?: string; mime_type: string; size_bytes: number; source_url?: string; license_kind?: LicenseKind; license_url?: string; creator?: string; attribution?: string; rights_confirmed: boolean; signedUrl: string | null }>; publications?: Array<{ id: string; status: string; caption: string; linkedin_video_urn: string | null; linkedin_post_urn: string | null }> };
     }).then((result) => {
       if (cancelled || !result) return;
       const assets = result.assets ?? [];
+      restoreFromServer.current = false;
+      window.localStorage.setItem(PROJECT_ID_KEY, projectId);
       const uploads = assets.filter((asset) => asset.kind === "upload").map((asset): Asset => ({ id: id(), storedId: asset.id, name: asset.original_filename || "Uploaded video", mime: asset.mime_type, bytes: asset.size_bytes, license: asset.license_kind || "owned", sourceUrl: asset.source_url || "", licenseUrl: asset.license_url || "", creator: asset.creator || "", attribution: asset.attribution || "", rightsConfirmed: asset.rights_confirmed, previewUrl: asset.signedUrl || undefined }));
       setDraft((current) => {
         const mergedAssets = [...current.assets.filter((asset) => !asset.storedId), ...uploads].filter((asset, index, all) => !asset.storedId || all.findIndex((candidate) => candidate.storedId === asset.storedId) === index);
-        const youtubeRecord = result.project?.source_records.find((record) => record.type === "youtube-research");
+        const youtubeRecord = result.project?.source_records?.find((record) => record.type === "youtube-research");
         const youtubeResearch = youtubeRecord && typeof youtubeRecord.url === "string" ? youtubeRecord as unknown as YoutubeResearch : current.youtubeResearch;
         if (hadLocalDraft) return { ...current, assets: mergedAssets.length ? mergedAssets : current.assets, youtubeResearch };
         return result.project ? { ...current, title: result.project.title, topic: result.project.topic, audience: result.project.audience, format: result.project.aspect_ratio, script: result.project.script, scenes: result.project.scenes, assets: mergedAssets, youtubeResearch } : current;
@@ -213,7 +239,9 @@ export default function VideoStudioClient() {
         setLinkedinPublication({ id: publication.id, status: publication.status, caption: publication.caption, linkedinVideoUrn: publication.linkedin_video_urn, linkedinPostUrn: publication.linkedin_post_urn });
         setLinkedinCaption(publication.caption);
       }
-    }).catch(() => undefined);
+    }).catch((error: unknown) => {
+      if (!cancelled) setNotice(error instanceof Error ? error.message : "Could not load the saved video project.");
+    });
     return () => { cancelled = true; };
   }, [loaded, projectId]);
 
@@ -226,11 +254,15 @@ export default function VideoStudioClient() {
     setDraft((current) => ({ ...current, [key]: value }));
   }
   async function saveProject() {
+    if (restoreFromServer.current) throw new Error("Wait for the selected video project to load before saving.");
     const payload = { title: draft.title, topic: draft.topic, audience: draft.audience, aspectRatio: draft.format, script: draft.script, scenes: draft.scenes, sourceRecords: [...draft.assets.map(({ name, mime, bytes, license, sourceUrl, licenseUrl, creator, attribution, rightsConfirmed }) => ({ type: "upload", name, mime, bytes, license, sourceUrl, licenseUrl, creator, attribution, rightsConfirmed })), ...(draft.youtubeResearch ? [{ type: "youtube-research", ...draft.youtubeResearch }] : [])] };
     const response = await fetch(projectId ? `/api/video/projects/${projectId}` : "/api/video/projects", { method: projectId ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     const result = await response.json() as { project?: { id: string }; error?: string };
     if (!response.ok || !result.project) throw new Error(result.error || "Could not save project. Sign in and apply the Video Studio database migration.");
     setProjectId(result.project.id);
+    const url = new URL(window.location.href);
+    url.searchParams.set("videoProjectId", result.project.id);
+    window.history.replaceState(null, "", url);
     return result.project.id;
   }
   async function generateScene(scene: Scene) {
@@ -248,15 +280,6 @@ export default function VideoStudioClient() {
     } catch (error) { setNotice(error instanceof Error ? error.message : "Free scene generation failed. No paid fallback was attempted."); }
     finally { setBusyScene(null); }
   }
-  async function refreshRenderJobs(targetProjectId?: string | null) {
-    const idToQuery = targetProjectId ?? projectId;
-    if (!idToQuery) return;
-    const res = await fetch(`/api/video/jobs?videoProjectId=${encodeURIComponent(idToQuery)}`, { cache: "no-store" });
-    if (!res.ok) return;
-    const payload = (await res.json()) as { jobs?: RenderJobItem[] };
-    setRenderJobs(Array.isArray(payload.jobs) ? payload.jobs : []);
-  }
-
   async function queueBackgroundRender() {
     if (!draft.scenes.length) {
       setNotice("Build at least one scene before queueing a render.");
@@ -297,6 +320,34 @@ export default function VideoStudioClient() {
       body: JSON.stringify({ jobId, action }),
     });
     if (res.ok) await refreshRenderJobs();
+  }
+
+  function selectWorkerOutput(job: RenderJobItem) {
+    if (!job.output_asset_id || !job.outputSignedUrl) return;
+    if (renderAssetId !== job.output_asset_id) setLinkedinPublication(null);
+    setRenderAssetId(job.output_asset_id);
+    setGeneratedUrl(job.outputSignedUrl);
+    setNotice("Worker MP4 selected for preview, download and LinkedIn review.");
+  }
+
+  function startNewProject() {
+    if (!window.confirm("Start a new local draft? The current unsaved outline will be replaced. Projects and uploaded files already stored in PostCraft remain in your account.")) return;
+    restoreFromServer.current = false;
+    jobsRequest.current += 1;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("videoProjectId");
+    url.searchParams.delete("studioProjectId");
+    window.history.replaceState(null, "", url);
+    setDraft({ ...blankDraft, scenes: [], assets: [] });
+    setProjectId(null);
+    setStudioProjectId(null);
+    setGeneratedUrl(null);
+    setRenderAssetId(null);
+    setRenderJobs([]);
+    setLinkedinPublication(null);
+    setLinkedinHistory([]);
+    setLinkedinCaption("");
+    setNotice("New local draft started. Existing saved projects and files remain in your account.");
   }
 
   async function renderVideo() {
@@ -725,6 +776,7 @@ export default function VideoStudioClient() {
                         </div>
                         {job.error_message && <p className="mt-0.5 text-red-700">{job.error_message}</p>}
                         {job.outputSignedUrl && <a href={job.outputSignedUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block font-semibold text-emerald-800 underline">Download Worker MP4</a>}
+                        {job.status === "completed" && job.output_asset_id && job.outputSignedUrl && <button type="button" onClick={() => selectWorkerOutput(job)} className="ml-2 font-semibold text-emerald-800 underline">Use Worker MP4</button>}
                         {job.status === "failed" && <button type="button" onClick={() => void updateRenderJob(job.id, "retry")} className="ml-2 underline">Retry</button>}
                         {job.status === "queued" && <button type="button" onClick={() => void updateRenderJob(job.id, "cancel")} className="ml-2 underline">Cancel</button>}
                       </li>
@@ -739,7 +791,7 @@ export default function VideoStudioClient() {
           {draft.assets.length > 0 && <div className={`rounded-xl px-3 py-2.5 text-xs ${rightsComplete ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`}>{rightsComplete ? "Rights records complete for uploaded sources." : `${incompleteRights} source${incompleteRights === 1 ? " needs" : "s need"} rights details or confirmation.`}</div>}
         </aside>
       </div>
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-4"><p aria-live="polite" className="min-h-5 text-sm text-stone-600">{notice || (loaded ? "Your outline saves in this browser; explicitly upload rights-confirmed clips to private project storage." : "Loading local draft…")}</p><button type="button" onClick={() => { if (window.confirm("Start a new local draft? The current unsaved outline will be replaced. Projects and uploaded files already stored in PostCraft remain in your account.")) { setDraft({ ...blankDraft, scenes: [], assets: [] }); setProjectId(null); setGeneratedUrl(null); setNotice("New local draft started. Existing saved projects and files remain in your account."); } }} className="rounded-lg px-3 py-2 text-xs font-medium text-stone-500 hover:bg-stone-100">New project</button></div>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-4"><p aria-live="polite" className="min-h-5 text-sm text-stone-600">{notice || (loaded ? "Your outline saves in this browser; explicitly upload rights-confirmed clips to private project storage." : "Loading local draft…")}</p><button type="button" onClick={startNewProject} className="rounded-lg px-3 py-2 text-xs font-medium text-stone-500 hover:bg-stone-100">New project</button></div>
     </main>
   );
 }

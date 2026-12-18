@@ -1,7 +1,7 @@
 # Implementation Progress
 
 **Last Updated:** 18 December 2026  
-**Current Phase:** Stage 7 complete (db50d96); Stage 8 release verification in progress
+**Current Phase:** Stage 7 complete (db50d96); Stage 8 Preview READY (5aa6bde), authenticated acceptance pending
 
 ---
 
@@ -234,6 +234,18 @@
 - Authored a Stage 8 render-job write-guard migration, tested locally with two-user RLS and render-state assertions. Applied migration 20261218200000 to the hosted project after separate user approval. Read-only verification confirmed the history record, active RLS, restricted authenticated columns and linked-record policies, and preserved service-role updates.
 - Dependency audit identified critical/high advisories in Next.js 16.3.4 and Sharp 0.35.4 plus transitive dependency findings. Upgraded Next.js and eslint-config-next to 16.5.3, Sharp to 0.35.5 and resolved affected transitive dependencies. Full npm audit and production-only audit returned zero known vulnerabilities. Current production 8cab5c2 still contains the earlier Next.js version; production rollout requires separate approval.
 - Final local verification passed: 385 unit tests, 4 isolated worker integration tests, TypeScript, lint (22 existing warnings), Deno and Next.js 16.5.3 production build. Docker image postcraft-stage8-worker:verified built successfully with zero production package vulnerabilities and passed the container binary smoke check.
-- Current application production remains 8cab5c2, and the last READY Studio preview before Stage 8 rollout is b0e4f88. Release is held pending authenticated acceptance, worker hosting, and production approval.
+- Stage 8 committed as 5aa6bde, pushed with user approval, and Vercel Preview verified READY at https://postcraft-6jcwadmtl-ninesix.vercel.app. Login returned 200 and six protected API routes returned 401. Production remains READY at 8cab5c2. Authenticated Preview acceptance is partially passed; see the completion notes below and the release readiness report for remaining gates.
 
 See [Stage 8 Release Readiness Report](STAGE_8_RELEASE_READINESS_REPORT.md) for the full results, unresolved release gates, and rollback instructions.
+
+
+### Authenticated Preview acceptance
+
+The signed-in account successfully loaded Studio Home, created a labeled QA project, ran Content Intelligence, approved strategy, generated carousel/article/guide plus LinkedIn Post/PostCard/Story drafts, saved a second immutable revision, initiated PDF export, saved and cancelled a human-approved calendar slot, and generated engagement intelligence. Idea Radar handoff persisted as a Studio intake project. A real LinkedIn metrics row was imported and verified in Analyse (12 impressions; zero reactions, comments, and reposts), and its recommendations reflected the one-snapshot sample. Preview direct video rendering produced an H.264/AAC MP4 with narration and subtitles. A separate queued render remained unclaimed at 0% and was cancelled, so hosted worker execution remains a release gate. No LinkedIn publishing or production deployment occurred. See the release readiness report for remaining checks and approval gates.
+
+### Stage 8 follow-up verification
+
+- User authorized hosted worker provisioning and live LinkedIn testing, with the production release conditional on completing remaining checks.
+- Fixed the stable branch Preview OAuth callback in LinkedIn and Vercel, then verified a real text post, publication history and disabled already-published control (LinkedIn ID `urn:li:share:7539737632822595584`).
+- Authenticated to OCI Hyderabad and built the exact Stage 8 image in a separate rootless Podman container. The QA worker claimed its job, rendered and uploaded the output, and completed on attempt 1. Independent FFprobe verification confirmed 720×1280 H.264 video, AAC audio and a mov_text subtitle track in a 7-second MP4. Continuous polling has not yet been enabled because the queue is shared with production.
+- Follow-up Video Studio UI fix recovers saved projects by URL, loads job history automatically, selects completed worker MP4s for publishing, and clears stale render state on a new project. Preview acceptance and remaining media, provider, account isolation and worker-retry checks still need completion before production release.
