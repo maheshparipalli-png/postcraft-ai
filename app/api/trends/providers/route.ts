@@ -29,12 +29,12 @@ async function mastodonItems(hashtag: string) {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const xml = await response.text();
     return [...xml.matchAll(/<(item|entry)(?:\s[^>]*)?>([\s\S]*?)<\/\1\s*>/gi)].flatMap(([, kind, body]) => {
-      const title = xmlText(tag(body, "title"));
+      const snippet = xmlText(tag(body, "description") || tag(body, "summary") || tag(body, "content"));
+      const title = xmlText(tag(body, "title")) || snippet.slice(0, 150);
       const atomLink = kind.toLowerCase() === "entry" ? body.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*\/?\s*>/i)?.[1] : "";
       const url = atomLink || xmlText(tag(body, "link")) || xmlText(tag(body, "guid"));
       const dateText = tag(body, "pubDate") || tag(body, "published") || tag(body, "updated");
       const date = dateText && !Number.isNaN(Date.parse(xmlText(dateText))) ? new Date(xmlText(dateText)).toISOString() : "";
-      const snippet = xmlText(tag(body, "description") || tag(body, "summary") || tag(body, "content"));
       if (!title || !/^https:\/\//i.test(url)) return [];
       return [{ title, source, url, publishedAt: date, snippet: snippet.slice(0, 420), category: hashtag, provider: "Mastodon" as const }];
     }).slice(0, 12);
@@ -61,7 +61,7 @@ export async function GET() {
     return true;
   }).sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
   return NextResponse.json({ items, fetchedAt: new Date().toISOString(), providers: {
-    youtube: { available: youtube.length > 0, count: youtube.length, note: "Public YouTube search results; no API key required." },
-    mastodon: { available: mastodon.length > 0, count: mastodon.length, note: "Public hashtag RSS feeds from mastodon.social." },
+    youtube: { available: youtube.length > 0, count: youtube.length, note: youtube.length ? "Public YouTube search results; no API key required." : "No parseable recent videos were found in public YouTube search results." },
+    mastodon: { available: mastodon.length > 0, count: mastodon.length, note: mastodon.length ? "Public hashtag RSS feeds from mastodon.social." : "No usable posts were parsed from the public hashtag feeds." },
   } });
 }
