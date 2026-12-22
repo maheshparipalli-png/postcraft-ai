@@ -10,6 +10,7 @@ type NavLink = { label: string; href: string; exact?: boolean };
 const primaryLinks: NavLink[] = [
   { label: "Discover", href: "/", exact: true },
   { label: "Idea Radar V2", href: "/ideas-v2" },
+  { label: "Trends", href: "/trends" },
   { label: "Write", href: "/create" },
   { label: "PostCard", href: "/postcard-v2" },
   { label: "Video Studio", href: "/video" },

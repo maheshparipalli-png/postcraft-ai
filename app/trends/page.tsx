@@ -1,0 +1,123 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+const categories = [
+  "Autos and vehicles",
+  "Business and finance",
+  "Climate",
+  "Entertainment",
+  "Food and drink",
+  "Games",
+  "Health",
+  "Hobbies and leisure",
+  "Jobs and education",
+  "Law and government",
+  "Other",
+  "Politics",
+] as const;
+
+type Category = (typeof categories)[number];
+type Trend = {
+  title: string;
+  traffic: string;
+  startedAt: string | null;
+  picture: string | null;
+  pictureSource: string | null;
+  category: Category;
+  news: Array<{ title: string; url: string; source: string; picture: string }>;
+};
+type FeedResponse = { trends: Trend[]; counts: Record<Category, number>; total: number; fetchedAt: string; sourceUrl: string; categoryMode: "inferred" };
+
+function relativeTime(value: string | null) {
+  if (!value) return "Time not provided";
+  const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 60_000));
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
+}
+
+export default function TrendsPage() {
+  const [feed, setFeed] = useState<FeedResponse | null>(null);
+  const [category, setCategory] = useState<Category | "All categories">("All categories");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async (refresh = false) => {
+    setError("");
+    refresh ? setRefreshing(true) : setLoading(true);
+    try {
+      const response = await fetch(`/api/trends${refresh ? `?refresh=${Date.now()}` : ""}`, { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not load trends.");
+      setFeed(data as FeedResponse);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load trends.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const visible = useMemo(() => (feed?.trends ?? []).filter((trend) =>
+    (category === "All categories" || trend.category === category) &&
+    (!search.trim() || `${trend.title} ${trend.news.map((item) => item.title).join(" ")}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())),
+  ), [feed, category, search]);
+
+  return (
+    <main className="mx-auto w-full max-w-7xl px-5 pb-20 pt-10 sm:px-8">
+      <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-emerald-700">PostCraft · live search interest</p>
+          <h1 className="mt-3 font-serif text-5xl tracking-tight text-neutral-950">Trends</h1>
+          <p className="mt-3 max-w-2xl text-base leading-7 text-neutral-600">What people in India are searching for right now, with related reporting to explore.</p>
+        </div>
+        <button type="button" onClick={() => void load(true)} disabled={refreshing || loading} className="rounded-full bg-neutral-900 px-6 py-3 text-sm font-semibold text-white disabled:opacity-50">
+          {refreshing ? "Refreshing…" : "Refresh trends"}
+        </button>
+      </div>
+
+      <section aria-label="Trend filters" className="mt-8 rounded-3xl border border-neutral-200 bg-white p-5 sm:p-6">
+        <label className="block max-w-lg text-sm font-medium text-neutral-700">
+          Search trends and related headlines
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search India trends" className="mt-2 w-full rounded-xl border border-neutral-300 px-4 py-3 text-sm outline-none focus:border-emerald-700" />
+        </label>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <button type="button" onClick={() => setCategory("All categories")} className={category === "All categories" ? "rounded-full bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-white" : "rounded-full border border-neutral-300 px-3.5 py-2 text-xs text-neutral-700"}>
+            All categories <span className="ml-1 opacity-70">{feed?.total ?? 0}</span>
+          </button>
+          {categories.map((item) => (
+            <button key={item} type="button" onClick={() => setCategory(item)} className={category === item ? "rounded-full bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-white" : "rounded-full border border-neutral-300 px-3.5 py-2 text-xs text-neutral-700"}>
+              {item} <span className="ml-1 opacity-60">{feed?.counts[item] ?? 0}</span>
+            </button>
+          ))}
+        </div>
+        <p className="mt-4 text-xs leading-5 text-neutral-500">Google’s RSS feed currently returns a short list and does not include categories. The category labels and counts here are inferred from trend terms and linked headlines, so they may differ from Google’s full Trends page.</p>
+      </section>
+
+      {error && <div role="alert" className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-900">{error}<button type="button" onClick={() => void load()} className="ml-3 font-semibold underline">Retry</button></div>}
+      {loading && <p className="mt-8 text-sm text-neutral-500">Loading India trends…</p>}
+      {!loading && !error && visible.length === 0 && <section className="mt-8 rounded-3xl border border-dashed border-neutral-300 px-6 py-16 text-center"><h2 className="font-serif text-3xl text-neutral-900">No trends in this category</h2><p className="mt-3 text-sm text-neutral-600">Try another category or clear your search.</p></section>}
+
+      <section aria-label="Google Trends results" className="mt-7 grid gap-5 md:grid-cols-2">
+        {visible.map((trend) => (
+          <article key={trend.title} className="overflow-hidden rounded-3xl border border-neutral-200 bg-white shadow-sm">
+            {trend.picture && <div className="h-44 bg-neutral-100"><img src={trend.picture} alt={trend.pictureSource ? `Image via ${trend.pictureSource}` : ""} className="h-full w-full object-cover" loading="lazy" /></div>}
+            <div className="p-5 sm:p-6">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500"><span className="rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800">{trend.category}</span><span>{relativeTime(trend.startedAt)}</span><span>·</span><span>{trend.traffic} approximate searches</span></div>
+              <h2 className="mt-4 font-serif text-2xl leading-tight text-neutral-950">{trend.title}</h2>
+              <a href={`https://trends.google.com/trends/explore?q=${encodeURIComponent(trend.title)}&geo=IN`} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-neutral-700 underline underline-offset-4">Explore this trend on Google ↗</a>
+              {trend.news.length > 0 && <div className="mt-5 border-t border-neutral-100 pt-4"><p className="text-xs font-semibold uppercase tracking-wider text-neutral-500">Related coverage</p><ul className="mt-2 space-y-3">{trend.news.map((item) => <li key={item.url}><a href={item.url} target="_blank" rel="noreferrer" className="text-sm font-medium leading-5 text-neutral-900 underline decoration-neutral-300 underline-offset-4 hover:decoration-neutral-900">{item.title}</a><p className="mt-1 text-xs text-neutral-500">{item.source}</p></li>)}</ul></div>}
+            </div>
+          </article>
+        ))}
+      </section>
+
+      {feed && <footer className="mt-8 text-xs text-neutral-500">Source: <a href={feed.sourceUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">Google Trends RSS · India</a> · Refreshed {new Date(feed.fetchedAt).toLocaleString()}</footer>}
+    </main>
+  );
+}
