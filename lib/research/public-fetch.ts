@@ -2,6 +2,8 @@ import dns from "node:dns/promises";
 import http, { type IncomingMessage } from "node:http";
 import https from "node:https";
 import net from "node:net";
+import { Readable } from "node:stream";
+import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 
 type Address = { address: string; family: number };
 
@@ -123,17 +125,37 @@ export function createPublicFetch(resolve = dns.lookup, open = openPinned) {
         continue;
       }
 
-      const encoding = incoming.headers["content-encoding"];
-      if ((encoding && encoding !== "identity") || Number(incoming.headers["content-length"]) > options.maxBytes) {
+      const encoding = (incoming.headers["content-encoding"] ?? "identity").trim().toLowerCase();
+      if (!new Set(["identity", "gzip", "deflate", "br"]).has(encoding) || Number(incoming.headers["content-length"]) > options.maxBytes) {
         incoming.destroy();
         throw new Error("Unsupported encoding or outbound response exceeded the size limit.");
       }
       const chunks: Buffer[] = [];
       let size = 0;
-      for await (const chunk of incoming) {
+      let wireSize = 0;
+      async function* boundedWireBody() {
+        for await (const chunk of incoming) {
+          const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          wireSize += bytes.length;
+          if (wireSize > options.maxBytes) {
+            incoming.destroy();
+            throw new Error("Outbound response exceeded the size limit.");
+          }
+          yield bytes;
+        }
+      }
+      const wireStream = Readable.from(boundedWireBody());
+      const bodyStream = encoding === "gzip" ? wireStream.pipe(createGunzip())
+        : encoding === "deflate" ? wireStream.pipe(createInflate())
+          : encoding === "br" ? wireStream.pipe(createBrotliDecompress()) : wireStream;
+      for await (const chunk of bodyStream) {
         const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         size += bytes.length;
-        if (size > options.maxBytes) throw new Error("Outbound response exceeded the size limit.");
+        if (size > options.maxBytes) {
+          incoming.destroy();
+          bodyStream.destroy();
+          throw new Error("Outbound response exceeded the size limit.");
+        }
         chunks.push(bytes);
       }
             const headers = new Headers();

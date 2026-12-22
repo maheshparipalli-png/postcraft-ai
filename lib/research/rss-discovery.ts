@@ -32,6 +32,7 @@ const RSS_SOURCES: RssSource[] = [
 
 const MAX_FEED_ITEMS = 15;
 const MAX_AGE_DAYS = 14;
+const MAX_DISCOVERY_CANDIDATES = 160;
 
 function canonicalUrl(value: string): string {
   try {
@@ -70,7 +71,29 @@ function cleanSummary(value: string, title: string): string {
   return cleaned.slice(0, 1200);
 }
 
-async function readSource(source: RssSource): Promise<{ items: ResearchItem[]; error?: string; available: boolean }> {
+async function readHuggingFaceArticleSummary(url: string): Promise<string> {
+  const response = await publicFetch(url, {
+    maxBytes: 2_000_000,
+    headers: { Accept: "text/html,application/xhtml+xml" },
+    signal: AbortSignal.timeout(7000),
+  });
+  if (!response.ok) return "";
+  const html = await response.text();
+  const mainStart = html.search(/<main\b/i);
+  if (mainStart < 0) return "";
+  const contentStart = html.indexOf(">", mainStart) + 1;
+  const mainEnd = html.indexOf("</main>", contentStart);
+  const article = html.slice(contentStart, mainEnd > contentStart ? mainEnd : contentStart + 100_000);
+  return cleanSummary(article, "").slice(0, 1200);
+}
+
+async function readSource(source: RssSource): Promise<{
+  items: ResearchItem[];
+  error?: string;
+  available: boolean;
+  latestPublishedAt: string | null;
+  storiesLast72Hours: number;
+}> {
   try {
     const response = await publicFetch(source.url, {
       maxBytes: 2_000_000,
@@ -87,8 +110,20 @@ async function readSource(source: RssSource): Promise<{ items: ResearchItem[]; e
     const parsed = parseFeed(xml, source.baseUrl || source.url);
     if (!parsed.length) throw new Error("Feed returned no readable stories (unsupported XML or empty feed).");
     const cutoff = Date.now() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
-    const items = parsed
-      .slice(0, MAX_FEED_ITEMS)
+    const feedItems = parsed.slice(0, MAX_FEED_ITEMS);
+    if (source.name === "Hugging Face Blog") {
+      const needsSummary = feedItems.filter((item) => {
+        const date = Date.parse(item.publishedAt || "");
+        return !item.summary.trim() && Number.isFinite(date) && date >= cutoff;
+      });
+      const summaries = await Promise.all(needsSummary.map(async (item) => {
+        try { return [item.link, await readHuggingFaceArticleSummary(item.link)] as const; }
+        catch { return [item.link, ""] as const; }
+      }));
+      const summaryByUrl = new Map(summaries);
+      for (const item of feedItems) item.summary = summaryByUrl.get(item.link) || item.summary;
+    }
+    const items = feedItems
       .map((item) => {
         const url = canonicalUrl(item.link);
         const publishedAt = item.publishedAt || "";
@@ -114,13 +149,18 @@ async function readSource(source: RssSource): Promise<{ items: ResearchItem[]; e
           !/\b(sponsored|advertorial|press release|webinar|conference|summit)\b/i.test(`${item.title} ${item.snippet}`)
         );
       });
+    const latestPublishedAt = parsed
+      .map((item) => item.publishedAt)
+      .filter((value): value is string => typeof value === "string" && Number.isFinite(Date.parse(value)))
+      .sort((a, b) => Date.parse(b) - Date.parse(a))[0] || null;
+    const storiesLast72Hours = items.filter((item) => Date.parse(item.publishedAt) >= Date.now() - 72 * 60 * 60 * 1000).length;
     return items.length
-      ? { items, available: true }
-      : { items, available: true, error: `Feed responded, but no stories passed the ${MAX_AGE_DAYS}-day freshness and quality filters.` };
+      ? { items, available: true, latestPublishedAt, storiesLast72Hours }
+      : { items, available: true, latestPublishedAt, storiesLast72Hours, error: `Feed responded, but no stories passed the ${MAX_AGE_DAYS}-day freshness and quality filters.` };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.warn("Discover RSS source unavailable:", source.name, message);
-    return { items: [], error: message, available: false };
+    return { items: [], error: message, available: false, latestPublishedAt: null, storiesLast72Hours: 0 };
   }
 }
 
@@ -156,7 +196,7 @@ export async function discoverFromRss(interests: ContentInterest[]) {
 
   const candidates = Array.from(byUrl.values())
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
-    .slice(0, 40);
+    .slice(0, MAX_DISCOVERY_CANDIDATES);
   const failedInterests = interests
     .filter((interest) => !settled.some(({ source, items }) => source.interests.includes(interest) && items.length > 0))
     .map((interest) => ({ interest, error: "No recent usable stories were available from the configured RSS publishers for this interest." }));
@@ -164,9 +204,11 @@ export async function discoverFromRss(interests: ContentInterest[]) {
   const failedSources = settled
     .filter(({ available }) => !available)
     .map(({ source, error }) => ({ source: source.name, error: error || "Feed unavailable." }));
-  const sourceHealth = settled.map(({ source, items, error, available }) => ({
+  const sourceHealth = settled.map(({ source, items, error, available, latestPublishedAt, storiesLast72Hours }) => ({
     source: source.name,
     storiesFound: items.length,
+    storiesLast72Hours,
+    latestPublishedAt,
     status: (!available ? "UNAVAILABLE" : error ? "NO_RECENT" : "OK") as "OK" | "NO_RECENT" | "UNAVAILABLE",
     error: error || null,
   }));

@@ -9,7 +9,7 @@ export type InterestDiscoveryResult = {
   candidates: InterestResearchItem[];
   failedInterests: Array<{ interest: ContentInterest; error: string }>;
   failedSources: Array<{ source: string; error: string }>;
-  sourceHealth: Array<{ source: string; storiesFound: number; status: "OK" | "NO_RECENT" | "UNAVAILABLE"; error: string | null }>;
+  sourceHealth: Array<{ source: string; storiesFound: number; storiesLast72Hours?: number; latestPublishedAt?: string | null; status: "OK" | "NO_RECENT" | "UNAVAILABLE"; error: string | null }>;
 };
 
 export function selectInterestAwareCandidates(candidates: InterestResearchItem[], limit = 12): InterestResearchItem[] {

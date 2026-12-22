@@ -6,6 +6,7 @@ import { sendToPostCard } from "@/lib/postcard/handoff";
 import IdeaDiscoveryCardV2, { type DiscoveryIdeaV2 } from "./idea-discovery-card-v2";
 
 type Range = 6 | 24 | 48 | 72;
+type SourceHealth = { source: string; storiesFound: number; storiesLast72Hours?: number; latestPublishedAt?: string | null; status: "OK" | "NO_RECENT" | "UNAVAILABLE"; error?: string | null };
 const ranges: Range[] = [6, 24, 48, 72];
 const configuredSources = [
   "Ars Technica",
@@ -36,6 +37,7 @@ export default function IdeasV2Page() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [sourceHealth, setSourceHealth] = useState<SourceHealth[]>([]);
   const [busy, setBusy] = useState("");
   const [now, setNow] = useState(0);
 
@@ -93,6 +95,7 @@ export default function IdeasV2Page() {
       await load();
       const failed = Array.isArray(data.failedSources) ? data.failedSources.length : 0;
       const represented = data.sourceCoverage?.suitable && typeof data.sourceCoverage.suitable === "object" ? Object.keys(data.sourceCoverage.suitable).length : 0;
+      setSourceHealth(Array.isArray(data.sourceHealth) ? data.sourceHealth : []);
       setNotice(`Checked ${Number(data.candidatesDiscovered || 0)} candidates; ${Number(data.suitable || 0)} passed checks across ${represented} sources, and ${Number(data.added || 0)} ideas were added.${failed ? ` ${failed} source${failed === 1 ? "" : "s"} reported a retrieval problem.` : ""}`);
     } catch(e) { setNotice(e instanceof Error ? e.message : "Discovery refresh failed."); }
     finally { setRefreshing(false); }
@@ -111,6 +114,21 @@ export default function IdeasV2Page() {
       <button onClick={() => setSaved(v => !v)} aria-pressed={saved} className={`self-end rounded-lg border px-3 py-2 text-sm ${saved ? "border-emerald-700 bg-emerald-50 text-emerald-800" : "border-neutral-300"}`}>{saved ? "Showing saved" : "Saved ideas"}</button>
     </section>
     {notice && <p role="status" className="mt-4 text-sm text-neutral-600">{notice}</p>}
+    {sourceHealth.length > 0 && <details className="mt-2 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm">
+      <summary className="cursor-pointer font-medium">Source check details ({sourceHealth.length})</summary>
+      <ul className="mt-3 divide-y divide-neutral-100">
+        {sourceHealth.map(item => <li key={item.source} className="grid gap-1 py-2 sm:grid-cols-[13rem_1fr]">
+          <span className="font-medium">{item.source}</span>
+          <span className="text-neutral-600">
+            {item.status === "UNAVAILABLE"
+              ? `Feed unavailable: ${item.error || "retrieval failed"}`
+              : item.storiesLast72Hours
+                ? `${item.storiesLast72Hours} recent feed ${item.storiesLast72Hours === 1 ? "story" : "stories"} in the last 72 hours; ${item.storiesFound} passed the 14-day feed filters.`
+                : `No feed stories in the last 72 hours${item.latestPublishedAt ? `; latest published ${new Date(item.latestPublishedAt).toISOString().replace("T", " ").slice(0, 16)} UTC` : ""}.`}
+          </span>
+        </li>)}
+      </ul>
+    </details>}
     {error && <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}<button onClick={() => void load()} className="ml-3 underline">Try again</button></div>}
     {loading ? <div className="mt-8 grid gap-5 md:grid-cols-2">{[1,2,3,4].map(n => <div key={n} className="h-80 animate-pulse rounded-2xl bg-neutral-100" />)}</div> : visible.length ? <div className="mt-6 grid gap-5 md:grid-cols-2">{visible.map(item => <IdeaDiscoveryCardV2 key={item.id} item={item} now={now} busy={busy} onSend={send} onAction={action} />)}</div> : !error && <div className="mt-8 rounded-2xl border border-dashed border-neutral-300 p-10 text-center"><h2 className="font-serif text-2xl">No discoveries in this window</h2><p className="mt-2 text-sm text-neutral-600">Try a wider time range or refresh source results.</p><button onClick={() => setRange(72)} className="mt-4 rounded-full border px-4 py-2 text-sm">Show last 72 hours</button></div>}
   </main>;
