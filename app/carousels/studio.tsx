@@ -139,7 +139,7 @@ export default function CarouselStudio({ importId, draftId, autoBuild = false }:
   }
 
   useEffect(() => {
-    if (!autoBuild || autoBuildStarted.current || loading || !draft || draft.origin !== "carousel-ideas" || commentary.trim().length < 40 || busy) return;
+    if (!autoBuild || autoBuildStarted.current || loading || !draft || !["carousel-ideas", "trends"].includes(draft.origin) || commentary.trim().length < 40 || busy) return;
     autoBuildStarted.current = true;
     void buildCarousel();
   }, [autoBuild, loading, draft, commentary, busy]);
