@@ -28,6 +28,8 @@ type Trend = {
   news: Array<{ title: string; url: string; source: string; picture: string }>;
 };
 type FeedResponse = { trends: Trend[]; counts: Record<Category, number>; total: number; fetchedAt: string; sourceUrl: string; categoryMode: "inferred" };
+type ProviderItem = { title: string; source: string; url: string; publishedAt: string; snippet: string; category: string; provider: "YouTube" | "Mastodon" };
+type ProviderResponse = { items: ProviderItem[]; fetchedAt: string; providers: Record<string, { available: boolean; count: number; note: string }> };
 
 function relativeTime(value: string | null) {
   if (!value) return "Time not provided";
@@ -39,11 +41,13 @@ function relativeTime(value: string | null) {
 
 export default function TrendsPage() {
   const [feed, setFeed] = useState<FeedResponse | null>(null);
+  const [providerFeed, setProviderFeed] = useState<ProviderResponse | null>(null);
   const [category, setCategory] = useState<Category | "All categories">("All categories");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [providerFilter, setProviderFilter] = useState<"All providers" | "YouTube" | "Mastodon">("All providers");
 
   const load = useCallback(async (refresh = false) => {
     setError("");
@@ -53,6 +57,9 @@ export default function TrendsPage() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Could not load trends.");
       setFeed(data as FeedResponse);
+      const providersResponse = await fetch(`/api/trends/providers${refresh ? `?refresh=${Date.now()}` : ""}`, { cache: "no-store" });
+      const providersData = await providersResponse.json().catch(() => ({}));
+      if (providersResponse.ok) setProviderFeed(providersData as ProviderResponse);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load trends.");
     } finally {
@@ -67,6 +74,16 @@ export default function TrendsPage() {
     (category === "All categories" || trend.category === category) &&
     (!search.trim() || `${trend.title} ${trend.news.map((item) => item.title).join(" ")}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())),
   ), [feed, category, search]);
+
+  const providerItems = useMemo(() => (providerFeed?.items ?? []).filter((item) =>
+    (providerFilter === "All providers" || item.provider === providerFilter) &&
+    (category === "All categories" || (category === "Business and finance" && ["Business", "Entrepreneurship"].includes(item.category)) ||
+      (category === "Jobs and education" && item.category === "Leadership") || (category === "Other" && item.provider === "Mastodon") ||
+      (category === "Hobbies and leisure" && item.category === "Science") || (category === "Climate" && item.category === "Science") ||
+      (category === "Entertainment" && item.provider === "YouTube") || (category === "Politics" && item.category === "India") ||
+      item.category.toLowerCase() === category.toLowerCase()) &&
+    (!search.trim() || `${item.title} ${item.snippet} ${item.category}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())),
+  ), [providerFeed, providerFilter, category, search]);
 
   return (
     <main className="mx-auto w-full max-w-7xl px-5 pb-20 pt-10 sm:px-8">
@@ -115,6 +132,17 @@ export default function TrendsPage() {
             </div>
           </article>
         ))}
+      </section>
+
+      <section aria-label="Professional social discovery" className="mt-14">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div><p className="text-xs font-semibold uppercase tracking-[0.24em] text-emerald-700">Free public sources</p><h2 className="mt-2 font-serif text-3xl text-neutral-950">Professional conversations</h2><p className="mt-2 text-sm text-neutral-600">Leadership, startups, research, technology, and business ideas found in public feeds.</p></div>
+          <div className="flex flex-wrap gap-2">{(["All providers", "YouTube", "Mastodon"] as const).map((provider) => <button key={provider} type="button" onClick={() => setProviderFilter(provider)} className={providerFilter === provider ? "rounded-full bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-white" : "rounded-full border border-neutral-300 px-3.5 py-2 text-xs text-neutral-700"}>{provider}{provider !== "All providers" && <span className="ml-1 opacity-70">{providerFeed?.providers[provider.toLowerCase()]?.count ?? 0}</span>}</button>)}</div>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">{Object.entries(providerFeed?.providers ?? {}).map(([name, status]) => <span key={name} className="rounded-full border border-neutral-200 bg-white px-3 py-1.5 text-xs text-neutral-600">{name === "youtube" ? "YouTube public search" : "Mastodon public hashtags"}: {status.count} items</span>)}</div>
+        {!loading && providerItems.length === 0 && <p className="mt-5 rounded-2xl border border-dashed border-neutral-300 p-7 text-sm text-neutral-600">No matching professional items are available right now. Public sources can return no fresh posts during a refresh.</p>}
+        <div className="mt-5 grid gap-4 md:grid-cols-2">{providerItems.map((item) => <article key={item.url} className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap gap-2 text-xs text-neutral-500"><span className="rounded-full bg-sky-50 px-2.5 py-1 font-semibold text-sky-800">{item.provider}</span><span className="rounded-full bg-neutral-100 px-2.5 py-1">{item.category}</span><span>{relativeTime(item.publishedAt || null)}</span></div><h3 className="mt-3 font-serif text-xl leading-snug text-neutral-950">{item.title}</h3><p className="mt-2 line-clamp-3 text-sm leading-6 text-neutral-600">{item.snippet}</p><p className="mt-3 text-xs text-neutral-500">{item.source}</p><a href={item.url} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-neutral-800 underline underline-offset-4">Open original ↗</a></article>)}</div>
+        <p className="mt-4 text-xs leading-5 text-neutral-500">YouTube results come from public search pages and can be incomplete or change format. Mastodon results are public RSS posts tagged on mastodon.social; they do not represent every Mastodon server. Check the original source and verify claims before drafting a LinkedIn post.</p>
       </section>
 
       {feed && <footer className="mt-8 text-xs text-neutral-500">Source: <a href={feed.sourceUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">Google Trends RSS · India</a> · Refreshed {new Date(feed.fetchedAt).toLocaleString()}</footer>}

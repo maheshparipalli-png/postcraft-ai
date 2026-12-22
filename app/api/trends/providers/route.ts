@@ -1,0 +1,67 @@
+import { NextResponse } from "next/server";
+import { discoverYouTubeVideos } from "@/lib/research/youtube-discovery";
+import { publicFetch } from "@/lib/research/public-fetch";
+import { decodeHtmlEntities } from "@/lib/text/decode-html";
+import type { ContentInterest } from "@/lib/content-interests";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 45;
+
+const mastodonTags = ["leadership", "startups", "research", "technology", "business"] as const;
+const interests: ContentInterest[] = ["Leadership", "Entrepreneurship", "Science", "AI & Technology", "Business"];
+
+function xmlText(value: string | undefined) {
+  return decodeHtmlEntities((value ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim());
+}
+
+function tag(xml: string, name: string) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return xml.match(new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}\\s*>`, "i"))?.[1] ?? "";
+}
+
+async function mastodonItems(hashtag: string) {
+  const source = `Mastodon · #${hashtag} (mastodon.social)`;
+  try {
+    const response = await publicFetch(`https://mastodon.social/tags/${hashtag}.rss`, {
+      headers: { "User-Agent": "PostCraft-Trends/1.0 (+https://www.ninety6ai.online/)", Accept: "application/rss+xml, application/xml, text/xml" },
+      maxBytes: 1_500_000, allowedHosts: ["mastodon.social"], signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const xml = await response.text();
+    return [...xml.matchAll(/<(item|entry)(?:\s[^>]*)?>([\s\S]*?)<\/\1\s*>/gi)].flatMap(([, kind, body]) => {
+      const title = xmlText(tag(body, "title"));
+      const atomLink = kind.toLowerCase() === "entry" ? body.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*\/?\s*>/i)?.[1] : "";
+      const url = atomLink || xmlText(tag(body, "link")) || xmlText(tag(body, "guid"));
+      const dateText = tag(body, "pubDate") || tag(body, "published") || tag(body, "updated");
+      const date = dateText && !Number.isNaN(Date.parse(xmlText(dateText))) ? new Date(xmlText(dateText)).toISOString() : "";
+      const snippet = xmlText(tag(body, "description") || tag(body, "summary") || tag(body, "content"));
+      if (!title || !/^https:\/\//i.test(url)) return [];
+      return [{ title, source, url, publishedAt: date, snippet: snippet.slice(0, 420), category: hashtag, provider: "Mastodon" as const }];
+    }).slice(0, 12);
+  } catch (error) {
+    console.warn("Mastodon public hashtag feed unavailable:", hashtag, error instanceof Error ? error.message : String(error));
+    return [];
+  }
+}
+
+export async function GET() {
+  const [youtubeResult, ...mastodonResults] = await Promise.allSettled([
+    discoverYouTubeVideos(interests, 30),
+    ...mastodonTags.map(mastodonItems),
+  ]);
+  const youtube = youtubeResult.status === "fulfilled" ? youtubeResult.value.map((item) => ({
+    title: item.title, source: item.source, url: item.url, publishedAt: item.publishedAt,
+    snippet: item.snippet, category: item.interest, provider: "YouTube" as const,
+  })) : [];
+  const mastodon = mastodonResults.flatMap((result) => result.status === "fulfilled" ? result.value : []);
+  const seen = new Set<string>();
+  const items = [...youtube, ...mastodon].filter((item) => {
+    if (seen.has(item.url)) return false;
+    seen.add(item.url);
+    return true;
+  }).sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
+  return NextResponse.json({ items, fetchedAt: new Date().toISOString(), providers: {
+    youtube: { available: youtube.length > 0, count: youtube.length, note: "Public YouTube search results; no API key required." },
+    mastodon: { available: mastodon.length > 0, count: mastodon.length, note: "Public hashtag RSS feeds from mastodon.social." },
+  } });
+}
