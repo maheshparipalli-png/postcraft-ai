@@ -3,7 +3,7 @@ import { getBillingAccess } from "@/lib/billing/access";
 import { getAIProvider } from "@/lib/ai/provider";
 import { parseJsonObject } from "@/lib/ai/json";
 
-export const maxDuration = 45;
+export const maxDuration = 25;
 
 const formats = ["postcard", "carousel", "visual-explainer"] as const;
 
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
 Choose postcard for one clear, concise point that benefits from a single visual. Choose carousel for several related findings, steps, comparisons, or evidence points that benefit from a sequence. Choose visual-explainer for a process, mechanism, or cause-and-effect story that benefits from sequential images and motion. Prefer postcard when source material is too thin for a carousel or explainer. Do not invent source facts.
 
 Return only JSON with format exactly one of postcard, carousel, visual-explainer and a specific reason of at most 180 characters.
-DISCOVERY: ${JSON.stringify({ title, source, summary })}`, { temperature: 0.1, numPredict: 220, format: "json" });
+DISCOVERY: ${JSON.stringify({ title, source, summary })}`, { temperature: 0.1, numPredict: 220, format: "json", timeoutMs: 18_000 });
     const parsed = parseJsonObject(raw, "Format recommendation");
     const format = formats.find((item) => item === parsed.format);
     const reason = typeof parsed.reason === "string" ? parsed.reason.trim().slice(0, 180) : "";

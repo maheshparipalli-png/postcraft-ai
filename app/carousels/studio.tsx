@@ -120,6 +120,17 @@ export default function CarouselStudio({ importId, draftId, autoBuild = false }:
     try {
       const base = draft || normalizeHandoff({ origin: sourceUrl ? "carousel-studio" : "create", headline: title || "LinkedIn carousel", sourceTitle: title, sourceUrl, linkedinPost: commentary, sourceSummary: commentary, angle: "" }, crypto.randomUUID());
       if (!base) throw new Error("Add a title and enough source content first.");
+      if (autoBuild && base.sources.length > 0) {
+        const editorialEvidence = commentary
+          .replace(/<[^>]*>/g, " ").replace(/https?:\/\/\S+/gi, " ").replace(/#[\p{L}\p{N}_-]+/gu, " ")
+          .toLowerCase().split(base.sources[0].title.trim().toLowerCase()).join(" ")
+          .replace(/\s+/g, " ").trim();
+        const evidenceWords = editorialEvidence.split(/\s+/).filter(word => word.replace(/[^\p{L}\p{N}]/gu, "").length > 2);
+        const evidenceSentences = editorialEvidence.split(/[.!?]+/).filter(sentence => sentence.trim().length > 20);
+        if (evidenceWords.length < 40 || evidenceSentences.length < 2) {
+          throw new Error("This discovery only includes a headline or short excerpt, which cannot support a factual multi-slide carousel. Add more detail from the original article, then generate the outline again.");
+        }
+      }
       // A publisher article is source material, not publication commentary.
       // Generate a distinct caption for raw imports and new/pasted ideas, but
       // retain a reviewed Discover/Idea Radar/Write post when supplied.

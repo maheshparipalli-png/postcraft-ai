@@ -87,6 +87,7 @@ export default function Home() {
   const [error, setError] = useState("");
   const angleRequestRef = useRef(0);
   const angleAbortRef = useRef<AbortController | null>(null);
+  const autoDiscoverStartedRef = useRef(false);
 
   const [authUser, setAuthUser] = useState<{ id: string; email?: string | null } | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -228,15 +229,20 @@ async function discoverIdeas() {
       window.clearTimeout(first);
       window.clearTimeout(second);
     };
-  }, [authReady, authUser?.id, appAccessAllowed, ideas.length]);
+  // Discovery is an explicit one-shot page-entry action. Depending on ideas.length
+  // here re-ran the fetch when results arrived and again when discoverIdeas cleared
+  // them, leaving the page in a perpetual loading loop.
+  }, [authReady, authUser?.id, appAccessAllowed]);
 
   useEffect(() => {
     if (!authReady || !authUser || !appAccessAllowed) return;
+    if (autoDiscoverStartedRef.current) return;
     const params = new URLSearchParams(window.location.search);
     const connectedMessage = params.get("linkedinConnected") === "1" ? "LinkedIn connected. You can publish your post now." : "";
     const errorMessage = params.get("linkedinError") || "";
     const statusPromise = fetch("/api/linkedin/status").then((response) => response.json());
     if (!params.get("postId")) {
+      autoDiscoverStartedRef.current = true;
       void discoverIdeas();
     }
     Promise.resolve().then(() => {

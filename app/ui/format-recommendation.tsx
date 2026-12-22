@@ -13,11 +13,11 @@ export default function FormatRecommendation({ title, source, summary, compact =
     if (busy) return;
     setBusy(true); setError("");
     try {
-      const response = await fetch("/api/ideas/recommend-format", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, source, summary }), signal: AbortSignal.timeout(45_000) });
+      const response = await fetch("/api/ideas/recommend-format", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, source, summary }), signal: AbortSignal.timeout(23_000) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !["postcard", "carousel", "visual-explainer"].includes(data.format) || typeof data.reason !== "string") throw new Error(data.error || "Could not get an AI format recommendation.");
       setResult({ format: data.format as Format, reason: data.reason });
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not get an AI format recommendation."); }
+    } catch (cause) { setError(cause instanceof DOMException && cause.name === "TimeoutError" ? "The AI recommendation timed out. Please try again." : cause instanceof Error ? cause.message : "Could not get an AI format recommendation."); }
     finally { setBusy(false); }
   }
   return <div className={compact ? "mt-3" : "mt-4 rounded-xl border border-violet-100 bg-violet-50/60 p-3"}>
