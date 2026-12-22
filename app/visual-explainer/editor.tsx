@@ -164,16 +164,28 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
       ),
     };
   }
-  async function start(options: { ai?: boolean; images?: boolean } = {}) {
+  async function start(options: { ai?: boolean; images?: boolean; fallbackToTopic?: boolean } = {}) {
     const useAI = options.ai ?? ai;
     const useImages = options.images ?? generateImages;
+    let topicFallback = false;
     M("Sampling footage…");
     const frames =
       file || url
         ? await sample(file || url)
         : [0, 1, 2].map(() => ({ frame: "", time: 0 }));
     M("Preparing storyboard…");
-    const drafts = useAI ? await draft(topic, frames) : null;
+    let drafts: Awaited<ReturnType<typeof draft>> | null = null;
+    if (useAI) {
+      try {
+        drafts = await draft(topic, frames);
+      } catch (error) {
+        if (!options.fallbackToTopic) throw error;
+        topicFallback = true;
+        A(false);
+        M("Free AI storyboard analysis is unavailable. Continuing with a topic-based storyboard and generated scene images.");
+      }
+    }
+    if (!topicFallback) M("Preparing storyboard…");
     const scenes = frames.map((f, i) => ({
       ...f,
       split: false,
@@ -181,7 +193,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
       description: topic,
       narration: "",
       ...drafts?.[i],
-      origin: useAI ? "AI interpretation · unverified" : "Manual draft",
+      origin: useAI && !topicFallback ? "AI interpretation · unverified" : topicFallback ? "Topic-based draft · review" : "Manual draft",
     }));
     const p: Project = {
       topic,
@@ -215,14 +227,16 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
     G(true);
     void run(async () => {
       M("Building an AI storyboard and generating three scene images…");
-      const created = await start({ ai: true, images: true });
+      const created = await start({ ai: true, images: true, fallbackToTopic: true });
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       if (!canvas.current) throw Error("Storyboard preview was not ready for video rendering.");
       const film = await render(canvas.current, created.scenes, created.format, (n) => M("Rendering video " + n + "%"));
       const finished = { ...created, film };
       P(finished);
       await save(finished);
-      M("Video ready · three generated images and the MP4 are saved locally.");
+      M(created.scenes[0]?.origin.startsWith("Topic-based")
+        ? "Video ready · three generated images and the MP4 are saved locally. Review the topic-based storyboard and all claims before use."
+        : "Video ready · three generated images and the MP4 are saved locally. Review every claim before use.");
     });
   }, [autoGenerate, initialTopic, historyReady, project]);
   function edit(changes: Partial<Scene>) {
