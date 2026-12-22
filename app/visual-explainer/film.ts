@@ -238,7 +238,21 @@ export async function paint(
     c.fillText(scene.caption, 40, h * 0.78, w - 80);
     c.font = "25px sans-serif";
     c.fillStyle = "#c7dce4";
-    c.fillText(scene.description, 40, h * 0.85, w - 80);
+    const narrationWords = scene.narration.trim().split(/\s+/);
+    const narrationLines: string[] = [];
+    let narrationLine = "";
+    for (const word of narrationWords) {
+      const candidate = narrationLine ? `${narrationLine} ${word}` : word;
+      if (narrationLine && c.measureText(candidate).width > w - 80) {
+        narrationLines.push(narrationLine);
+        narrationLine = word;
+      } else narrationLine = candidate;
+    }
+    if (narrationLine) narrationLines.push(narrationLine);
+    const narrationY = h * 0.85;
+    narrationLines.slice(0, 2).forEach((line, lineIndex) => {
+      c.fillText(line, 40, narrationY + lineIndex * 32);
+    });
     c.font = "19px monospace";
     c.fillText(scene.origin, 40, h * 0.94);
     c.fillStyle = mint;
