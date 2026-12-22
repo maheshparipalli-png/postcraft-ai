@@ -42,6 +42,7 @@ function relativeTime(value: string | null) {
 export default function TrendsPage() {
   const [feed, setFeed] = useState<FeedResponse | null>(null);
   const [providerFeed, setProviderFeed] = useState<ProviderResponse | null>(null);
+  const [providerError, setProviderError] = useState("");
   const [category, setCategory] = useState<Category | "All categories">("All categories");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -59,7 +60,13 @@ export default function TrendsPage() {
       setFeed(data as FeedResponse);
       const providersResponse = await fetch(`/api/trends/providers${refresh ? `?refresh=${Date.now()}` : ""}`, { cache: "no-store" });
       const providersData = await providersResponse.json().catch(() => ({}));
-      if (providersResponse.ok) setProviderFeed(providersData as ProviderResponse);
+      if (providersResponse.ok) {
+        setProviderFeed(providersData as ProviderResponse);
+        setProviderError("");
+      } else {
+        setProviderFeed(null);
+        setProviderError(providersData.error || `Provider request failed (${providersResponse.status}).`);
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load trends.");
     } finally {
@@ -140,7 +147,8 @@ export default function TrendsPage() {
           <div className="flex flex-wrap gap-2">{(["All providers", "YouTube", "Mastodon"] as const).map((provider) => <button key={provider} type="button" onClick={() => setProviderFilter(provider)} className={providerFilter === provider ? "rounded-full bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-white" : "rounded-full border border-neutral-300 px-3.5 py-2 text-xs text-neutral-700"}>{provider}{provider !== "All providers" && <span className="ml-1 opacity-70">{providerFeed?.providers[provider.toLowerCase()]?.count ?? 0}</span>}</button>)}</div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">{Object.entries(providerFeed?.providers ?? {}).map(([name, status]) => <span key={name} className="rounded-full border border-neutral-200 bg-white px-3 py-1.5 text-xs text-neutral-600">{name === "youtube" ? "YouTube public search" : "Mastodon public hashtags"}: {status.count} items</span>)}</div>
-        {!loading && providerItems.length === 0 && <p className="mt-5 rounded-2xl border border-dashed border-neutral-300 p-7 text-sm text-neutral-600">No matching professional items are available right now. Public sources can return no fresh posts during a refresh.</p>}
+        {providerError && <p role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Could not load YouTube and Mastodon results: {providerError}</p>}
+        {!loading && !providerError && providerItems.length === 0 && <p className="mt-5 rounded-2xl border border-dashed border-neutral-300 p-7 text-sm text-neutral-600">No matching professional items are available right now. Public sources can return no fresh posts during a refresh.</p>}
         <div className="mt-5 grid gap-4 md:grid-cols-2">{providerItems.map((item) => <article key={item.url} className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap gap-2 text-xs text-neutral-500"><span className="rounded-full bg-sky-50 px-2.5 py-1 font-semibold text-sky-800">{item.provider}</span><span className="rounded-full bg-neutral-100 px-2.5 py-1">{item.category}</span><span>{relativeTime(item.publishedAt || null)}</span></div><h3 className="mt-3 font-serif text-xl leading-snug text-neutral-950">{item.title}</h3><p className="mt-2 line-clamp-3 text-sm leading-6 text-neutral-600">{item.snippet}</p><p className="mt-3 text-xs text-neutral-500">{item.source}</p><a href={item.url} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-neutral-800 underline underline-offset-4">Open original ↗</a></article>)}</div>
         <p className="mt-4 text-xs leading-5 text-neutral-500">YouTube results come from public search pages and can be incomplete or change format. Mastodon results are public RSS posts tagged on mastodon.social; they do not represent every Mastodon server. Check the original source and verify claims before drafting a LinkedIn post.</p>
       </section>
