@@ -11,7 +11,12 @@ const mastodonTags = ["leadership", "startups", "research", "technology", "busin
 const interests: ContentInterest[] = ["Leadership", "Entrepreneurship", "Science", "AI & Technology", "Business"];
 
 function xmlText(value: string | undefined) {
-  return decodeHtmlEntities((value ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim());
+  return decodeHtmlEntities(value ?? "")
+    .replace(/<\s*br\s*\/?\s*>/gi, " ")
+    .replace(/<\s*\/\s*p\s*>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function tag(xml: string, name: string) {
