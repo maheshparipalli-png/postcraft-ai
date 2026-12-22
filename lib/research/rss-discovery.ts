@@ -16,6 +16,14 @@ type RssSource = {
 const RSS_SOURCES: RssSource[] = [
   { name: "The Verge", url: "https://www.theverge.com/rss/index.xml", interests: ["AI & Technology", "Science", "Business", "Marketing & Sales"] },
   { name: "The Guardian Environment", url: "https://www.theguardian.com/environment/rss", interests: ["Sustainability", "Science", "Business", "Geopolitics"] },
+  { name: "TechCrunch", url: "https://techcrunch.com/feed/", interests: ["AI & Technology", "Business", "Entrepreneurship", "Finance & Economy", "Marketing & Sales"] },
+  { name: "Ars Technica", url: "https://feeds.arstechnica.com/arstechnica/index", interests: ["AI & Technology", "Science", "Business", "Healthcare", "Geopolitics"] },
+  { name: "Google Research", url: "https://research.google/blog/rss/", interests: ["AI & Technology", "Science", "Healthcare", "Sustainability", "Education"] },
+  { name: "Google DeepMind", url: "https://deepmind.google/blog/feed/basic/", interests: ["AI & Technology", "Science", "Education"] },
+  { name: "Hugging Face Blog", url: "https://huggingface.co/blog/feed.xml", interests: ["AI & Technology", "Science", "Education", "Business"] },
+  { name: "BBC Technology", url: "https://feeds.bbci.co.uk/news/technology/rss.xml", interests: ["AI & Technology", "Science", "Business"] },
+  { name: "NPR Technology", url: "https://feeds.npr.org/1019/rss.xml", interests: ["AI & Technology", "Science", "Business", "Healthcare"] },
+  { name: "Carbon Brief", url: "https://www.carbonbrief.org/feed/", interests: ["Sustainability", "Science", "Finance & Economy", "Geopolitics"] },
 ];
 
 const MAX_FEED_ITEMS = 15;
