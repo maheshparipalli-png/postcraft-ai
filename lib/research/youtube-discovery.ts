@@ -46,11 +46,12 @@ function extractInitialData(html: string) {
 }
 
 function publishedDate(label: string): string {
-  const match = label.toLowerCase().match(/(\d+)\s+(minute|hour|day|week|month|year)s?\s+ago/);
+  const match = label.toLowerCase().match(/(\d+)\s+(minutes?|mins?|hours?|hrs?|days?|weeks?|wks?|months?|mos?|years?|yrs?)\s+ago/);
   if (!match) return "";
   const amount = Number(match[1]);
-  const unit = match[2];
-  const ms = amount * ({ minute: 60_000, hour: 3_600_000, day: 86_400_000, week: 604_800_000, month: 2_592_000_000, year: 31_536_000_000 } as const)[unit as "minute" | "hour" | "day" | "week" | "month" | "year"];
+  const rawUnit = match[2];
+  const unit = rawUnit.startsWith("min") ? "minute" : rawUnit.startsWith("hr") || rawUnit.startsWith("hour") ? "hour" : rawUnit.startsWith("day") ? "day" : rawUnit.startsWith("wk") || rawUnit.startsWith("week") ? "week" : rawUnit.startsWith("mo") || rawUnit.startsWith("month") ? "month" : "year";
+  const ms = amount * ({ minute: 60_000, hour: 3_600_000, day: 86_400_000, week: 604_800_000, month: 2_592_000_000, year: 31_536_000_000 } as const)[unit];
   return new Date(Date.now() - ms).toISOString();
 }
 
