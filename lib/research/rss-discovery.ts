@@ -15,9 +15,17 @@ type RssSource = {
 // remains independent and never imports these current stories.
 const RSS_SOURCES: RssSource[] = [
   { name: "MIT Technology Review", url: "https://www.technologyreview.com/feed/", interests: ["AI & Technology", "Science", "Business"] },
+  { name: "TechCrunch", url: "https://techcrunch.com/feed/", interests: ["AI & Technology", "Business", "Entrepreneurship", "Finance & Economy", "Marketing & Sales"] },
+  { name: "Ars Technica", url: "https://feeds.arstechnica.com/arstechnica/index", interests: ["AI & Technology", "Science", "Business", "Healthcare", "Geopolitics"] },
   { name: "Harvard Business Review", url: "https://feeds.feedburner.com/harvardbusiness", baseUrl: "https://hbr.org/", interests: ["Business", "Leadership", "Entrepreneurship", "Career & Work", "Marketing & Sales", "Productivity"] },
   { name: "McKinsey Insights", url: "https://www.mckinsey.com/insights/rss", interests: ["Business", "Leadership", "Finance & Economy", "Career & Work", "Marketing & Sales", "Productivity"] },
   { name: "Google AI Blog", url: "https://blog.google/technology/ai/rss/", interests: ["AI & Technology", "Science", "Education"] },
+  { name: "Google Research", url: "https://research.google/blog/rss/", interests: ["AI & Technology", "Science", "Healthcare", "Sustainability", "Education"] },
+  { name: "Google DeepMind", url: "https://deepmind.google/blog/feed/basic/", interests: ["AI & Technology", "Science", "Education"] },
+  { name: "Hugging Face Blog", url: "https://huggingface.co/blog/feed.xml", interests: ["AI & Technology", "Science", "Education", "Business"] },
+  { name: "Google Research", url: "https://research.google/blog/rss/", interests: ["AI & Technology", "Science", "Healthcare", "Sustainability", "Education"] },
+  { name: "Google DeepMind", url: "https://deepmind.google/blog/feed/basic/", interests: ["AI & Technology", "Science", "Education"] },
+  { name: "Hugging Face Blog", url: "https://huggingface.co/blog/feed.xml", interests: ["AI & Technology", "Science", "Education", "Business"] },
   { name: "Microsoft Research", url: "https://www.microsoft.com/en-us/research/feed/", interests: ["AI & Technology", "Science", "Education", "Healthcare"] },
   { name: "OpenAI News", url: "https://openai.com/news/rss.xml", interests: ["AI & Technology", "Science", "Business", "Education"] },
   { name: "BBC World News", url: "https://feeds.bbci.co.uk/news/world/rss.xml", interests: ["Geopolitics"] },

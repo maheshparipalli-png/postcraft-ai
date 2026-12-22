@@ -71,10 +71,12 @@ export default function IdeasV2Page() {
   async function refresh() {
     setRefreshing(true); setNotice("");
     try {
-      const response = await fetch("/api/ideas/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: "idea-radar-v2" }), signal: AbortSignal.timeout(240000) });
+      const response = await fetch("/api/ideas-v2/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(240000) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Discovery refresh failed.");
-      await load(); setNotice(`Discovery checked ${Number(data.candidatesDiscovered || 0)} candidates.`);
+      await load();
+      const failed = Array.isArray(data.failedSources) ? data.failedSources.length : 0;
+      setNotice(`Checked ${Number(data.candidatesDiscovered || 0)} candidates and added ${Number(data.added || 0)} ideas.${failed ? ` ${failed} source${failed === 1 ? "" : "s"} reported a retrieval problem.` : ""}`);
     } catch(e) { setNotice(e instanceof Error ? e.message : "Discovery refresh failed."); }
     finally { setRefreshing(false); }
   }
