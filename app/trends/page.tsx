@@ -30,7 +30,7 @@ type Trend = {
   category: Category;
   news: Array<{ title: string; url: string; source: string; picture: string }>;
 };
-type FeedResponse = { trends: Trend[]; counts: Record<Category, number>; total: number; fetchedAt: string; sourceUrl: string; categoryMode: "inferred" };
+type FeedResponse = { trends: Trend[]; counts: Record<Category, number>; total: number; regionalExcluded?: number; fetchedAt: string; sourceUrl: string; categoryMode: "inferred" };
 type ProviderItem = { title: string; source: string; url: string; publishedAt: string; snippet: string; category: string; provider: "YouTube" | "Mastodon" };
 type ProviderResponse = { items: ProviderItem[]; fetchedAt: string; providers: Record<string, { available: boolean; count: number; note: string }> };
 
@@ -145,7 +145,7 @@ export default function TrendsPage() {
             </button>
           ))}
         </div>
-        <p className="mt-4 text-xs leading-5 text-neutral-500">Google’s RSS feed currently returns a short list and does not include categories. The category labels and counts here are inferred from trend terms and linked headlines, so they may differ from Google’s full Trends page.</p>
+        <p className="mt-4 text-xs leading-5 text-neutral-500">Google’s RSS feed currently returns a short list and does not include categories. The category labels and counts here are inferred from trend terms and linked headlines, so they may differ from Google’s full Trends page. Regional-language and clearly locality-bound topics are filtered out{feed?.regionalExcluded ? ` (${feed.regionalExcluded} excluded in this refresh)` : ""}.</p>
       </section>
 
       {error && <div role="alert" className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-900">{error}<button type="button" onClick={() => void load()} className="ml-3 font-semibold underline">Retry</button></div>}

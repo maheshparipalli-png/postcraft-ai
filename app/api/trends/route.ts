@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
+import { isRegionalContent } from "@/lib/research/regional-content";
 
 export const dynamic = "force-dynamic";
 
@@ -94,10 +95,11 @@ export async function GET() {
       cache: "no-store",
     });
     if (!response.ok) throw new Error(`Google Trends RSS returned HTTP ${response.status}.`);
-    const trends = parseItems(await response.text());
-    if (!trends.length) throw new Error("Google Trends returned an empty or changed RSS feed.");
+    const allTrends = parseItems(await response.text());
+    if (!allTrends.length) throw new Error("Google Trends returned an empty or changed RSS feed.");
+    const trends = allTrends.filter((trend) => !isRegionalContent([trend.title, ...trend.news.map((item) => item.title)].join(" ")));
     const counts = Object.fromEntries(FEED_CATEGORIES.map((category) => [category, trends.filter((trend) => trend.category === category).length]));
-    return NextResponse.json({ trends, counts, total: trends.length, fetchedAt: new Date().toISOString(), sourceUrl: RSS_URL, categoryMode: "inferred" });
+    return NextResponse.json({ trends, counts, total: trends.length, regionalExcluded: allTrends.length - trends.length, fetchedAt: new Date().toISOString(), sourceUrl: RSS_URL, categoryMode: "inferred" });
   } catch (error) {
     console.error("Google Trends RSS failed:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Google Trends RSS is temporarily unavailable. Please refresh in a moment." }, { status: 502 });

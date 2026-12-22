@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { discoverYouTubeVideos } from "@/lib/research/youtube-discovery";
 import { publicFetch } from "@/lib/research/public-fetch";
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
+import { isRegionalContent } from "@/lib/research/regional-content";
 import type { ContentInterest } from "@/lib/content-interests";
 
 export const dynamic = "force-dynamic";
@@ -59,14 +60,16 @@ export async function GET() {
     snippet: item.snippet, category: item.interest, provider: "YouTube" as const,
   })) : [];
   const mastodon = mastodonResults.flatMap((result) => result.status === "fulfilled" ? result.value : []);
+  const regionalExcluded = [...youtube, ...mastodon].filter((item) => isRegionalContent(`${item.title} ${item.snippet}`)).length;
+  const professionalItems = [...youtube, ...mastodon].filter((item) => !isRegionalContent(`${item.title} ${item.snippet}`));
   const seen = new Set<string>();
-  const items = [...youtube, ...mastodon].filter((item) => {
+  const items = professionalItems.filter((item) => {
     if (seen.has(item.url)) return false;
     seen.add(item.url);
     return true;
   }).sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
   return NextResponse.json({ items, fetchedAt: new Date().toISOString(), providers: {
-    youtube: { available: youtube.length > 0, count: youtube.length, note: youtube.length ? "Public YouTube search results; no API key required." : "No parseable recent videos were found in public YouTube search results." },
-    mastodon: { available: mastodon.length > 0, count: mastodon.length, note: mastodon.length ? "Public hashtag RSS feeds from mastodon.social." : "No usable posts were parsed from the public hashtag feeds." },
-  } });
+    youtube: { available: items.some((item) => item.provider === "YouTube"), count: items.filter((item) => item.provider === "YouTube").length, note: items.some((item) => item.provider === "YouTube") ? "Public YouTube search results; no API key required." : "No parseable professional English results were found in public YouTube search." },
+    mastodon: { available: items.some((item) => item.provider === "Mastodon"), count: items.filter((item) => item.provider === "Mastodon").length, note: items.some((item) => item.provider === "Mastodon") ? "Public hashtag RSS feeds from mastodon.social." : "No usable professional English posts were parsed from public hashtag feeds." },
+  }, regionalExcluded });
 }
