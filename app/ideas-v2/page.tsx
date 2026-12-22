@@ -92,7 +92,8 @@ export default function IdeasV2Page() {
       if (!response.ok) throw new Error(data.error || "Discovery refresh failed.");
       await load();
       const failed = Array.isArray(data.failedSources) ? data.failedSources.length : 0;
-      setNotice(`Checked ${Number(data.candidatesDiscovered || 0)} candidates and added ${Number(data.added || 0)} ideas.${failed ? ` ${failed} source${failed === 1 ? "" : "s"} reported a retrieval problem.` : ""}`);
+      const represented = data.sourceCoverage?.suitable && typeof data.sourceCoverage.suitable === "object" ? Object.keys(data.sourceCoverage.suitable).length : 0;
+      setNotice(`Checked ${Number(data.candidatesDiscovered || 0)} candidates; ${Number(data.suitable || 0)} passed checks across ${represented} sources, and ${Number(data.added || 0)} ideas were added.${failed ? ` ${failed} source${failed === 1 ? "" : "s"} reported a retrieval problem.` : ""}`);
     } catch(e) { setNotice(e instanceof Error ? e.message : "Discovery refresh failed."); }
     finally { setRefreshing(false); }
   }
