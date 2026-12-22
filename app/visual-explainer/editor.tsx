@@ -164,7 +164,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
       ),
     };
   }
-  async function start(options: { ai?: boolean; images?: boolean; fallbackToTopic?: boolean } = {}) {
+  async function start(options: { ai?: boolean; images?: boolean } = {}) {
     const useAI = options.ai ?? ai;
     const useImages = options.images ?? generateImages;
     let topicFallback = false;
@@ -178,8 +178,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
     if (useAI) {
       try {
         drafts = await draft(topic, frames);
-      } catch (error) {
-        if (!options.fallbackToTopic) throw error;
+      } catch {
         topicFallback = true;
         A(false);
         M("Free AI storyboard analysis is unavailable. Continuing with a topic-based storyboard and generated scene images.");
@@ -227,7 +226,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
     G(true);
     void run(async () => {
       M("Building an AI storyboard and generating three scene images…");
-      const created = await start({ ai: true, images: true, fallbackToTopic: true });
+      const created = await start({ ai: true, images: true });
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       if (!canvas.current) throw Error("Storyboard preview was not ready for video rendering.");
       const film = await render(canvas.current, created.scenes, created.format, (n) => M("Rendering video " + n + "%"));
