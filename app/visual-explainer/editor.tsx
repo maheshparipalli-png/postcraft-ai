@@ -52,7 +52,8 @@ export default function Editor({ owner }: { owner: string }) {
     [url, U] = useState(""),
     [file, F] = useState<File>(),
     [rights, R] = useState(""),
-    [ai, A] = useState(false);
+    [ai, A] = useState(false),
+    [generateImages, G] = useState(false);
   const [project, P] = useState<Project>(),
     [list, L] = useState<Project[]>([]),
     [index, I] = useState(0),
@@ -114,6 +115,52 @@ export default function Editor({ owner }: { owner: string }) {
       throw Error("Free analysis unavailable. Disable AI to edit manually.");
     return await res.json();
   }
+  async function createSceneImage(
+    current: Project,
+    sceneIndex: number,
+    progress: (message: string) => void,
+  ) {
+    const target = current.scenes[sceneIndex];
+    if (!target) throw Error("Scene not found.");
+    progress(`Generating image ${sceneIndex + 1} of 3…`);
+    const prompt = [
+      "Create an original landscape-format editorial illustration for a professional explainer video.",
+      `Topic: ${current.topic}`,
+      `Scene: ${target.caption}`,
+      `Visual direction: ${target.description}`,
+      "Use a clear, credible visual metaphor or setting that supports this scene.",
+      "Do not include text, labels, statistics, logos, watermarks, or invented factual details.",
+      "The image is illustrative and must not imply that a proposal has already happened.",
+    ].join("\n");
+    const response = await fetch("/api/ai/image", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt, width: 1280, height: 720 }),
+    });
+    const result = (await response.json().catch(() => null)) as {
+      error?: string;
+      images?: Array<{ storagePath?: string }>;
+    } | null;
+    if (!response.ok)
+      throw Error(result?.error || "Image generation is unavailable.");
+    const storagePath = result?.images?.[0]?.storagePath;
+    if (!storagePath) throw Error("Image provider returned no saved image.");
+    return {
+      ...current,
+      film: undefined,
+      remote: undefined,
+      scenes: current.scenes.map((item, i) =>
+        i === sceneIndex
+          ? {
+              ...item,
+              image:
+                "/api/visual-explainer/image?path=" +
+                encodeURIComponent(storagePath),
+            }
+          : item,
+      ),
+    };
+  }
   async function start() {
     M("Sampling footage…");
     const frames =
@@ -142,6 +189,15 @@ export default function Editor({ owner }: { owner: string }) {
     I(0);
     P(p);
     await save(p);
+    if (generateImages) {
+      let next = p;
+      for (let i = 0; i < next.scenes.length; i++) {
+        next = await createSceneImage(next, i, M);
+        P(next);
+        await save(next);
+      }
+      M("Three AI images generated and saved with this storyboard.");
+    }
   }
   function edit(changes: Partial<Scene>) {
     if (project) {
@@ -235,6 +291,18 @@ export default function Editor({ owner }: { owner: string }) {
                 />{" "}
                 Send topic and sampled frames for free AI analysis
               </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={generateImages}
+                  onChange={(e) => G(e.target.checked)}
+                />{" "}
+                Generate an AI image for each scene
+              </label>
+              <p>
+                Image generation uses the provider configured under Admin / AI
+                Configuration and may consume provider quota.
+              </p>
               <button
                 disabled={!topic.trim() || !!((file || url) && !rights)}
                 onClick={() => run(start)}
@@ -347,6 +415,23 @@ export default function Editor({ owner }: { owner: string }) {
                       </button>
                     </>
                   )}
+                  <button
+                    className="quiet"
+                    onClick={() =>
+                      run(async () => {
+                        const next = await createSceneImage(
+                          project,
+                          index,
+                          M,
+                        );
+                        P(next);
+                        await save(next);
+                        M("AI scene image generated and saved.");
+                      })
+                    }
+                  >
+                    {scene.image ? "Regenerate scene image" : "Generate scene image"}
+                  </button>
                   {scene.change && (
                     <label>
                       <input
@@ -391,6 +476,22 @@ export default function Editor({ owner }: { owner: string }) {
                 </article>
                 <aside>
                   <small>03 / PREVIEW</small>
+                  <button
+                    className="quiet"
+                    onClick={() =>
+                      run(async () => {
+                        let next = project;
+                        for (let i = 0; i < next.scenes.length; i++) {
+                          next = await createSceneImage(next, i, M);
+                          P(next);
+                          await save(next);
+                        }
+                        M("Three AI images generated and saved.");
+                      })
+                    }
+                  >
+                    Generate all 3 scene images
+                  </button>
                   <select
                     aria-label="Format"
                     value={project.format}

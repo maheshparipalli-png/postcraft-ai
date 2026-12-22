@@ -39,7 +39,9 @@ export async function POST(request: Request) {
     });
 
     const storedImages = await Promise.all(
-      result.images.map((image) => persistGeneratedImage({ userId: user.id, image })),
+      result.images.map((image) =>
+        persistGeneratedImage({ userId: user.id, image, width, height }),
+      ),
     );
 
     return NextResponse.json(

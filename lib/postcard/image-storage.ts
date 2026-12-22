@@ -7,6 +7,8 @@ const BUCKET = "postcraft-images";
 export async function persistGeneratedImage(input: {
   userId: string;
   image: { url?: string; b64Json?: string; mimeType: string };
+  width?: number;
+  height?: number;
 }) {
   let bytes: Buffer;
   let mimeType = input.image.mimeType || "image/png";
@@ -30,7 +32,10 @@ export async function persistGeneratedImage(input: {
   // Providers may return a different canvas size than requested. Normalize the
   // persisted PostCard asset so downloads and LinkedIn publishing are consistent.
   bytes = await sharp(bytes)
-    .resize(1200, 1500, { fit: "cover", position: "center" })
+    .resize(input.width || 1200, input.height || 1500, {
+      fit: "cover",
+      position: "center",
+    })
     .png()
     .toBuffer();
   mimeType = "image/png";
