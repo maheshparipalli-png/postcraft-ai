@@ -7,6 +7,18 @@ import IdeaDiscoveryCardV2, { type DiscoveryIdeaV2 } from "./idea-discovery-card
 
 type Range = 6 | 24 | 48 | 72;
 const ranges: Range[] = [6, 24, 48, 72];
+const configuredSources = [
+  "Ars Technica",
+  "BBC Technology",
+  "Carbon Brief",
+  "Google DeepMind",
+  "Google Research",
+  "Hugging Face Blog",
+  "NPR Technology",
+  "TechCrunch",
+  "The Guardian Environment",
+  "The Verge",
+];
 
 export default function IdeasV2Page() {
   const router = useRouter();
@@ -38,7 +50,7 @@ export default function IdeasV2Page() {
 
   useEffect(() => { setNow(Date.now()); void load(); }, [load]);
 
-  const sources = useMemo(() => [...new Set(ideas.map(item => item.source_name).filter(Boolean))].sort(), [ideas]);
+  const sources = useMemo(() => [...new Set([...configuredSources, ...ideas.map(item => item.source_name).filter(Boolean)])].sort(), [ideas]);
   const visible = useMemo(() => {
     const cutoff = now - range * 3600000;
     return ideas.filter(item => {
