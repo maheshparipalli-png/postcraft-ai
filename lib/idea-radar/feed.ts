@@ -49,7 +49,7 @@ export function parseFeed(xml: string, baseUrl?: string): FeedItem[] {
       try { link = new URL(link, baseUrl).toString(); } catch { link = ""; }
     }
     const summary = firstTag(block, "description") || firstTag(block, "summary") || firstTag(block, "encoded") || "";
-    const published = firstTag(block, "pubDate") || firstTag(block, "published") || firstTag(block, "updated");
+    const published = firstTag(block, "pubDate") || firstTag(block, "published") || firstTag(block, "updated") || firstTag(block, "date");
     const date = published ? new Date(published) : null;
     return {
       title: title.slice(0, 240),

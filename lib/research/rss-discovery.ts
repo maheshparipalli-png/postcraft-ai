@@ -24,6 +24,10 @@ const RSS_SOURCES: RssSource[] = [
   { name: "BBC Technology", url: "https://feeds.bbci.co.uk/news/technology/rss.xml", interests: ["AI & Technology", "Science", "Business"] },
   { name: "NPR Technology", url: "https://feeds.npr.org/1019/rss.xml", interests: ["AI & Technology", "Science", "Business", "Healthcare"] },
   { name: "Carbon Brief", url: "https://www.carbonbrief.org/feed/", interests: ["Sustainability", "Science", "Finance & Economy", "Geopolitics"] },
+  { name: "Entrepreneur", url: "https://www.entrepreneur.com/rss-feed/latest", interests: ["Entrepreneurship", "Business", "Marketing & Sales", "Finance & Economy", "Career & Work"] },
+  { name: "Greater Good Magazine", url: "https://greatergood.berkeley.edu/rss", interests: ["Leadership", "Career & Work", "Productivity", "Education"] },
+  { name: "McKinsey Insights", url: "https://www.mckinsey.com/insights/rss", interests: ["Business", "Leadership", "Finance & Economy", "Career & Work", "Marketing & Sales", "Productivity"] },
+  { name: "MIT Sloan Management Review", url: "https://sloanreview.mit.edu/feed/", interests: ["Leadership", "Business", "Entrepreneurship", "Career & Work", "Productivity"] },
 ];
 
 const MAX_FEED_ITEMS = 15;
