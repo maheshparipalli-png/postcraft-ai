@@ -106,7 +106,7 @@ export default function CreatePostPage() {
           </div>
           <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-neutral-500" aria-label="Main navigation">
             <Link href="/">Discover</Link>
-            <Link href="/ideas">Idea Radar</Link>
+            <Link href="/ideas-v2">Idea Radar V2</Link>
             <span className="font-semibold text-[#24251f] dark:text-white">Write</span>
             <Link href="/postcard-v2">PostCard</Link>
             <Link href="/workspace">Workspace</Link>
