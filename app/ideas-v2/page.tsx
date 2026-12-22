@@ -11,7 +11,7 @@ const ranges: Range[] = [6, 24, 48, 72];
 export default function IdeasV2Page() {
   const router = useRouter();
   const [ideas, setIdeas] = useState<DiscoveryIdeaV2[]>([]);
-  const [range, setRange] = useState<Range>(24);
+  const [range, setRange] = useState<Range>(72);
   const [source, setSource] = useState("All sources");
   const [minimum, setMinimum] = useState(0);
   const [sort, setSort] = useState("recommended");

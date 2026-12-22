@@ -14,30 +14,7 @@ type RssSource = {
 // Curated publisher feeds are used only by Discover. Evergreen idea seeding
 // remains independent and never imports these current stories.
 const RSS_SOURCES: RssSource[] = [
-  { name: "MIT Technology Review", url: "https://www.technologyreview.com/feed/", interests: ["AI & Technology", "Science", "Business"] },
-  { name: "TechCrunch", url: "https://techcrunch.com/feed/", interests: ["AI & Technology", "Business", "Entrepreneurship", "Finance & Economy", "Marketing & Sales"] },
-  { name: "Ars Technica", url: "https://feeds.arstechnica.com/arstechnica/index", interests: ["AI & Technology", "Science", "Business", "Healthcare", "Geopolitics"] },
-  { name: "Harvard Business Review", url: "https://feeds.feedburner.com/harvardbusiness", baseUrl: "https://hbr.org/", interests: ["Business", "Leadership", "Entrepreneurship", "Career & Work", "Marketing & Sales", "Productivity"] },
-  { name: "McKinsey Insights", url: "https://www.mckinsey.com/insights/rss", interests: ["Business", "Leadership", "Finance & Economy", "Career & Work", "Marketing & Sales", "Productivity"] },
-  { name: "Google AI Blog", url: "https://blog.google/technology/ai/rss/", interests: ["AI & Technology", "Science", "Education"] },
-  { name: "Google Research", url: "https://research.google/blog/rss/", interests: ["AI & Technology", "Science", "Healthcare", "Sustainability", "Education"] },
-  { name: "Google DeepMind", url: "https://deepmind.google/blog/feed/basic/", interests: ["AI & Technology", "Science", "Education"] },
-  { name: "Hugging Face Blog", url: "https://huggingface.co/blog/feed.xml", interests: ["AI & Technology", "Science", "Education", "Business"] },
-  { name: "Google Research", url: "https://research.google/blog/rss/", interests: ["AI & Technology", "Science", "Healthcare", "Sustainability", "Education"] },
-  { name: "Google DeepMind", url: "https://deepmind.google/blog/feed/basic/", interests: ["AI & Technology", "Science", "Education"] },
-  { name: "Hugging Face Blog", url: "https://huggingface.co/blog/feed.xml", interests: ["AI & Technology", "Science", "Education", "Business"] },
-  { name: "Microsoft Research", url: "https://www.microsoft.com/en-us/research/feed/", interests: ["AI & Technology", "Science", "Education", "Healthcare"] },
-  { name: "OpenAI News", url: "https://openai.com/news/rss.xml", interests: ["AI & Technology", "Science", "Business", "Education"] },
-  { name: "BBC World News", url: "https://feeds.bbci.co.uk/news/world/rss.xml", interests: ["Geopolitics"] },
-  { name: "HubSpot Marketing", url: "https://blog.hubspot.com/marketing/rss.xml", interests: ["Marketing & Sales", "Business", "Entrepreneurship"] },
-  { name: "WIRED AI", url: "https://www.wired.com/feed/tag/ai/latest/rss", interests: ["AI & Technology", "Science", "Business"] },
-  { name: "BBC Technology", url: "https://feeds.bbci.co.uk/news/technology/rss.xml", interests: ["AI & Technology", "Science", "Business"] },
   { name: "The Verge", url: "https://www.theverge.com/rss/index.xml", interests: ["AI & Technology", "Science", "Business", "Marketing & Sales"] },
-  { name: "NPR Technology", url: "https://feeds.npr.org/1019/rss.xml", interests: ["AI & Technology", "Science", "Business", "Healthcare"] },
-  { name: "ScienceDaily AI", url: "https://www.sciencedaily.com/rss/computers_math/artificial_intelligence.xml", interests: ["AI & Technology", "Science", "Healthcare", "Education"] },
-  { name: "BBC India", url: "https://feeds.bbci.co.uk/news/world/asia/india/rss.xml", interests: ["India", "Geopolitics"] },
-  { name: "The Hindu National", url: "https://www.thehindu.com/news/national/feeder/default.rss", interests: ["India", "Business", "Healthcare", "Education"] },
-  { name: "Carbon Brief", url: "https://www.carbonbrief.org/feed/", interests: ["Sustainability", "Science", "Finance & Economy", "Geopolitics"] },
   { name: "The Guardian Environment", url: "https://www.theguardian.com/environment/rss", interests: ["Sustainability", "Science", "Business", "Geopolitics"] },
 ];
 
