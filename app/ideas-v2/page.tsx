@@ -83,7 +83,7 @@ export default function IdeasV2Page() {
 
   return <main className="mx-auto min-h-screen max-w-7xl px-4 py-8 sm:px-8">
     <div className="flex flex-wrap items-end justify-between gap-4">
-      <div><p className="text-xs font-semibold uppercase tracking-[.2em] text-emerald-700">PostCraft · Preview</p><h1 className="mt-2 font-serif text-4xl tracking-tight">Idea Radar V2</h1><p className="mt-2 max-w-2xl text-sm text-neutral-600">Fresh reporting and research, ranked for useful professional conversations.</p></div>
+      <div><p className="text-xs font-semibold uppercase tracking-[.2em] text-emerald-700">PostCraft · Idea Radar</p><h1 className="mt-2 font-serif text-4xl tracking-tight">Idea Radar V2</h1><p className="mt-2 max-w-2xl text-sm text-neutral-600">Fresh reporting and research, ranked for useful professional conversations.</p></div>
       <button onClick={() => void refresh()} disabled={refreshing} className="rounded-full bg-neutral-900 px-5 py-3 text-sm font-medium text-white disabled:opacity-50">{refreshing ? "Refreshing…" : "Refresh discoveries"}</button>
     </div>
     <section aria-label="Discovery filters" className="mt-7 flex flex-wrap gap-3 rounded-2xl border border-neutral-200 bg-white p-4">
