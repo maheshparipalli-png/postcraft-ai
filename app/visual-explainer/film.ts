@@ -1,4 +1,5 @@
 export type Scene = {
+  image?: string;
   change?: { x: number; y: number };
   highlight?: boolean;
   frame: string;
@@ -103,6 +104,27 @@ export const sizes = {
   "1:1": [900, 900],
   "9:16": [720, 1280],
 };
+export async function prepareSceneImage(file: File) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type))
+    throw Error("Choose a JPG, PNG or WebP image.");
+  if (file.size > 12 * 1024 * 1024)
+    throw Error("Choose an image smaller than 12 MB.");
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw Error("Image could not be prepared.");
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.84);
+  } finally {
+    bitmap.close();
+  }
+}
 export async function paint(
   canvas: HTMLCanvasElement,
   scenes: Scene[],
@@ -110,9 +132,10 @@ export async function paint(
 ) {
   const images = await Promise.all(
     scenes.map(async (s) => {
-      if (!s.frame) return null;
+      const source = s.image || s.frame;
+      if (!source) return null;
       const img = new Image();
-      img.src = s.frame;
+      img.src = source;
       await img.decode();
       return img;
     }),

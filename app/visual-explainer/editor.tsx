@@ -1,6 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { paint, render, sample, sizes, type Scene } from "./film";
+import Image from "next/image";
+import {
+  paint,
+  prepareSceneImage,
+  render,
+  sample,
+  sizes,
+  type Scene,
+} from "./film";
 import "./style.css";
 import { narrate, linkedin, type ExportRecord } from "./cloud";
 type Project = {
@@ -293,6 +301,51 @@ export default function Editor({ owner }: { owner: string }) {
                         />
                       </label>
                     ),
+                  )}
+                  <label>
+                    Scene image · optional (JPG, PNG or WebP; max 12 MB)
+                    <input
+                      aria-label="Scene image"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(e) => {
+                        const input = e.currentTarget;
+                        const file = input.files?.[0];
+                        if (!file || !project) return;
+                        void run(async () => {
+                          const image = await prepareSceneImage(file);
+                          const next = {
+                            ...project,
+                            film: undefined,
+                            remote: undefined,
+                            scenes: project.scenes.map((s, i) =>
+                              i === index ? { ...s, image } : s,
+                            ),
+                          };
+                          P(next);
+                          await save(next);
+                          input.value = "";
+                        });
+                      }}
+                    />
+                  </label>
+                  {scene.image && (
+                    <>
+                      <Image
+                        className="explainer-scene-image"
+                        src={scene.image}
+                        alt={`Selected image for ${scene.caption}`}
+                        width={420}
+                        height={260}
+                        unoptimized
+                      />
+                      <button
+                        className="quiet"
+                        onClick={() => edit({ image: undefined })}
+                      >
+                        Remove scene image
+                      </button>
+                    </>
                   )}
                   {scene.change && (
                     <label>
