@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { sendToPostCard } from "@/lib/postcard/handoff";
+import { sendToCarouselStudio } from "@/lib/postcard/handoff";
+import FormatRecommendation from "@/app/ui/format-recommendation";
 
 const MAX_DRAFT_LENGTH = 12000;
 
@@ -80,6 +82,17 @@ export default function CreatePostPage() {
       source: "Your own draft",
       origin: "create",
     }));
+  }
+
+  function continueToCarousel() {
+    if (!post.trim()) return;
+    router.push(sendToCarouselStudio({ headline: "Your LinkedIn post", sourceTitle: "Your LinkedIn post", body: draft.trim(), sourceSummary: draft.trim(), linkedinPost: post.trim(), source: "Your own draft", origin: "create", autoBuildCarousel: true, carouselFormat: "explainer", carouselTemplate: "editorial" }));
+  }
+
+  function openVisualExplainer() {
+    if (!post.trim()) return;
+    const topic = `${draft.trim()} ${post.trim()}`.slice(0, 480);
+    router.push(`/visual-explainer?topic=${encodeURIComponent(topic)}&source=Write&auto=1`);
   }
 
   async function copyPost() {
@@ -185,7 +198,10 @@ export default function CreatePostPage() {
                 <div className="mt-4 flex flex-wrap justify-end gap-2">
                   <button type="button" onClick={copyPost} className="rounded-full border border-[#c8c6c0] bg-white px-4 py-2.5 text-sm font-semibold text-neutral-800 hover:bg-neutral-50">{copied ? "Copied" : "Copy post"}</button>
                   <button type="button" onClick={continueToPostCard} className="rounded-full bg-[#175c49] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#124737]">Continue to PostCard →</button>
+                  <button type="button" onClick={continueToCarousel} className="rounded-full border border-[#175c49] px-5 py-2.5 text-sm font-semibold text-[#175c49]">Create carousel →</button>
+                  <button type="button" onClick={openVisualExplainer} className="rounded-full border border-neutral-300 px-5 py-2.5 text-sm font-semibold text-neutral-800">Visual Explainer →</button>
                 </div>
+                <FormatRecommendation title="Your LinkedIn post" source="Write" summary={draft.trim() || post} />
               </>
             )}
           </section>

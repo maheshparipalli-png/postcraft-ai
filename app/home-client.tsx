@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendToCarouselStudio, sendToPostCard } from "@/lib/postcard/handoff";
+import FormatRecommendation from "@/app/ui/format-recommendation";
 import { EditorialTransportError, withEditorialTransportRetry } from "@/lib/ai/editorial-transport";
 import type { CardMode } from "@/lib/ai/factual-card";
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
@@ -395,7 +396,15 @@ async function analyzeManualSource() {
 
   function openCarouselStudio() {
     const payload = selectedPostHandoff();
-    if (payload) router.push(sendToCarouselStudio(payload));
+    if (payload) router.push(sendToCarouselStudio({ ...payload, autoBuildCarousel: true }));
+  }
+
+  function openVisualExplainer() {
+    const title = newsTitle || selectedIdea?.title || "Discover story";
+    const source = newsSource || selectedIdea?.source || "PostCraft Discover";
+    const sourceLink = sourceUrl || selectedIdea?.url || "";
+    const topic = `${title}. ${verifiedSummary || post || selectedIdea?.description || ""}`.slice(0, 480);
+    router.push(`/visual-explainer?topic=${encodeURIComponent(topic)}&source=${encodeURIComponent(source)}&sourceUrl=${encodeURIComponent(sourceLink)}&auto=1`);
   }
 
   async function selectIdea(idea: Idea, preferredPerspective = "") {
@@ -1261,7 +1270,8 @@ async function analyzeManualSource() {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap gap-2"><button type="button" onClick={openPostCard} disabled={!post.trim() || angleLoading} className="shrink-0 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50">Send to PostCard →</button><button type="button" onClick={openCarouselStudio} disabled={!post.trim() || angleLoading} className="shrink-0 rounded-full border border-[#175c49] px-5 py-3 text-sm font-semibold text-[#175c49] transition hover:bg-[#eef5f0] disabled:cursor-not-allowed disabled:opacity-50">Create carousel →</button></div>
+                    <div className="flex flex-wrap gap-2"><button type="button" onClick={openPostCard} disabled={!post.trim() || angleLoading} className="shrink-0 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50">Send to PostCard →</button><button type="button" onClick={openCarouselStudio} disabled={!post.trim() || angleLoading} className="shrink-0 rounded-full border border-[#175c49] px-5 py-3 text-sm font-semibold text-[#175c49] transition hover:bg-[#eef5f0] disabled:cursor-not-allowed disabled:opacity-50">Create carousel →</button><button type="button" onClick={openVisualExplainer} disabled={!post.trim() || angleLoading} className="shrink-0 rounded-full border border-neutral-300 px-5 py-3 text-sm font-semibold text-neutral-800 disabled:opacity-50">Visual Explainer →</button></div>
+                    {post.trim() && <FormatRecommendation title={newsTitle || selectedIdea?.title || "Discover story"} source={newsSource || selectedIdea?.source || "PostCraft Discover"} summary={verifiedSummary || post} />}
                   </div>
 
                   <div className="mt-6 overflow-hidden rounded-2xl border border-neutral-300/80 bg-[#f1efe9]">

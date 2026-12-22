@@ -4,6 +4,7 @@ import Link from "next/link";
 import SocialRadar from "./social-radar";
 import { useRouter } from "next/navigation";
 import { sendToCarouselStudio, sendToPostCard } from "@/lib/postcard/handoff";
+import FormatRecommendation from "@/app/ui/format-recommendation";
 import { useEffect, useRef, useState } from "react";
 import { IDEA_CATEGORY_GROUPS } from "@/lib/idea-radar/sources";
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
@@ -115,6 +116,11 @@ export default function IdeasPage() {
     } finally { if (clusterRequests.current.isCurrent(request)) setClustersLoading(false); }
   }
 
+  function openVisualExplainer(title: string, source: string, url: string, summary: string) {
+    const topic = `${title}. ${summary}`.trim().slice(0, 480);
+    router.push(`/visual-explainer?topic=${encodeURIComponent(topic)}&source=${encodeURIComponent(source)}&sourceUrl=${encodeURIComponent(url)}&auto=1`);
+  }
+
   async function generateTrendPost(trend: Trend, story?: TrendStory, carousel = false) {
     setTrendActionBusy(story?.id || trend.topicId);
     setTrendError("");
@@ -149,6 +155,7 @@ export default function IdeasPage() {
         angle: data.angle || "",
         trendId: trend.topicId,
         trendLifecycle: trend.lifecycle,
+        autoBuildCarousel: carousel,
       };
       router.push(carousel ? sendToCarouselStudio(payload) : sendToPostCard(payload));
     } catch (error) {
@@ -257,7 +264,7 @@ export default function IdeasPage() {
         sources: [{ title: idea.title, publisher: data.source || idea.source_name || "Idea Radar", url: sourceUrl, summary: sourceSummary, contentSource: data.sourceContentSource }],
         sourceProvenance: data.sourceContentSource ? { contentSource: data.sourceContentSource } : undefined,
         sourceVerified: data.sourceVerified === true, origin: "idea-radar",
-        ideaId: idea.id, ideaCategory: idea.category, angle: data.angle || userPerspective[idea.id] || "",
+        ideaId: idea.id, ideaCategory: idea.category, angle: data.angle || userPerspective[idea.id] || "", autoBuildCarousel: carousel,
       };
       router.push(carousel ? sendToCarouselStudio(payload) : sendToPostCard(payload));
     } catch (error) {
@@ -370,7 +377,8 @@ export default function IdeasPage() {
                         <p className="mt-1 text-[11px] text-neutral-500">{story.sourceName}{story.publishedAt ? " · " + new Date(story.publishedAt).toLocaleDateString() : ""}</p>
                         <p className="mt-2 text-sm leading-6 text-neutral-700">{story.description || "No source summary available. Read the original source before drafting."}</p>
                         {opportunity && <p className="mt-2 text-[11px] leading-5 text-neutral-600">{opportunity.method === "ai" ? "AI assessment" : "Initial editorial estimate"}: {opportunity.reason}</p>}
-                        <div className="mt-3 flex flex-wrap items-center gap-2">{story.sourceUrl && <a href={story.sourceUrl} target="_blank" rel="noreferrer" className="text-xs underline underline-offset-2">Read source ↗</a>}<button type="button" disabled={!!trendActionBusy || !story.sourceUrl} onClick={() => void generateTrendPost(trend, story)} className="rounded-full bg-[#175c49] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{trendActionBusy === story.id ? "Preparing…" : "Send this story to PostCard"}</button><button type="button" disabled={!!trendActionBusy || !story.sourceUrl} onClick={() => void generateTrendPost(trend, story, true)} className="rounded-full border border-[#175c49] px-3 py-2 text-xs font-semibold text-[#175c49] disabled:opacity-50">Create carousel</button></div>
+                        <FormatRecommendation title={story.title} source={story.sourceName} summary={story.description || story.title} compact />
+                        <div className="mt-3 flex flex-wrap items-center gap-2">{story.sourceUrl && <a href={story.sourceUrl} target="_blank" rel="noreferrer" className="text-xs underline underline-offset-2">Read source ↗</a>}<button type="button" disabled={!!trendActionBusy || !story.sourceUrl} onClick={() => void generateTrendPost(trend, story)} className="rounded-full bg-[#175c49] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{trendActionBusy === story.id ? "Preparing…" : "Send this story to PostCard"}</button><button type="button" disabled={!!trendActionBusy || !story.sourceUrl} onClick={() => void generateTrendPost(trend, story, true)} className="rounded-full border border-[#175c49] px-3 py-2 text-xs font-semibold text-[#175c49] disabled:opacity-50">Create carousel</button><button type="button" onClick={() => openVisualExplainer(story.title, story.sourceName, story.sourceUrl, story.description)} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-semibold">Visual Explainer</button></div>
                       </article>;
                     })}
                     {!trend.stories?.length && <p className="text-xs text-neutral-500">No supporting story details available.</p>}
@@ -378,6 +386,8 @@ export default function IdeasPage() {
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button type="button" onClick={() => void generateTrendPost(trend)} disabled={!!trendActionBusy || trend.independentSourceCount < 2 || (trend.storyIds?.length ?? 0) < 2} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-semibold disabled:opacity-50">{trendActionBusy === trend.topicId ? "Preparing…" : "Send combined trend to PostCard"}</button><button type="button" onClick={() => void generateTrendPost(trend, undefined, true)} disabled={!!trendActionBusy || trend.independentSourceCount < 2 || (trend.storyIds?.length ?? 0) < 2} className="rounded-full border border-[#175c49] px-3 py-2 text-xs font-semibold text-[#175c49] disabled:opacity-50">Create carousel</button>
                   </div>
+                  <FormatRecommendation title={trend.topicName} source="Trend Intelligence" summary={trend.evidenceSummary || trend.explanation} />
+                  <button type="button" onClick={() => openVisualExplainer(trend.topicName, "Trend Intelligence", "", trend.evidenceSummary || trend.explanation)} className="mt-3 rounded-full border border-neutral-300 px-3 py-2 text-xs font-semibold">Visual Explainer for combined trend</button>
                 </div>
               ))}
             </div>
@@ -453,7 +463,9 @@ export default function IdeasPage() {
                     className="rounded-full border border-[#175c49] px-3 py-2 text-xs font-medium text-[#175c49] hover:bg-[#eef5f0]">
                     Create carousel
                   </button>
+                  <button type="button" onClick={() => openVisualExplainer(idea.title, idea.source_name, idea.source_url, idea.description || idea.why_interesting)} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-medium">Visual Explainer</button>
                 </div>
+                <FormatRecommendation title={idea.title} source={idea.source_name} summary={idea.description || idea.why_interesting || idea.insight} />
                 <details className="mt-4 rounded-xl border border-neutral-200 px-3 py-2">
                   <summary className="cursor-pointer text-xs font-medium text-neutral-600">Add your perspective (optional)</summary>
                   <label className="mt-3 block text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-400" htmlFor={"perspective-" + idea.id}>
@@ -497,6 +509,8 @@ export default function IdeasPage() {
                   <h3 className="font-serif text-lg leading-tight">{decodeHtmlEntities(story.title)}</h3>
                   <p className="mt-2 text-sm leading-6 text-neutral-600">{decodeHtmlEntities(story.description)}</p>
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500"><span>{decodeHtmlEntities(story.sourceName)}{story.publishedAt && ` · ${formatDate(story.publishedAt)}`}</span>{/^https?:\/\//i.test(story.sourceUrl) && <a href={story.sourceUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">Read source</a>}</div>
+                  <FormatRecommendation title={story.title} source={story.sourceName} summary={story.description || story.title} compact />
+                  <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => router.push(sendToPostCard({ headline: story.title, sourceTitle: story.title, source: story.sourceName, sourceUrl: story.sourceUrl, sourceSummary: story.description, body: story.description, origin: "idea-radar", ideaId: story.id }))} className="rounded-full bg-[#175c49] px-3 py-2 text-xs font-semibold text-white">Send to PostCard</button><button type="button" onClick={() => router.push(sendToCarouselStudio({ headline: story.title, sourceTitle: story.title, source: story.sourceName, sourceUrl: story.sourceUrl, sourceSummary: story.description, body: story.description, origin: "idea-radar-v2", ideaId: story.id, autoBuildCarousel: true, carouselFormat: "news-insight", carouselTemplate: "editorial" }))} className="rounded-full border border-[#175c49] px-3 py-2 text-xs font-semibold text-[#175c49]">Create carousel</button><button type="button" onClick={() => openVisualExplainer(story.title, story.sourceName, story.sourceUrl, story.description)} className="rounded-full border border-neutral-300 px-3 py-2 text-xs font-semibold">Visual Explainer</button></div>
                 </article>)}
               </div>)}
             </div>}

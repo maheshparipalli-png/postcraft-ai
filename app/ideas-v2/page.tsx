@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendToPostCard } from "@/lib/postcard/handoff";
+import { sendToCarouselStudio } from "@/lib/postcard/handoff";
 import IdeaDiscoveryCardV2, { type DiscoveryIdeaV2 } from "./idea-discovery-card-v2";
 
 type Range = 6 | 24 | 48 | 72;
@@ -86,6 +87,15 @@ export default function IdeasV2Page() {
     router.push(sendToPostCard({ headline: item.title, body: item.description || item.why_interesting || "", closing: item.insight || "", template: "story", source: item.source_name || "Idea Radar V2", sourceTitle: item.title, sourceUrl: item.source_url || "", sourceSummary: item.description || "", origin: "idea-radar-v2", ideaId: item.id, ideaCategory: item.category, angle: item.insight || item.why_interesting || "" }));
   }
 
+  function createCarousel(item: DiscoveryIdeaV2) {
+    router.push(sendToCarouselStudio({ headline: item.title, sourceTitle: item.title, source: item.source_name || "Idea Radar V2", sourceUrl: item.source_url || "", sourceSummary: item.description || item.why_interesting || "", body: item.description || item.why_interesting || "", origin: "idea-radar-v2", ideaId: item.id, ideaCategory: item.category, angle: item.insight || item.why_interesting || "", carouselFormat: "news-insight", carouselTemplate: "editorial", autoBuildCarousel: true, sources: [{ title: item.title, publisher: item.source_name || "Idea Radar V2", url: item.source_url || "", summary: item.description || item.why_interesting || "" }] }));
+  }
+
+  function visualExplainer(item: DiscoveryIdeaV2) {
+    const topic = `${item.title}. ${item.description || item.why_interesting || ""}`.slice(0, 480);
+    router.push(`/visual-explainer?topic=${encodeURIComponent(topic)}&source=${encodeURIComponent(item.source_name || "Idea Radar V2")}&sourceUrl=${encodeURIComponent(item.source_url || "")}&auto=1`);
+  }
+
   async function refresh() {
     setRefreshing(true); setNotice("");
     try {
@@ -130,6 +140,6 @@ export default function IdeasV2Page() {
       </ul>
     </details>}
     {error && <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}<button onClick={() => void load()} className="ml-3 underline">Try again</button></div>}
-    {loading ? <div className="mt-8 grid gap-5 md:grid-cols-2">{[1,2,3,4].map(n => <div key={n} className="h-80 animate-pulse rounded-2xl bg-neutral-100" />)}</div> : visible.length ? <div className="mt-6 grid gap-5 md:grid-cols-2">{visible.map(item => <IdeaDiscoveryCardV2 key={item.id} item={item} now={now} busy={busy} onSend={send} onAction={action} />)}</div> : !error && <div className="mt-8 rounded-2xl border border-dashed border-neutral-300 p-10 text-center"><h2 className="font-serif text-2xl">No discoveries in this window</h2><p className="mt-2 text-sm text-neutral-600">Try a wider time range or refresh source results.</p><button onClick={() => setRange(72)} className="mt-4 rounded-full border px-4 py-2 text-sm">Show last 72 hours</button></div>}
+    {loading ? <div className="mt-8 grid gap-5 md:grid-cols-2">{[1,2,3,4].map(n => <div key={n} className="h-80 animate-pulse rounded-2xl bg-neutral-100" />)}</div> : visible.length ? <div className="mt-6 grid gap-5 md:grid-cols-2">{visible.map(item => <IdeaDiscoveryCardV2 key={item.id} item={item} now={now} busy={busy} onSend={send} onCarousel={createCarousel} onVisual={visualExplainer} onAction={action} />)}</div> : !error && <div className="mt-8 rounded-2xl border border-dashed border-neutral-300 p-10 text-center"><h2 className="font-serif text-2xl">No discoveries in this window</h2><p className="mt-2 text-sm text-neutral-600">Try a wider time range or refresh source results.</p><button onClick={() => setRange(72)} className="mt-4 rounded-full border px-4 py-2 text-sm">Show last 72 hours</button></div>}
   </main>;
 }
