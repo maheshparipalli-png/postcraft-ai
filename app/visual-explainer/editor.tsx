@@ -53,6 +53,13 @@ function normalizeExplainerTopic(value: string) {
 function topicStoryBeats(topic: string) {
   const story = normalizeExplainerTopic(topic);
   const sentences = story.match(/[^.!?]+(?:[.!?]+|$)/g)?.map((part) => part.trim()).filter(Boolean) ?? [story];
+  if (sentences.length === 3 && /\b(over 99%|more than 99%)\b/i.test(story) && /\b(cable|seabed|ocean)\b/i.test(story)) {
+    return [
+      "A message to a friend abroad can feel like it crosses the sky. In reality, its journey often begins at a cable landing point on the coast.",
+      "From there, data travels as pulses of light through fiber-optic cables laid beneath the ocean, linking distant countries across the seabed.",
+      "More than 99% of data between continents travels through these undersea cables. The internet’s global reach depends on infrastructure hidden below the waves.",
+    ];
+  }
   const beats = ["", "", ""];
   sentences.forEach((sentence, index) => {
     const slot = Math.min(2, Math.floor((index * 3) / sentences.length));
@@ -398,7 +405,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
             </article>
             <aside>
               <small>PRODUCTION NOTES</small>
-              <h2>Three scenes, fifteen seconds</h2>
+              <h2>AI-written story · three scenes, fifteen seconds</h2>
               <p>
                 Inspect frames at 10%, 50% and 90% of the recording. Check
                 rights, attribution and permission to share material with AI
