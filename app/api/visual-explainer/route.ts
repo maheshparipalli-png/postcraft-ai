@@ -1,6 +1,9 @@
 import { getBillingAccess } from "@/lib/billing/access";
 import { getRuntimeAIConfig } from "@/lib/ai/config";
+import { verifySourceUrl } from "@/lib/research/verify-source";
 import { analyze } from "./analyze";
+export const runtime = "nodejs";
+export const maxDuration = 60;
 export async function POST(request: Request) {
   const access = await getBillingAccess();
   if (!access.user || !access.allowed)
@@ -9,10 +12,12 @@ export async function POST(request: Request) {
     return new Response(null, { status: 415 });
   const body = await request.json().catch(() => null);
   const frames = body?.frames;
+  const sourceUrl = typeof body?.sourceUrl === "string" ? body.sourceUrl.trim() : "";
   if (
     typeof body?.topic !== "string" ||
     !body.topic.trim() ||
     body.topic.length > 1200 ||
+    (body?.sourceUrl !== undefined && (typeof body.sourceUrl !== "string" || body.sourceUrl.length > 2048)) ||
     !Array.isArray(frames) ||
     frames.length > 3 ||
     frames.some(
@@ -23,6 +28,21 @@ export async function POST(request: Request) {
     )
   )
     return new Response(null, { status: 400 });
+  let analysisTopic = body.topic;
+  if (sourceUrl) {
+    try {
+      const verified = await verifySourceUrl(sourceUrl, { includeTranscript: false });
+      if (verified.content.trim().length >= 200) {
+        analysisTopic = [
+          "Discovery headline and excerpt:", body.topic,
+          `Verified original publisher article: ${verified.title} (${verified.source})`,
+          "Article text:", verified.content.slice(0, 12000),
+        ].join("\n\n");
+      }
+    } catch {
+      // Some publishers block automated reads; the supplied Trends excerpt remains the fallback source.
+    }
+  }
   const config = await getRuntimeAIConfig();
   const approved = frames.length
     ? process.env.EXPLAINER_FREE_VISION
@@ -41,7 +61,7 @@ export async function POST(request: Request) {
       .filter(Boolean)
       .slice(0, 3),
     frames,
-    body.topic,
+    analysisTopic,
     async (model, content) => {
       const response = await fetch(
         baseUrl.replace(/\/$/, "") + "/chat/completions",

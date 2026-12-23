@@ -178,12 +178,14 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
   async function draft(
     subject: string,
     frames: { frame: string; time: number }[],
+    originalSourceUrl = "",
   ) {
     const res = await fetch("/api/visual-explainer", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         topic: subject,
+        sourceUrl: originalSourceUrl || undefined,
         frames: frames.map((f) => f.frame).filter(Boolean),
       }),
     });
@@ -252,7 +254,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
     let drafts: Awaited<ReturnType<typeof draft>> | null = null;
     if (useAI) {
       try {
-        drafts = await draft(subject, frames);
+        drafts = await draft(subject, frames, sourceUrl);
       } catch {
         topicFallback = true;
         A(false);
@@ -579,7 +581,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
                           )
                         )
                           return;
-                        const result = await draft(project.topic, [scene]);
+                        const result = await draft(project.topic, [scene], project.sourceUrl || "");
                         edit({
                           ...result[scene.frame ? 0 : index],
                           origin: "AI interpretation · unverified",
