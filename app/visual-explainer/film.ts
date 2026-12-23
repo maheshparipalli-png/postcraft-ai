@@ -254,8 +254,6 @@ export async function paint(
     narrationLines.forEach((line, lineIndex) => {
       c.fillText(line, 40, narrationY + lineIndex * 22);
     });
-    c.font = "19px monospace";
-    c.fillText(scene.origin, 40, h * 0.94);
     c.fillStyle = mint;
     c.fillRect(0, h - 7, (w * (i + t)) / scenes.length, 7);
     c.fillStyle = "rgba(9,20,29," + Math.max(0, 1 - t * 10) + ")";
