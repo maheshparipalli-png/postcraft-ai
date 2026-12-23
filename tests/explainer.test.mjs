@@ -3,6 +3,26 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { createExplainerDiscoverySeed } from "./fixtures/explainer-discovery-seed.mjs";
 
+test("Visual Explainer handoffs remove markup and navigation noise", async () => {
+  const bundle = await build({
+    entryPoints: ["lib/visual-explainer/handoff.ts"],
+    platform: "node",
+    bundle: true,
+    write: false,
+    format: "esm",
+    alias: { "@": process.cwd() },
+  });
+  const { visualExplainerHandoff } = await import(
+    "data:text/javascript;base64," +
+      Buffer.from(bundle.outputFiles[0].contents).toString("base64")
+  );
+  const topic = visualExplainerHandoff(
+    "LFM3 drafter speeds up phone inference",
+    'Back to Articles a]:hidden"> <p>LiquidAI reports 4.5x faster decoding.</p> Upvote 19 Follow LiquidAI',
+  );
+  assert.equal(topic, "LFM3 drafter speeds up phone inference. LiquidAI reports 4.5x faster decoding.");
+});
+
 test("Visual Explainer seed has three fresh items per available discovery surface", () => {
   const seed = createExplainerDiscoverySeed();
   const groups = [seed.discover, seed.ideaRadarV2, seed.trends.google, seed.trends.mastodon];

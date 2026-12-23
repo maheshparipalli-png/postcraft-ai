@@ -9,6 +9,7 @@ import FormatRecommendation from "@/app/ui/format-recommendation";
 import { EditorialTransportError, withEditorialTransportRetry } from "@/lib/ai/editorial-transport";
 import type { CardMode } from "@/lib/ai/factual-card";
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
+import { visualExplainerHandoff } from "@/lib/visual-explainer/handoff";
 import SignOutButton from "./SignOutButton";
 import MarketingHome from "./ui/marketing-home";
 
@@ -409,7 +410,7 @@ async function analyzeManualSource() {
     const title = newsTitle || selectedIdea?.title || "Discover story";
     const source = newsSource || selectedIdea?.source || "PostCraft Discover";
     const sourceLink = sourceUrl || selectedIdea?.url || "";
-    const topic = `${title}. ${verifiedSummary || post || selectedIdea?.description || ""}`.slice(0, 1200);
+    const topic = visualExplainerHandoff(title, verifiedSummary || post || selectedIdea?.description || "");
     router.push(`/visual-explainer?topic=${encodeURIComponent(topic)}&source=${encodeURIComponent(source)}&sourceUrl=${encodeURIComponent(sourceLink)}&auto=1`);
   }
 

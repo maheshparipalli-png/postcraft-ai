@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendToCarouselStudio, sendToPostCard } from "@/lib/postcard/handoff";
+import { visualExplainerHandoff } from "@/lib/visual-explainer/handoff";
 import FormatRecommendation from "@/app/ui/format-recommendation";
 
 const categories = [
@@ -113,7 +114,7 @@ export default function TrendsPage() {
   }
 
   function startVisualExplainer(title: string, source: string, url: string, summary: string) {
-    const topic = `${title}. ${summary}`.trim().slice(0, 1200);
+    const topic = visualExplainerHandoff(title, summary);
     router.push(`/visual-explainer?topic=${encodeURIComponent(topic)}&source=${encodeURIComponent(source)}&sourceUrl=${encodeURIComponent(url)}&auto=1`);
   }
 

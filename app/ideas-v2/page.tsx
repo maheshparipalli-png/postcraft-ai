@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendToPostCard } from "@/lib/postcard/handoff";
 import { sendToCarouselStudio } from "@/lib/postcard/handoff";
+import { visualExplainerHandoff } from "@/lib/visual-explainer/handoff";
 import IdeaDiscoveryCardV2, { type DiscoveryIdeaV2 } from "./idea-discovery-card-v2";
 
 type Range = 6 | 24 | 48 | 72;
@@ -92,7 +93,7 @@ export default function IdeasV2Page() {
   }
 
   function visualExplainer(item: DiscoveryIdeaV2) {
-    const topic = `${item.title}. ${item.description || item.why_interesting || ""}`.slice(0, 1200);
+    const topic = visualExplainerHandoff(item.title, item.description || item.why_interesting || "");
     router.push(`/visual-explainer?topic=${encodeURIComponent(topic)}&source=${encodeURIComponent(item.source_name || "Idea Radar V2")}&sourceUrl=${encodeURIComponent(item.source_url || "")}&auto=1`);
   }
 
