@@ -77,7 +77,7 @@ export async function POST(request: Request) {
     );
   }
   const baseUrl = config.baseUrl;
-  const failures: Array<{ model: string; reason: string }> = [];
+  const failures: Array<{ model: string; reason: string; httpStatus?: number }> = [];
   const result = await analyze(
     approvedModels,
     frames,
@@ -111,7 +111,7 @@ export async function POST(request: Request) {
 
   console.error("Visual Explainer AI returned no valid three-scene story.", {
     attemptedModels: failures.length,
-    failures: failures.map(({ model, reason }) => ({ model, reason })),
+    failures: failures.map(({ model, reason, httpStatus }) => ({ model, reason, httpStatus })),
   });
   return Response.json(
     { code: "EXPLAINER_MODEL_UNAVAILABLE", error: "The AI provider did not return a usable three-scene story. You can continue with an editable draft." },

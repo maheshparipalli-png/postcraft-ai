@@ -3,7 +3,7 @@ export async function analyze(
   frames: string[],
   topic: string,
   call: (model: string, content: unknown[]) => Promise<string>,
-  onFailure?: (failure: { model: string; reason: "provider_request_failed" | "invalid_json" | "invalid_scene_output" }) => void,
+  onFailure?: (failure: { model: string; reason: "provider_request_failed" | "provider_timeout" | "provider_http_error" | "invalid_json" | "invalid_scene_output"; httpStatus?: number }) => void,
 ) {
   const content: unknown[] = [
     {
@@ -19,8 +19,15 @@ export async function analyze(
     let raw: string;
     try {
       raw = await call(model, content);
-    } catch {
-      onFailure?.({ model, reason: "provider_request_failed" });
+    } catch (error) {
+      const httpStatus = error instanceof Error
+        ? Number(/^provider_http_(\d{3})$/.exec(error.message)?.[1]) || undefined
+        : undefined;
+      onFailure?.({
+        model,
+        reason: httpStatus ? "provider_http_error" : error instanceof Error && error.name === "TimeoutError" ? "provider_timeout" : "provider_request_failed",
+        ...(httpStatus ? { httpStatus } : {}),
+      });
       continue;
     }
 
