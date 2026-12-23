@@ -57,7 +57,7 @@ function topicStoryBeats(topic: string) {
     return [
       "A message to a friend abroad can feel like it travels through the sky. But when it crosses an ocean, its journey takes a surprisingly physical route beneath the waves.",
       "Data between continents travels through cables laid along the seabed. These undersea routes link distant places, hidden from view far below the water’s surface.",
-      "More than 99% of data between continents travels through these cables. The internet may feel invisible, but its global connections depend on infrastructure resting on the ocean floor.",
+      "The takeaway: the internet’s global reach depends on real infrastructure beneath the ocean. More than 99% of data between continents travels through these seabed cables.",
     ];
   }
   const beats = ["", "", ""];
@@ -69,7 +69,7 @@ function topicStoryBeats(topic: string) {
 }
 function topicSceneCaptions(topic: string) {
   if (/(?:\bover 99|\bmore than 99)\s*%/i.test(topic) && /\b(cable|seabed|ocean)\b/i.test(topic))
-    return ["The surprising route", "Beneath the waves", "An unseen network"];
+    return ["The surprising route", "Beneath the waves", "The takeaway"];
   return ["The story begins", "How it works", "Why it matters"];
 }
 function topicVisualDescriptions(beats: string[]) {
