@@ -51,27 +51,20 @@ function normalizeExplainerTopic(value: string) {
   return topic;
 }
 function topicStoryBeats(topic: string) {
-  const story = normalizeExplainerTopic(topic).slice(0, 720);
-  const beats: string[] = [];
-  let remaining = story;
-  while (remaining && beats.length < 3) {
-    const target = Math.ceil(remaining.length / (3 - beats.length));
-    let end = Math.min(remaining.length, target);
-    if (end < remaining.length) {
-      const boundary = remaining.lastIndexOf(" ", end);
-      if (boundary > Math.floor(target * 0.65)) end = boundary;
-    }
-    beats.push(remaining.slice(0, end).trim());
-    remaining = remaining.slice(end).trim();
-  }
-  while (beats.length < 3) beats.push("");
+  const story = normalizeExplainerTopic(topic);
+  const sentences = story.match(/[^.!?]+(?:[.!?]+|$)/g)?.map((part) => part.trim()).filter(Boolean) ?? [story];
+  const beats = ["", "", ""];
+  sentences.forEach((sentence, index) => {
+    const slot = Math.min(2, Math.floor((index * 3) / sentences.length));
+    beats[slot] = `${beats[slot]} ${sentence}`.trim();
+  });
   return beats;
 }
 function topicVisualDescriptions(beats: string[]) {
   return [
-    `Establish the people, place, or system introduced here in a clear editorial wide shot. Source detail: ${beats[0]}`,
-    `Show the process or relationship described here with a concrete visual metaphor. Source detail: ${beats[1]}`,
-    `Show the practical implication or takeaway described here without inventing an event. Source detail: ${beats[2]}`,
+    "Establish the subject and setting in a clear editorial wide shot. Use a concrete visual grounded in the topic, with no text or labels.",
+    "Show the process or relationship introduced by the story through a concrete, credible visual. Keep the composition calm and uncluttered, with no text or labels.",
+    "Show the consequence or takeaway described by the story without inventing events or claims. Use a clear closing wide shot, with no text or labels.",
   ];
 }
 async function history(owner: string, project?: Project) {
@@ -245,7 +238,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
       caption: ["Context", "Mechanism", "Outcome"][i],
       ...drafts?.[i],
       description: drafts?.[i]?.description?.trim() || visualDescriptions[i],
-      narration: drafts?.[i]?.narration?.trim() || storyBeats[i],
+      narration: drafts?.[i]?.narration?.trim() || (i === 0 ? storyBeats[0] : ""),
       origin: useAI && !topicFallback ? "AI interpretation · unverified" : topicFallback ? "Topic-based draft · review" : "Manual draft",
     }));
     const p: Project = {
@@ -405,7 +398,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
             </article>
             <aside>
               <small>PRODUCTION NOTES</small>
-              <h2>Three scenes, nine seconds</h2>
+              <h2>Three scenes, fifteen seconds</h2>
               <p>
                 Inspect frames at 10%, 50% and 90% of the recording. Check
                 rights, attribution and permission to share material with AI
@@ -456,7 +449,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
                           }[k]
                         }
                         <textarea
-                          maxLength={240}
+                          maxLength={1200}
                           value={scene[k]}
                           onChange={(e) => edit({ [k]: e.target.value })}
                         />

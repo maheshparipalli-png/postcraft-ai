@@ -156,7 +156,7 @@ export async function paint(
     if (img) {
       const scale =
         Math.min(panel / img.width, (bottom - top) / img.height) *
-        (0.95 + 0.05 * t);
+        (0.99 + 0.01 * t);
       c.drawImage(
         img,
         (panel - img.width * scale) / 2,
@@ -168,7 +168,7 @@ export async function paint(
     if (img && scene.change && scene.highlight) {
       const zoom =
         Math.min(panel / img.width, (bottom - top) / img.height) *
-        (0.95 + 0.05 * t);
+        (0.99 + 0.01 * t);
       const x = panel / 2 + (scene.change.x - 0.5) * img.width * zoom,
         y = (bottom + top) / 2 + (scene.change.y - 0.5) * img.height * zoom;
       c.save();
@@ -235,8 +235,8 @@ export async function paint(
     );
     c.fillStyle = "white";
     c.font = "bold 36px sans-serif";
-    c.fillText(scene.caption, 40, h * 0.78, w - 80);
-    c.font = "22px sans-serif";
+    c.fillText(scene.caption, 40, h * 0.73, w - 80);
+    c.font = "18px sans-serif";
     c.fillStyle = "#c7dce4";
     const storyText = scene.narration?.trim() || scene.description?.trim() || scene.caption || "";
     const narrationWords = storyText.split(/\s+/);
@@ -250,16 +250,9 @@ export async function paint(
       } else narrationLine = candidate;
     }
     if (narrationLine) narrationLines.push(narrationLine);
-    if (narrationLines.length > 3) {
-      narrationLines.length = 3;
-      while (narrationLines[2].length > 3 && c.measureText(narrationLines[2] + "…").width > w - 80) {
-        narrationLines[2] = narrationLines[2].slice(0, -1);
-      }
-      narrationLines[2] = narrationLines[2].trimEnd() + "…";
-    }
-    const narrationY = h * 0.85;
+    const narrationY = h * 0.80;
     narrationLines.forEach((line, lineIndex) => {
-      c.fillText(line, 40, narrationY + lineIndex * 24);
+      c.fillText(line, 40, narrationY + lineIndex * 22);
     });
     c.font = "19px monospace";
     c.fillText(scene.origin, 40, h * 0.94);
@@ -293,13 +286,13 @@ export async function render(
     for (let i = 0; i < scenes.length; i++) {
       if (only !== undefined && only !== i) continue;
       const start = performance.now();
-      for (let n = 0; n < 72; n++) {
-        draw(i, n / 72);
-        if (n % 12 === 0)
+      for (let n = 0; n < 120; n++) {
+        draw(i, n / 120);
+        if (n % 20 === 0)
           progress(
             only !== undefined
               ? Math.round((n * 100) / 72)
-              : Math.round((100 * (i + n / 72)) / scenes.length),
+              : Math.round((100 * (i + n / 120)) / scenes.length),
           );
         await new Promise((r) =>
           setTimeout(
