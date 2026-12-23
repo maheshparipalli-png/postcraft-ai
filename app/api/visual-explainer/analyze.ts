@@ -27,7 +27,10 @@ export async function analyze(
               s[k].trim() &&
               s[k].length <= (k === "narration" ? 600 : 400) &&
               !/["“”]/.test(s[k]) &&
-              (k !== "narration" || /[.!?…]$/.test(s[k].trim())),
+              (k !== "narration" ||
+                (/[.!?…]$/.test(s[k].trim()) &&
+                  (s[k].match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0) >= 15 &&
+                  !/(?:https?:\/\/|www\.)|#[\p{L}\p{N}_]+/iu.test(s[k]))),
           ),
         )
       )

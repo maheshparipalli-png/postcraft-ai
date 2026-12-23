@@ -26,6 +26,8 @@ type Project = {
 };
 function normalizeExplainerTopic(value: string) {
   let topic = value.replace(/\s+/g, " ").trim();
+  topic = topic.replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/gi, "$1");
+  topic = topic.replace(/(?:https?:\/\/|www\.)\S+/gi, " ").replace(/\s+/g, " ").trim();
   topic = topic.replace(/(?:\s*#\s*[\p{L}\p{N}_-]+)+\s*$/u, "").trim();
   const boundaries = [...topic.matchAll(/[.!?]\s+/g)];
   for (const boundary of boundaries) {
@@ -61,6 +63,21 @@ function topicStoryBeats(topic: string) {
     ];
   }
   const beats = ["", "", ""];
+  if (sentences.length < 3) {
+    let remaining = story;
+    while (remaining && beats.some((beat) => !beat)) {
+      const index = beats.findIndex((beat) => !beat);
+      const target = Math.ceil(remaining.length / (3 - index));
+      let end = Math.min(remaining.length, target);
+      if (end < remaining.length) {
+        const boundary = remaining.lastIndexOf(" ", end);
+        if (boundary > Math.floor(target * 0.6)) end = boundary;
+      }
+      beats[index] = remaining.slice(0, end).trim();
+      remaining = remaining.slice(end).trim();
+    }
+    return beats.map((beat) => beat && !/[.!?…]$/.test(beat) ? `${beat}.` : beat);
+  }
   sentences.forEach((sentence, index) => {
     const slot = Math.min(2, Math.floor((index * 3) / sentences.length));
     beats[slot] = `${beats[slot]} ${sentence}`.trim();
