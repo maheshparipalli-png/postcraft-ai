@@ -245,7 +245,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
       caption: ["Context", "Mechanism", "Outcome"][i],
       ...drafts?.[i],
       description: drafts?.[i]?.description?.trim() || visualDescriptions[i],
-      narration: drafts?.[i]?.narration?.trim() || (i === 0 ? storyBeats[0] : ""),
+      narration: drafts?.[i]?.narration?.trim() || storyBeats[i],
       origin: useAI && !topicFallback ? "AI interpretation · unverified" : topicFallback ? "Topic-based draft · review" : "Manual draft",
     }));
     const p: Project = {
