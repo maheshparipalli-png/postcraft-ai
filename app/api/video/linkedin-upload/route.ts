@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
     supabase.from("video_assets").select("id,storage_path,mime_type,size_bytes,kind,rights_confirmed").eq("id", assetId).eq("project_id", projectId).single(),
   ]);
   if (!project || !asset) return fail("Project video not found.", 404);
-  if (asset.kind !== "render" || asset.mime_type !== "video/mp4" || !asset.rights_confirmed || asset.size_bytes > MAX_LINKEDIN_VIDEO_BYTES) return fail("LinkedIn upload requires a rights-cleared rendered MP4 no larger than 200 MB.", 422);
+  if (!new Set(["render", "upload"]).has(asset.kind) || asset.mime_type !== "video/mp4" || !asset.rights_confirmed || asset.size_bytes > MAX_LINKEDIN_VIDEO_BYTES) return fail("LinkedIn upload requires a rights-cleared MP4 no larger than 200 MB.", 422);
 
   let publicationId: string | null = null;
   let videoUrn: string | null = null;

@@ -236,9 +236,10 @@ export async function paint(
     c.fillStyle = "white";
     c.font = "bold 36px sans-serif";
     c.fillText(scene.caption, 40, h * 0.78, w - 80);
-    c.font = "25px sans-serif";
+    c.font = "22px sans-serif";
     c.fillStyle = "#c7dce4";
-    const narrationWords = scene.narration.trim().split(/\s+/);
+    const storyText = scene.narration?.trim() || scene.description?.trim() || scene.caption || "";
+    const narrationWords = storyText.split(/\s+/);
     const narrationLines: string[] = [];
     let narrationLine = "";
     for (const word of narrationWords) {
@@ -249,9 +250,16 @@ export async function paint(
       } else narrationLine = candidate;
     }
     if (narrationLine) narrationLines.push(narrationLine);
+    if (narrationLines.length > 3) {
+      narrationLines.length = 3;
+      while (narrationLines[2].length > 3 && c.measureText(narrationLines[2] + "…").width > w - 80) {
+        narrationLines[2] = narrationLines[2].slice(0, -1);
+      }
+      narrationLines[2] = narrationLines[2].trimEnd() + "…";
+    }
     const narrationY = h * 0.85;
-    narrationLines.slice(0, 2).forEach((line, lineIndex) => {
-      c.fillText(line, 40, narrationY + lineIndex * 32);
+    narrationLines.forEach((line, lineIndex) => {
+      c.fillText(line, 40, narrationY + lineIndex * 24);
     });
     c.font = "19px monospace";
     c.fillText(scene.origin, 40, h * 0.94);

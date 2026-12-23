@@ -10,7 +10,7 @@ import {
   type Scene,
 } from "./film";
 import "./style.css";
-import { narrate, linkedin, type ExportRecord } from "./cloud";
+import { narrate, linkedin, uploadLocalMp4ToLinkedIn, type ExportRecord } from "./cloud";
 type Project = {
   remote?: ExportRecord;
   sourceUrl?: string;
@@ -24,6 +24,26 @@ type Project = {
   format: keyof typeof sizes;
   film?: Blob;
 };
+function topicStoryBeats(topic: string) {
+  const story = (topic.split(/source context:/i)[0] || topic)
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 720);
+  const beats: string[] = [];
+  let remaining = story;
+  while (remaining && beats.length < 3) {
+    const target = Math.ceil(remaining.length / (3 - beats.length));
+    let end = Math.min(remaining.length, target);
+    if (end < remaining.length) {
+      const boundary = remaining.lastIndexOf(" ", end);
+      if (boundary > Math.floor(target * 0.65)) end = boundary;
+    }
+    beats.push(remaining.slice(0, end).trim());
+    remaining = remaining.slice(end).trim();
+  }
+  while (beats.length < 3) beats.push("");
+  return beats;
+}
 async function history(owner: string, project?: Project) {
   const open = indexedDB.open("explainer-" + owner, 1);
   open.onupgradeneeded = () =>
@@ -185,13 +205,14 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
       }
     }
     if (!topicFallback) M("Preparing storyboard…");
+    const storyBeats = topicStoryBeats(topic);
     const scenes = frames.map((f, i) => ({
       ...f,
       split: false,
       caption: ["Context", "Mechanism", "Outcome"][i],
       description: topic,
-      narration: "",
       ...drafts?.[i],
+      narration: drafts?.[i]?.narration?.trim() || storyBeats[i],
       origin: useAI && !topicFallback ? "AI interpretation · unverified" : topicFallback ? "Topic-based draft · review" : "Manual draft",
     }));
     const p: Project = {
@@ -398,7 +419,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
                           {
                             caption: "Caption",
                             description: "Visual description",
-                            narration: "Narration · aim for 6–8 words",
+                            narration: "Story text shown in the MP4",
                           }[k]
                         }
                         <textarea
@@ -633,27 +654,28 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
                   >
                     Render with narration
                   </button>
-                  {project.remote && video && (
+                  {video && (
                     <div>
+                      {!project.remote && <p className="mt-3 text-sm">Upload this MP4 to LinkedIn for processing. It will not be published until you use the separate publish button.</p>}
                       <label>
                         LinkedIn caption
                         <textarea
-                          disabled={!!project.remote.publicationId}
+                          disabled={!!project.remote?.publicationId}
                           maxLength={3000}
-                          value={project.remote.caption ?? project.post ?? ""}
+                          value={project.remote?.caption ?? project.post ?? project.topic}
                           onChange={(e) =>
                             P({ ...project, post: e.target.value })
                           }
                         />
                       </label>
                       <button
-                        disabled={project.remote.published}
+                        disabled={project.remote?.published || busy || (!project.remote && (!video || !project.post?.trim() && !project.topic.trim()))}
                         onClick={() =>
                           run(async () => {
-                            const remote = await linkedin(
-                              project.remote!,
-                              project.post || "",
-                            );
+                            const caption = project.post?.trim() || project.topic.trim();
+                            const remote: ExportRecord | undefined = project.remote
+                              ? await linkedin(project.remote, caption)
+                            : await uploadLocalMp4ToLinkedIn(project, owner, project.film!, caption, M);
                             if (!remote) return;
                             const next = { ...project, remote };
                             P(next);
@@ -666,11 +688,11 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
                           })
                         }
                       >
-                        {project.remote.published
+                        {project.remote?.published
                           ? "Published"
-                          : project.remote.publicationId
-                            ? "Publish publicly on LinkedIn"
-                            : "Upload to LinkedIn"}
+                          : project.remote?.publicationId
+                            ? "Publish publicly on LinkedIn…"
+                            : "Upload MP4 to LinkedIn · not published"}
                       </button>
                     </div>
                   )}

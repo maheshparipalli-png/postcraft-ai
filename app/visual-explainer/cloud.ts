@@ -167,3 +167,56 @@ export async function linkedin(record: ExportRecord, caption: string) {
     throw Error("Publication unconfirmed. Check LinkedIn before retrying.");
   return { ...record, published: true };
 }
+
+export async function uploadLocalMp4ToLinkedIn(
+  p: { topic: string; format: keyof typeof sizes; scenes: Scene[]; source: string; rights: string; sourceUrl?: string; licenseUrl?: string },
+  owner: string,
+  film: Blob,
+  caption: string,
+  progress: (message: string) => void,
+) {
+  if (!caption.trim() || caption.length > 3000)
+    throw Error("Enter a LinkedIn caption of 1 to 3,000 characters.");
+  if (film.size < 1024 || film.size > 200 * 1024 * 1024 || (await film.slice(4, 8).text()) !== "ftyp")
+    throw Error("The current MP4 is invalid or exceeds LinkedIn’s 200 MB upload limit.");
+  const licenseKind = p.rights.startsWith("Licensed")
+    ? "licensed"
+    : p.rights.startsWith("Verified")
+      ? "public-domain"
+      : "owned";
+  if (licenseKind !== "owned" && ![p.sourceUrl, p.licenseUrl].every((value) => /^https:\/\/[^\s]+$/.test(value || "")))
+    throw Error("Add the HTTPS source and permission evidence URLs before uploading licensed or public-domain footage.");
+  if (!confirm("Confirm you have rights to publish the text, images, and video in this MP4. Upload it and the caption to private PostCraft storage and LinkedIn for processing? This will not publish it. You will get a separate publish button after the upload is ready.")) return;
+  const client = createClient();
+  const { data: { user } } = await client.auth.getUser();
+  if (!user || user.id !== owner) throw Error("Sign in again before uploading this MP4.");
+
+  progress("Preparing a private LinkedIn upload…");
+  const { project } = await videoRequest("projects", {
+    title: ("Explainer · " + p.topic).slice(0, 300),
+    topic: p.topic.slice(0, 1000),
+    aspectRatio: p.format,
+    script: p.scenes.map((scene) => scene.narration).join("\n"),
+    scenes: p.scenes.map((scene, index) => ({ id: String(index + 1), title: scene.caption, visual: scene.description, narration: scene.narration, seconds: 3 })),
+    sourceRecords: [{ type: "visual-explainer", source: p.source, licenseKind, sourceUrl: p.sourceUrl || "", licenseUrl: p.licenseUrl || "", rightsConfirmed: true }],
+  });
+  const storagePath = `${owner}/${project.id}/uploads/${crypto.randomUUID()}.mp4`;
+  progress("Copying the MP4 to private PostCraft storage…");
+  const { error } = await client.storage.from("postcraft-videos").upload(storagePath, film, { contentType: "video/mp4", upsert: false });
+  if (error) throw Error("Could not save the MP4 in private PostCraft storage.");
+  const { asset } = await videoRequest("assets", {
+    projectId: project.id,
+    storagePath,
+    filename: "visual-explainer.mp4",
+    mimeType: "video/mp4",
+    sizeBytes: film.size,
+    licenseKind,
+    sourceUrl: p.sourceUrl || "",
+    licenseUrl: p.licenseUrl || "",
+    rightsConfirmed: true,
+  });
+  progress("Uploading the MP4 to LinkedIn for processing…");
+  const result = await videoRequest("linkedin-upload", { projectId: project.id, assetId: asset.id, caption: caption.trim() });
+  if (!result.publicationId) throw Error("LinkedIn did not confirm the video upload.");
+  return { projectId: project.id as string, assetId: asset.id as string, publicationId: result.publicationId as string, caption: caption.trim() } satisfies ExportRecord;
+}
