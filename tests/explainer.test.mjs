@@ -23,6 +23,60 @@ test("Visual Explainer handoffs remove markup and navigation noise", async () =>
   assert.equal(topic, "LFM3 drafter speeds up phone inference. LiquidAI reports 4.5x faster decoding.");
 });
 
+test("image router retries OpenAI after the free provider is rate-limited", async () => {
+  const bundle = await build({
+    entryPoints: ["lib/ai/image.ts"],
+    platform: "node",
+    bundle: true,
+    write: false,
+    format: "esm",
+    plugins: [{
+      name: "image-config-fixture",
+      setup(buildApi) {
+        buildApi.onResolve({ filter: /^\.\/image-config$/ }, () => ({ namespace: "fixture", path: "image-config" }));
+        buildApi.onResolve({ filter: /^\.\/errors$/ }, () => ({ namespace: "fixture", path: "errors" }));
+        buildApi.onLoad({ filter: /.*/, namespace: "fixture" }, (args) => ({
+          contents: args.path === "image-config"
+            ? "export const getRuntimeImageConfigs=async()=>globalThis.imageConfigs"
+            : "export class AIProviderError extends Error { constructor(kind,message,options={}) { super(message); this.kind=kind; Object.assign(this, options); } }",
+          loader: "js",
+        }));
+      },
+    }],
+  });
+  const { generateAIImage } = await import(
+    "data:text/javascript;base64," +
+      Buffer.from(bundle.outputFiles[0].contents).toString("base64")
+  );
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  const calls = [];
+  globalThis.imageConfigs = [
+    { provider: "freellmapi", baseUrl: "https://free.example/v1", model: "@cf/flux", apiKey: "free-key", priority: 10 },
+    { provider: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-image-2", apiKey: "paid-key", priority: 110 },
+  ];
+  console.warn = () => {};
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, authorization: options.headers.Authorization });
+    if (url.startsWith("https://free.example")) {
+      return Response.json({ error: "daily quota exhausted" }, { status: 429 });
+    }
+    return Response.json({ data: [{ b64_json: "AQID" }] });
+  };
+  try {
+    const result = await generateAIImage("A clean editorial image");
+    assert.equal(result.provider, "openai");
+    assert.equal(result.model, "gpt-image-2");
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].authorization, "Bearer free-key");
+    assert.equal(calls[1].authorization, "Bearer paid-key");
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+    delete globalThis.imageConfigs;
+  }
+});
+
 test("Visual Explainer seed has three fresh items per available discovery surface", () => {
   const seed = createExplainerDiscoverySeed();
   const groups = [seed.discover, seed.ideaRadarV2, seed.trends.google, seed.trends.mastodon];

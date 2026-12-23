@@ -76,7 +76,7 @@ export async function getPublicImageConfigs() {
 }
 
 export async function getRuntimeImageConfigs() {
-  return (await getStoredImageConfigs())
+  const configs = (await getStoredImageConfigs())
     .filter((config): config is StoredImageConfig & { encrypted_api_key: string } => config.is_enabled && Boolean(config.encrypted_api_key))
     .map((config) => ({
       provider: config.provider,
@@ -85,6 +85,21 @@ export async function getRuntimeImageConfigs() {
       apiKey: decryptSecret(config.encrypted_api_key),
       priority: config.priority,
     }));
+
+  // Keep an independently billed provider available as a last-resort fallback
+  // without copying its secret into the database or exposing it to the client.
+  const openAIKey = process.env.OPENAI_API_KEY?.trim();
+  if (openAIKey && !configs.some((config) => config.provider === "openai")) {
+    configs.push({
+      provider: "openai",
+      baseUrl: "https://api.openai.com/v1",
+      model: process.env.OPENAI_IMAGE_MODEL?.trim() || "gpt-image-2",
+      apiKey: openAIKey,
+      priority: configs.length ? Math.max(...configs.map((config) => config.priority)) + 100 : 100,
+    });
+  }
+
+  return configs.sort((left, right) => left.priority - right.priority);
 }
 
 export async function saveImageProviderConfig(input: {
