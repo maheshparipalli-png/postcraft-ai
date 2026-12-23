@@ -3,6 +3,7 @@ export async function analyze(
   frames: string[],
   topic: string,
   call: (model: string, content: unknown[]) => Promise<string>,
+  onFailure?: (failure: { model: string; reason: "provider_request_failed" | "invalid_json" | "invalid_scene_output" }) => void,
 ) {
   const content: unknown[] = [
     {
@@ -15,33 +16,46 @@ export async function analyze(
     ...frames.map((url) => ({ type: "image_url", image_url: { url } })),
   ];
   for (const model of models) {
+    let raw: string;
     try {
-      const scenes = JSON.parse(await call(model, content));
-      if (
-        Array.isArray(scenes) &&
-        scenes.length === (frames.length || 3) &&
-        scenes.every((s) =>
-          ["caption", "description", "narration"].every(
-            (k) =>
-              typeof s?.[k] === "string" &&
-              s[k].trim() &&
-              s[k].length <= (k === "narration" ? 600 : 400) &&
-              !/["“”]/.test(s[k]) &&
-              (k !== "narration" ||
-                (/[.!?…]$/.test(s[k].trim()) &&
-                  (s[k].match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0) >= 15 &&
-                  !/(?:https?:\/\/|www\.)|#[\p{L}\p{N}_]+/iu.test(s[k]))),
-          ),
-        )
-      )
-        return scenes.map(({ caption, description, narration }) => ({
-          caption,
-          description,
-          narration,
-        }));
+      raw = await call(model, content);
     } catch {
+      onFailure?.({ model, reason: "provider_request_failed" });
       continue;
     }
+
+    let scenes: unknown;
+    try {
+      scenes = JSON.parse(raw);
+    } catch {
+      onFailure?.({ model, reason: "invalid_json" });
+      continue;
+    }
+
+    if (
+      Array.isArray(scenes) &&
+      scenes.length === (frames.length || 3) &&
+      scenes.every((s) =>
+        ["caption", "description", "narration"].every(
+          (k) =>
+            typeof s?.[k] === "string" &&
+            s[k].trim() &&
+            s[k].length <= (k === "narration" ? 600 : 400) &&
+            !/["“”]/.test(s[k]) &&
+            (k !== "narration" ||
+              (/[.!?…]$/.test(s[k].trim()) &&
+                (s[k].match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0) >= 15 &&
+                !/(?:https?:\/\/|www\.)|#[\p{L}\p{N}_]+/iu.test(s[k]))),
+        ),
+      )
+    )
+      return scenes.map(({ caption, description, narration }) => ({
+        caption,
+        description,
+        narration,
+      }));
+
+    onFailure?.({ model, reason: "invalid_scene_output" });
   }
   return null;
 }

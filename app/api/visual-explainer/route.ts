@@ -43,23 +43,43 @@ export async function POST(request: Request) {
       // Some publishers block automated reads; the supplied Trends excerpt remains the fallback source.
     }
   }
-  const config = await getRuntimeAIConfig();
+  let config;
+  try {
+    config = await getRuntimeAIConfig();
+  } catch {
+    console.error("Visual Explainer AI configuration lookup failed.");
+    return Response.json(
+      { code: "EXPLAINER_CONFIG_UNAVAILABLE", error: "AI storyboard configuration is temporarily unavailable. You can continue with a manual draft." },
+      { status: 503 },
+    );
+  }
   const approved = frames.length
     ? process.env.EXPLAINER_FREE_VISION
     : process.env.EXPLAINER_FREE_TEXT;
+  const approvedModels = (approved || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 3);
   if (
     config?.provider !== "freellmapi" ||
     !config.baseUrl?.startsWith("https://") ||
-    !approved
-  )
-    return new Response(null, { status: 503 });
+    !approvedModels.length
+  ) {
+    console.error("Visual Explainer AI configuration is incomplete.", {
+      providerConfigured: Boolean(config?.provider),
+      approvedModelConfigured: Boolean(approved),
+      secureBaseUrlConfigured: Boolean(config?.baseUrl?.startsWith("https://")),
+    });
+    return Response.json(
+      { code: "EXPLAINER_CONFIG_INCOMPLETE", error: "AI storyboard is not fully configured. You can continue with a manual draft." },
+      { status: 503 },
+    );
+  }
   const baseUrl = config.baseUrl;
+  const failures: Array<{ model: string; reason: string }> = [];
   const result = await analyze(
-    approved
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .slice(0, 3),
+    approvedModels,
     frames,
     analysisTopic,
     async (model, content) => {
@@ -82,9 +102,19 @@ export async function POST(request: Request) {
           }),
         },
       );
-      if (!response.ok) throw Error();
+      if (!response.ok) throw Error(`provider_http_${response.status}`);
       return (await response.json()).choices[0].message.content;
     },
+    (failure) => failures.push(failure),
   );
-  return result ? Response.json(result) : new Response(null, { status: 503 });
+  if (result) return Response.json(result);
+
+  console.error("Visual Explainer AI returned no valid three-scene story.", {
+    attemptedModels: failures.length,
+    failures: failures.map(({ model, reason }) => ({ model, reason })),
+  });
+  return Response.json(
+    { code: "EXPLAINER_MODEL_UNAVAILABLE", error: "The AI provider did not return a usable three-scene story. You can continue with an editable draft." },
+    { status: 503 },
+  );
 }

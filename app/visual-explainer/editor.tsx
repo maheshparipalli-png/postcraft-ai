@@ -89,7 +89,7 @@ function topicSceneCaptions(topic: string) {
     return ["The surprising route", "Beneath the waves", "The takeaway"];
   return ["The story begins", "How it works", "Why it matters"];
 }
-function topicVisualDescriptions(beats: string[]) {
+function topicVisualDescriptions() {
   return [
     "Establish the subject and setting in a clear editorial wide shot. Use a concrete visual grounded in the topic, with no text or labels.",
     "Show the process or relationship introduced by the story through a concrete, credible visual. Keep the composition calm and uncluttered, with no text or labels.",
@@ -189,9 +189,10 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
         frames: frames.map((f) => f.frame).filter(Boolean),
       }),
     });
+    const data = await res.json().catch(() => null);
     if (!res.ok)
-      throw Error("Free analysis unavailable. Disable AI to edit manually.");
-    return await res.json();
+      throw Error(typeof data?.error === "string" ? data.error : "Free AI analysis is unavailable. The editable draft can still be reviewed and completed manually.");
+    return data;
   }
   async function createSceneImage(
     current: Project,
@@ -263,7 +264,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
     }
     if (!topicFallback) M("Preparing storyboard…");
     const storyBeats = topicStoryBeats(subject);
-    const visualDescriptions = topicVisualDescriptions(storyBeats);
+    const visualDescriptions = topicVisualDescriptions();
     const scenes = frames.map((f, i) => ({
       ...f,
       split: false,

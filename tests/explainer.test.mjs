@@ -1,13 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
+import { createExplainerDiscoverySeed } from "./fixtures/explainer-discovery-seed.mjs";
+
+test("Visual Explainer seed has three fresh items per available discovery surface", () => {
+  const seed = createExplainerDiscoverySeed();
+  const groups = [seed.discover, seed.ideaRadarV2, seed.trends.google, seed.trends.mastodon];
+  assert.ok(groups.every((items) => items.length === 3));
+  assert.equal(seed.trends.youtube.length, 0);
+  const ids = groups.flat().map((item) => item.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const item of groups.flat()) {
+    assert.equal(new URL(item.url).hostname, "fixture.example.test");
+    assert.ok(Date.now() - Date.parse(item.publishedAt) < 60 * 60_000);
+    assert.ok(item.summary.split(/\s+/).length >= 15);
+  }
+});
+
 test("route permissions, free-only gate, fallback and malformed output", async () => {
+  process.env.EXPLAINER_FREE_TEXT = "first,second,third";
   const bundle = await build({
     entryPoints: ["app/api/visual-explainer/route.ts"],
     platform: "node",
     bundle: true,
     write: false,
     format: "esm",
+    define: { "process.env.EXPLAINER_FREE_TEXT": '"first,second,third"' },
     plugins: [
       {
         name: "fixtures",
@@ -18,7 +36,7 @@ test("route permissions, free-only gate, fallback and malformed output", async (
           }));
           b.onLoad({ filter: /.*/, namespace: "fake" }, () => ({
             contents:
-              "export const getBillingAccess=()=>globalThis.access,getRuntimeAIConfig=()=>globalThis.config",
+              "export const getBillingAccess=()=>globalThis.access,getRuntimeAIConfig=()=>globalThis.config,verifySourceUrl=async()=>({content:'',title:'',source:''})",
           }));
         },
       },
@@ -48,7 +66,9 @@ test("route permissions, free-only gate, fallback and malformed output", async (
     baseUrl: "https://gateway.invalid/v1",
   };
   delete process.env.EXPLAINER_FREE_VISION;
-  assert.equal((await run(["data:image/jpeg;base64,AAAA"])).status, 503);
+  const missingVision = await run(["data:image/jpeg;base64,AAAA"]);
+  assert.equal(missingVision.status, 503);
+  assert.equal((await missingVision.json()).code, "EXPLAINER_CONFIG_INCOMPLETE");
   assert.equal((await run(["https://example.com"])).status, 400);
   process.env.EXPLAINER_FREE_TEXT = "first,second,third";
   const calls = [];
@@ -63,15 +83,24 @@ test("route permissions, free-only gate, fallback and malformed output", async (
             Array(3).fill({
               caption: "sample",
               description: "test",
-              narration: "review",
+              narration: "This complete test story explains the evidence, the practical mechanism, and the reason that readers should care about what the source reports.",
             }),
           );
     return Response.json({ choices: [{ message: { content } }] });
   };
-  assert.equal((await run()).status, 200);
+  const successfulDraft = await run();
+  assert.equal(successfulDraft.status, 200, await successfulDraft.clone().text());
   assert.deepEqual(calls, ["first", "second", "third"]);
   config.provider = "openai";
-  assert.equal((await run()).status, 503);
+  const unsupportedProvider = await run();
+  assert.equal(unsupportedProvider.status, 503);
+  assert.equal((await unsupportedProvider.json()).code, "EXPLAINER_CONFIG_INCOMPLETE");
+
+  config.provider = "freellmapi";
+  globalThis.fetch = async () => new Response(null, { status: 503 });
+  const providerUnavailable = await run();
+  assert.equal(providerUnavailable.status, 503);
+  assert.equal((await providerUnavailable.json()).code, "EXPLAINER_MODEL_UNAVAILABLE");
 });
 test("private project, scene uploads, render, cancellation and confirmed publication", async () => {
   const bundle = await build({
