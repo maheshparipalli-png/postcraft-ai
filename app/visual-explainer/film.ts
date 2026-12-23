@@ -286,13 +286,13 @@ export async function render(
     for (let i = 0; i < scenes.length; i++) {
       if (only !== undefined && only !== i) continue;
       const start = performance.now();
-      for (let n = 0; n < 120; n++) {
-        draw(i, n / 120);
-        if (n % 20 === 0)
+      for (let n = 0; n < 168; n++) {
+        draw(i, n / 168);
+        if (n % 28 === 0)
           progress(
             only !== undefined
               ? Math.round((n * 100) / 72)
-              : Math.round((100 * (i + n / 120)) / scenes.length),
+              : Math.round((100 * (i + n / 168)) / scenes.length),
           );
         await new Promise((r) =>
           setTimeout(

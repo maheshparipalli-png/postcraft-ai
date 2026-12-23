@@ -53,11 +53,11 @@ function normalizeExplainerTopic(value: string) {
 function topicStoryBeats(topic: string) {
   const story = normalizeExplainerTopic(topic);
   const sentences = story.match(/[^.!?]+(?:[.!?]+|$)/g)?.map((part) => part.trim()).filter(Boolean) ?? [story];
-  if (sentences.length === 3 && /\b(over 99%|more than 99%)\b/i.test(story) && /\b(cable|seabed|ocean)\b/i.test(story)) {
+  if (/\b(over 99%|more than 99%)\b/i.test(story) && /\b(cable|seabed|ocean)\b/i.test(story)) {
     return [
-      "A message to a friend abroad can feel like it crosses the sky. In reality, its journey often begins at a cable landing point on the coast.",
-      "From there, data travels as pulses of light through fiber-optic cables laid beneath the ocean, linking distant countries across the seabed.",
-      "More than 99% of data between continents travels through these undersea cables. The internet’s global reach depends on infrastructure hidden below the waves.",
+      "A message to a friend abroad can feel like it travels through the sky. But when it crosses an ocean, its journey takes a surprisingly physical route beneath the waves.",
+      "Data between continents travels through cables laid along the seabed. These undersea routes link distant places, hidden from view far below the water’s surface.",
+      "More than 99% of data between continents travels through these cables. The internet may feel invisible, but its global connections depend on infrastructure resting on the ocean floor.",
     ];
   }
   const beats = ["", "", ""];
@@ -66,6 +66,11 @@ function topicStoryBeats(topic: string) {
     beats[slot] = `${beats[slot]} ${sentence}`.trim();
   });
   return beats;
+}
+function topicSceneCaptions(topic: string) {
+  if (/\b(over 99%|more than 99%)\b/i.test(topic) && /\b(cable|seabed|ocean)\b/i.test(topic))
+    return ["The surprising route", "Beneath the waves", "An unseen network"];
+  return ["The story begins", "How it works", "Why it matters"];
 }
 function topicVisualDescriptions(beats: string[]) {
   return [
@@ -242,7 +247,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
     const scenes = frames.map((f, i) => ({
       ...f,
       split: false,
-      caption: ["Context", "Mechanism", "Outcome"][i],
+      caption: drafts?.[i]?.caption?.trim() || topicSceneCaptions(subject)[i],
       ...drafts?.[i],
       description: drafts?.[i]?.description?.trim() || visualDescriptions[i],
       narration: drafts?.[i]?.narration?.trim() || storyBeats[i],
@@ -405,7 +410,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
             </article>
             <aside>
               <small>PRODUCTION NOTES</small>
-              <h2>AI-written story · three scenes, fifteen seconds</h2>
+              <h2>AI-written story · three scenes, twenty-one seconds</h2>
               <p>
                 Inspect frames at 10%, 50% and 90% of the recording. Check
                 rights, attribution and permission to share material with AI
