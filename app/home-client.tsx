@@ -409,7 +409,7 @@ async function analyzeManualSource() {
     const title = newsTitle || selectedIdea?.title || "Discover story";
     const source = newsSource || selectedIdea?.source || "PostCraft Discover";
     const sourceLink = sourceUrl || selectedIdea?.url || "";
-    const topic = `${title}. ${verifiedSummary || post || selectedIdea?.description || ""}`.slice(0, 480);
+    const topic = `${title}. ${verifiedSummary || post || selectedIdea?.description || ""}`.slice(0, 1200);
     router.push(`/visual-explainer?topic=${encodeURIComponent(topic)}&source=${encodeURIComponent(source)}&sourceUrl=${encodeURIComponent(sourceLink)}&auto=1`);
   }
 

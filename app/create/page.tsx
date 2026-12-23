@@ -91,7 +91,7 @@ export default function CreatePostPage() {
 
   function openVisualExplainer() {
     if (!post.trim()) return;
-    const topic = `${draft.trim()} ${post.trim()}`.slice(0, 480);
+    const topic = `${draft.trim()} ${post.trim()}`.slice(0, 1200);
     router.push(`/visual-explainer?topic=${encodeURIComponent(topic)}&source=Write&auto=1`);
   }
 

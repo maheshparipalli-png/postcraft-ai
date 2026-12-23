@@ -45,7 +45,7 @@ export default function SocialRadar(){
     }catch(e){setError(e instanceof Error?e.message:"Could not prepare this item.");}finally{setBusy("");}
   }
   function visual(item: Signal) {
-    const topic = `${item.title}. ${item.summary || ""}`.slice(0, 480);
+    const topic = `${item.title}. ${item.summary || ""}`.slice(0, 1200);
     router.push(`/visual-explainer?topic=${encodeURIComponent(topic)}&source=${encodeURIComponent(names[item.platform])}&sourceUrl=${encodeURIComponent(item.url)}&auto=1`);
   }
   const visible=selectSocialShortlist(signals,platform,sort);

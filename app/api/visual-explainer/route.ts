@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   if (
     typeof body?.topic !== "string" ||
     !body.topic.trim() ||
-    body.topic.length > 500 ||
+    body.topic.length > 1200 ||
     !Array.isArray(frames) ||
     frames.length > 3 ||
     frames.some(

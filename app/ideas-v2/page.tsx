@@ -92,7 +92,7 @@ export default function IdeasV2Page() {
   }
 
   function visualExplainer(item: DiscoveryIdeaV2) {
-    const topic = `${item.title}. ${item.description || item.why_interesting || ""}`.slice(0, 480);
+    const topic = `${item.title}. ${item.description || item.why_interesting || ""}`.slice(0, 1200);
     router.push(`/visual-explainer?topic=${encodeURIComponent(topic)}&source=${encodeURIComponent(item.source_name || "Idea Radar V2")}&sourceUrl=${encodeURIComponent(item.source_url || "")}&auto=1`);
   }
 

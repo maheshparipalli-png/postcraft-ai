@@ -113,7 +113,7 @@ export default function TrendsPage() {
   }
 
   function startVisualExplainer(title: string, source: string, url: string, summary: string) {
-    const topic = `${title}. ${summary}`.trim().slice(0, 480);
+    const topic = `${title}. ${summary}`.trim().slice(0, 1200);
     router.push(`/visual-explainer?topic=${encodeURIComponent(topic)}&source=${encodeURIComponent(source)}&sourceUrl=${encodeURIComponent(url)}&auto=1`);
   }
 

@@ -24,11 +24,34 @@ type Project = {
   format: keyof typeof sizes;
   film?: Blob;
 };
+function normalizeExplainerTopic(value: string) {
+  let topic = value.replace(/\s+/g, " ").trim();
+  topic = topic.replace(/(?:\s*#\s*[\p{L}\p{N}_-]+)+\s*$/u, "").trim();
+  const boundaries = [...topic.matchAll(/[.!?]\s+/g)];
+  for (const boundary of boundaries) {
+    const end = (boundary.index ?? 0) + boundary[0].length;
+    const prefixWords = topic.slice(0, end).match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? [];
+    const rest = topic.slice(end).trim();
+    const restWords = rest.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? [];
+    if (prefixWords.length < 8 || restWords.length <= prefixWords.length) continue;
+    const repeatedPrefix = prefixWords.every((word, index) => {
+      const left = word.toLocaleLowerCase();
+      const right = restWords[index]?.toLocaleLowerCase() ?? "";
+      return left === right || (index === prefixWords.length - 1 && right.startsWith(left) && left.length >= 4);
+    });
+    if (repeatedPrefix) {
+      topic = rest.replace(/(?:\s*#\s*[\p{L}\p{N}_-]+)+\s*$/u, "").trim();
+      break;
+    }
+  }
+  if (topic.length > 1200) {
+    const shortened = topic.slice(0, 1200);
+    topic = shortened.slice(0, shortened.lastIndexOf(" ")).trim();
+  }
+  return topic;
+}
 function topicStoryBeats(topic: string) {
-  const story = (topic.split(/source context:/i)[0] || topic)
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 720);
+  const story = normalizeExplainerTopic(topic).slice(0, 720);
   const beats: string[] = [];
   let remaining = story;
   while (remaining && beats.length < 3) {
@@ -43,6 +66,13 @@ function topicStoryBeats(topic: string) {
   }
   while (beats.length < 3) beats.push("");
   return beats;
+}
+function topicVisualDescriptions(beats: string[]) {
+  return [
+    `Establish the people, place, or system introduced here in a clear editorial wide shot. Source detail: ${beats[0]}`,
+    `Show the process or relationship described here with a concrete visual metaphor. Source detail: ${beats[1]}`,
+    `Show the practical implication or takeaway described here without inventing an event. Source detail: ${beats[2]}`,
+  ];
 }
 async function history(owner: string, project?: Project) {
   const open = indexedDB.open("explainer-" + owner, 1);
@@ -187,6 +217,8 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
   async function start(options: { ai?: boolean; images?: boolean } = {}) {
     const useAI = options.ai ?? ai;
     const useImages = options.images ?? generateImages;
+    const subject = normalizeExplainerTopic(topic);
+    if (!subject) throw Error("Add a clear story or subject before creating the storyboard.");
     let topicFallback = false;
     M("Sampling footage…");
     const frames =
@@ -197,7 +229,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
     let drafts: Awaited<ReturnType<typeof draft>> | null = null;
     if (useAI) {
       try {
-        drafts = await draft(topic, frames);
+        drafts = await draft(subject, frames);
       } catch {
         topicFallback = true;
         A(false);
@@ -205,18 +237,19 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
       }
     }
     if (!topicFallback) M("Preparing storyboard…");
-    const storyBeats = topicStoryBeats(topic);
+    const storyBeats = topicStoryBeats(subject);
+    const visualDescriptions = topicVisualDescriptions(storyBeats);
     const scenes = frames.map((f, i) => ({
       ...f,
       split: false,
       caption: ["Context", "Mechanism", "Outcome"][i],
-      description: topic,
       ...drafts?.[i],
+      description: drafts?.[i]?.description?.trim() || visualDescriptions[i],
       narration: drafts?.[i]?.narration?.trim() || storyBeats[i],
       origin: useAI && !topicFallback ? "AI interpretation · unverified" : topicFallback ? "Topic-based draft · review" : "Manual draft",
     }));
     const p: Project = {
-      topic,
+      topic: subject,
       scenes,
       format: "16:9",
       source: file?.name || url.split(/[?#]/)[0] || source || "Topic only",
@@ -306,7 +339,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
               <textarea
                 aria-label="Topic"
                 placeholder="Describe a process, event or idea"
-                maxLength={480}
+                maxLength={1200}
                 value={topic}
                 onChange={(e) => T(e.target.value)}
               />

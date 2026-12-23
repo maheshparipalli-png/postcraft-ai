@@ -52,7 +52,7 @@ export default function AngleStudioPage() {
 
   function openVisualExplainer() {
     if (!result) return;
-    const topic = `${title}\n${result.angle}\n${result.draft}\nSource context: ${sourceText}`.slice(0, 1500);
+    const topic = `${title}\n${result.angle}\n${result.draft}\nSource context: ${sourceText}`.slice(0, 1200);
     router.push(`/visual-explainer?topic=${encodeURIComponent(topic)}&source=${encodeURIComponent("Angle Studio")}&auto=1`);
   }
 
