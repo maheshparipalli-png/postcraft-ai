@@ -238,7 +238,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
       } catch {
         topicFallback = true;
         A(false);
-        M("Free AI storyboard analysis is unavailable. Continuing with a topic-based storyboard and generated scene images.");
+        M("Free AI storyboard analysis is unavailable. Continuing with an editable story draft and generated scene images.");
       }
     }
     if (!topicFallback) M("Preparing storyboard…");
@@ -251,7 +251,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
       ...drafts?.[i],
       description: drafts?.[i]?.description?.trim() || visualDescriptions[i],
       narration: drafts?.[i]?.narration?.trim() || storyBeats[i],
-      origin: useAI && !topicFallback ? "AI interpretation · unverified" : topicFallback ? "Topic-based draft · review" : "Manual draft",
+      origin: useAI && !topicFallback ? "AI interpretation · unverified" : topicFallback ? "Editorial draft · review" : "Manual draft",
     }));
     const p: Project = {
       topic: subject,
@@ -292,8 +292,8 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
       const finished = { ...created, film };
       P(finished);
       await save(finished);
-      M(created.scenes[0]?.origin.startsWith("Topic-based")
-        ? "Video ready · three generated images and the MP4 are saved locally. Review the topic-based storyboard and all claims before use."
+      M(created.scenes[0]?.origin.startsWith("Editorial draft")
+        ? "Video ready · three generated images and the MP4 are saved locally. Review the draft and all claims against the source."
         : "Video ready · three generated images and the MP4 are saved locally. Review every claim before use.");
     });
   }, [autoGenerate, initialTopic, historyReady, project]);
