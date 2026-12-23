@@ -115,6 +115,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
     [message, M] = useState(""),
     [busy, B] = useState(false),
     [video, V] = useState("");
+  const [linkedinPreview, LP] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [historyReady, HR] = useState(false);
   const autoStarted = useRef(false);
@@ -706,6 +707,9 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
                           }
                         />
                       </label>
+                      <button className="quiet" onClick={() => LP(true)}>
+                        Preview LinkedIn post
+                      </button>
                       <button
                         disabled={project.remote?.published || busy || (!project.remote && (!video || !project.post?.trim() && !project.topic.trim()))}
                         onClick={() =>
@@ -736,6 +740,34 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
                   )}
                 </aside>
               </section>
+              {linkedinPreview && video && (
+                <div className="explainer-preview-backdrop" onClick={() => LP(false)}>
+                  <div
+                    className="explainer-preview-dialog"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="explainer-preview-title"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <div className="explainer-preview-heading">
+                      <div>
+                        <small>POST PREVIEW</small>
+                        <h2 id="explainer-preview-title">LinkedIn</h2>
+                      </div>
+                      <button className="quiet" onClick={() => LP(false)}>Close</button>
+                    </div>
+                    <article className="explainer-linkedin-card">
+                      <div className="explainer-linkedin-author">
+                        <span aria-hidden="true">P</span>
+                        <div><strong>Your LinkedIn post</strong><small>Video and caption preview</small></div>
+                      </div>
+                      <p className="explainer-linkedin-caption">{project.remote?.caption ?? project.post?.trim() ?? project.topic}</p>
+                      <video controls src={video} />
+                    </article>
+                    <p className="explainer-preview-note">Preview only. Nothing has been uploaded or published.</p>
+                  </div>
+                </div>
+              )}
             </>
           )
         )}
