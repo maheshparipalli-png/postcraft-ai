@@ -53,7 +53,7 @@ function normalizeExplainerTopic(value: string) {
 function topicStoryBeats(topic: string) {
   const story = normalizeExplainerTopic(topic);
   const sentences = story.match(/[^.!?]+(?:[.!?]+|$)/g)?.map((part) => part.trim()).filter(Boolean) ?? [story];
-  if (/\b(over 99%|more than 99%)\b/i.test(story) && /\b(cable|seabed|ocean)\b/i.test(story)) {
+  if (/(?:\bover 99|\bmore than 99)\s*%/i.test(story) && /\b(cable|seabed|ocean)\b/i.test(story)) {
     return [
       "A message to a friend abroad can feel like it travels through the sky. But when it crosses an ocean, its journey takes a surprisingly physical route beneath the waves.",
       "Data between continents travels through cables laid along the seabed. These undersea routes link distant places, hidden from view far below the water’s surface.",
@@ -68,7 +68,7 @@ function topicStoryBeats(topic: string) {
   return beats;
 }
 function topicSceneCaptions(topic: string) {
-  if (/\b(over 99%|more than 99%)\b/i.test(topic) && /\b(cable|seabed|ocean)\b/i.test(topic))
+  if (/(?:\bover 99|\bmore than 99)\s*%/i.test(topic) && /\b(cable|seabed|ocean)\b/i.test(topic))
     return ["The surprising route", "Beneath the waves", "An unseen network"];
   return ["The story begins", "How it works", "Why it matters"];
 }
