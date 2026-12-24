@@ -127,10 +127,10 @@ async function handle(req: Request) {
     if (!item || typeof b.text !== "string")
       return fail("Select a statement first.");
     const text = plain(b.text);
-    const issue = standaloneIssue(text);
-    if (issue) return fail(issue);
     const source: Source = item.source;
     if (b.action === "check") {
+      const issue = standaloneIssue(text);
+      if (issue) return fail(issue);
       const [subject] = await reviewCards([{ text, source }], judge);
       if (!subject)
         return fail(
