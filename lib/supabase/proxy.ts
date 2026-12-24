@@ -22,7 +22,7 @@ function isPublic(pathname: string) {
 }
 
 function isProtected(pathname: string) {
-  return ["/create", "/postcard", "/postcard-v2", "/carousel-ideas", "/carousels", "/commentcraft", "/commentcraft_old", "/comment", "/ideas", "/ideas-v2", "/workspace", "/auto-post", "/auto-publish"]
+  return ["/create", "/postcard", "/postcard-v2", "/statement-studio", "/carousel-ideas", "/carousels", "/commentcraft", "/commentcraft_old", "/comment", "/ideas", "/ideas-v2", "/workspace", "/auto-post", "/auto-publish"]
     .some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
 }
 
@@ -51,7 +51,7 @@ export async function updateSession(request: NextRequest, createClient = createS
   const isBillingApi = pathname.startsWith("/api/billing/");
   const isPublicPage = !isApiRoute && isPublic(pathname);
   if (pathname === "/api/billing/webhook" || isAuthorizedCron(request, pathname) ||
-      (pathname === ideaRadarRefreshPath && isIdeaRadarJob(request)) ||
+      ((pathname === ideaRadarRefreshPath || (pathname === "/api/statement-studio" && request.method === "GET")) && isIdeaRadarJob(request)) ||
       (pathname === ACCOUNT_LIFECYCLE_PATH && isAccountLifecycleJob(request))) return response;
 
   if (!url || !anonKey) {
