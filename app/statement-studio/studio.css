@@ -184,3 +184,93 @@
     margin-top: 3px;
   }
 }
+
+
+/* LinkedIn-style feed preview */
+.ss .linkedin-preview {
+  position: static;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 18px;
+  border: 1px solid #d8dce0;
+  border-radius: 12px;
+  background: #fff;
+  color: #191919;
+  box-shadow: 0 1px 3px #00000012;
+}
+.ss .linkedin-profile {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 12px;
+}
+.ss .linkedin-profile strong {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.ss .linkedin-profile small {
+  display: block;
+  color: #666;
+  font-size: 12px;
+}
+.ss .linkedin-avatar {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #0a66c2;
+  color: white;
+  font-weight: 800;
+  font-size: 21px;
+}
+.ss .linkedin-menu {
+  margin-left: auto;
+  color: #666;
+  letter-spacing: 2px;
+}
+.ss .linkedin-caption {
+  white-space: pre-wrap;
+  color: #191919;
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 12px 0 16px;
+}
+.ss .linkedin-preview canvas {
+  width: 100%;
+  height: auto;
+  border: 1px solid #eee;
+}
+.ss .linkedin-reactions {
+  color: #666;
+  font-size: 12px;
+  padding: 8px 0;
+  margin: 0;
+  border-bottom: 1px solid #e5e5e5;
+}
+.ss .linkedin-reactions span {
+  float: right;
+}
+.ss .linkedin-actions {
+  display: flex;
+  justify-content: space-around;
+  gap: 5px;
+  padding-top: 10px;
+  color: #555;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ss .linkedin-actions span {
+  float: none;
+}
+@media (max-width: 850px) {
+  .ss .linkedin-preview {
+    max-width: 100%;
+    padding: 12px;
+  }
+  .ss .linkedin-actions {
+    font-size: 12px;
+  }
+}
