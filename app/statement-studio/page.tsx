@@ -113,7 +113,7 @@ export default function Studio() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const item = rows.find((r) => r.id === current);
   useEffect(() => {
-    if (!item || standaloneIssue(d.text) || captionFor === d.text) return;
+    if (!item || !d.text.trim() || captionFor === d.text) return;
     let active = true;
     const text = d.text;
     const timer = window.setTimeout(async () => {
