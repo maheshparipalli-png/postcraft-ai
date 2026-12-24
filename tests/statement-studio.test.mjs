@@ -98,3 +98,58 @@ for (const [i, [name]] of templates.entries())
       }
       assert.ok(draw(canvas, { ...design("X".repeat(220), i), ratio }));
     });
+import {
+  plain,
+  standaloneIssue,
+  reviewCards,
+} from "../app/statement-studio/core.ts";
+test("Audit regressions and plain typography", () => {
+  for (const text of [
+    "Six replies. One unresolved problem. Which number made the dashboard?",
+    "The last five minutes are where the real value happens.",
+    "Innovation comes with responsibility.",
+    "The numbers don’t tell the whole story.",
+    "This proves that change is inevitable.",
+  ])
+    assert.ok(standaloneIssue(text));
+  for (const text of [
+    "If only five minutes of a meeting solve problems, why schedule an hour?",
+    "A company can meet every performance target and still disappoint its customers.",
+    "Fast customer service means resolving problems quickly, not just replying quickly.",
+  ])
+    assert.equal(standaloneIssue(text), "");
+  assert.equal(
+    plain("**Customer service** means solving problems."),
+    "Customer service means solving problems.",
+  );
+});
+test("Blind reader sees only the isolated wording, and must cite an actual subject", async () => {
+  const row = {
+    text: "A fast customer reply can hide an unresolved case.",
+    source: { ...src, title: "Secret context" },
+    caption: "Hidden caption",
+  };
+  const good = { id: 0, subject: "customer reply", clear: true, insight: true };
+  for (const votes of [
+    [],
+    [good, good],
+    [{ ...good, subject: "warehouse" }],
+    [good],
+  ]) {
+    const result = await reviewCards([row], async (prompt) => {
+      if (prompt.startsWith("Read each")) {
+        assert.deepEqual(JSON.parse(prompt.split("Data: ").at(-1)), [
+          { id: 0, text: row.text },
+        ]);
+        return JSON.stringify(votes);
+      }
+      return JSON.stringify([
+        { id: 0, grounded: true, relevant: true, originalAngle: true },
+      ]);
+    });
+    assert.equal(
+      result[0],
+      votes[0] === good && votes.length === 1 ? "customer reply" : "",
+    );
+  }
+});

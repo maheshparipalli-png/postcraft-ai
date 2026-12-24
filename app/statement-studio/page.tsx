@@ -1,7 +1,14 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { sendToPostCard } from "@/lib/postcard/handoff";
-import { categories, tones, dimensions, type Source } from "./core";
+import {
+  plain,
+  standaloneIssue,
+  categories,
+  tones,
+  dimensions,
+  type Source,
+} from "./core";
 import { design, templates, draw, type Design } from "./layout-card";
 import "./studio.css";
 type State = {
@@ -10,6 +17,7 @@ type State = {
   draft?: boolean;
   design?: Design;
   caption?: string;
+  captionFor?: string;
   generated?: string;
   exported?: string;
   status?: string;
@@ -24,6 +32,7 @@ type Row = {
   category: string;
   tone: string;
   score: number;
+  subject?: string;
   scores: number[];
   topic: string;
   perspective: string;
@@ -96,6 +105,8 @@ export default function Studio() {
     [current, A] = useState(""),
     [d, S] = useState(design("")),
     [caption, P] = useState(""),
+    [captionFor, setCaptionFor] = useState(""),
+    [review, setReview] = useState({ text: "", subject: "" }),
     [error, E] = useState(""),
     [preview, F] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -177,7 +188,9 @@ export default function Studio() {
         : [
             r.global && r.created.startsWith(today()),
             false,
-            r.score >= 80,
+            r.score >= 80 &&
+              !!r.subject &&
+              (!r.state.design || r.state.design.text === r.text),
             r.state.design,
             r.state.saved,
             r.state.draft || (r.state.saved && !r.state.design),
@@ -194,10 +207,20 @@ export default function Studio() {
     );
   const notice = <p role="status">{busy ? "Working…" : message}</p>;
   if (item) {
+    const issue = standaloneIssue(d.text);
+    const subject =
+      d.text === review.text
+        ? review.subject
+        : d.text === item.text
+          ? item.subject
+          : undefined;
+    const unchecked = !!issue || !subject || d.text !== plain(d.text);
+    const stale = !!caption && captionFor !== d.text;
     const state = item.state,
       snapshot = {
         design: d,
         caption,
+        captionFor,
         generated: state.generated || new Date().toISOString(),
         draft: true,
       };
@@ -283,7 +306,7 @@ export default function Studio() {
                 </p>
                 <button
                   className="primary"
-                  disabled={locked || !!error}
+                  disabled={locked || !!error || unchecked || stale}
                   onClick={publish}
                 >
                   Confirm and publish to LinkedIn
@@ -296,9 +319,39 @@ export default function Studio() {
                   <textarea
                     maxLength={220}
                     value={d.text}
-                    onChange={(e) => change({ text: e.target.value })}
+                    onChange={(e) => {
+                      change({ text: e.target.value });
+                      N("");
+                    }}
                   />
                 </label>
+                {unchecked ? (
+                  <section>
+                    <p>
+                      {issue ||
+                        "Can someone understand this card without the caption? Check the wording before export."}
+                    </p>
+                    <button
+                      disabled={!!issue}
+                      onClick={() =>
+                        run(async () => {
+                          const text = plain(d.text);
+                          const result = await request({
+                            action: "check",
+                            id: item.id,
+                            text,
+                          });
+                          change({ text, phrase: plain(d.phrase) });
+                          setReview({ text, subject: result.subject });
+                        })
+                      }
+                    >
+                      Check standalone wording
+                    </button>
+                  </section>
+                ) : (
+                  <p>Standalone check passed · {subject}</p>
+                )}
                 <div>
                   {select(
                     d.name,
@@ -388,9 +441,18 @@ export default function Studio() {
                   <textarea
                     value={caption}
                     maxLength={3000}
-                    onChange={(e) => P(e.target.value)}
+                    onChange={(e) => {
+                      P(e.target.value);
+                      setCaptionFor(d.text);
+                    }}
                   />
                 </label>
+                {stale && (
+                  <p role="alert">
+                    This caption needs review. Edit it, clear it or regenerate
+                    before sharing.
+                  </p>
+                )}
                 {[
                   "Short",
                   "Detailed",
@@ -399,18 +461,19 @@ export default function Studio() {
                 ].map((style) => (
                   <button
                     key={style}
+                    disabled={unchecked}
                     onClick={() =>
-                      run(async () =>
-                        P(
-                          (
-                            await request({
-                              action: "caption",
-                              style,
-                              text: d.text,
-                            })
-                          ).caption,
-                        ),
-                      )
+                      run(async () => {
+                        setCaptionFor("");
+                        const result = await request({
+                          action: "caption",
+                          id: item.id,
+                          style,
+                          text: d.text,
+                        });
+                        P(result.caption);
+                        setCaptionFor(d.text);
+                      })
                     }
                   >
                     {style}
@@ -422,7 +485,7 @@ export default function Studio() {
                 </button>
                 {["png", "jpeg"].map((type) => (
                   <button
-                    disabled={!!error}
+                    disabled={!!error || unchecked}
                     key={type}
                     onClick={() =>
                       run(async () => {
@@ -444,6 +507,7 @@ export default function Studio() {
                   </button>
                 ))}
                 <button
+                  disabled={unchecked || stale || !!error}
                   onClick={() =>
                     run(async () => {
                       await save(item, snapshot);
@@ -464,7 +528,7 @@ export default function Studio() {
                   Send text to PostCard
                 </button>
                 <button
-                  disabled={locked || !!error}
+                  disabled={locked || !!error || unchecked || stale}
                   className="primary"
                   onClick={() => F(true)}
                 >
@@ -613,12 +677,18 @@ export default function Studio() {
               {list.map((r) => (
                 <article key={r.id}>
                   <small>
-                    {r.category} · {r.tone} <em>{r.score}/100</em>
+                    {r.category} · {r.tone}{" "}
+                    <em>
+                      {r.subject &&
+                      (!r.state.design || r.state.design.text === r.text)
+                        ? r.score + "/100"
+                        : "Needs review"}
+                    </em>
                   </small>
-                  <h2>{r.state.design?.text || r.text}</h2>
+                  <h2>{plain(r.state.design?.text || r.text)}</h2>
                   <small>
-                    {r.source.type} · {r.created.slice(0, 10)} · Originality{" "}
-                    {r.scores[1]}
+                    {r.source.type} · {r.created.slice(0, 10)} · Original
+                    candidate originality {r.scores[1]}
                   </small>
                   <p>{r.insight}</p>
                   <details>
@@ -647,7 +717,18 @@ export default function Studio() {
                     className="primary"
                     onClick={() => {
                       A(r.id);
-                      S(r.state.design || design(r.text));
+                      const draft = r.state.design;
+                      S(
+                        draft
+                          ? {
+                              ...draft,
+                              text: plain(draft.text),
+                              phrase: plain(draft.phrase),
+                            }
+                          : design(plain(r.text)),
+                      );
+                      setReview({ text: "", subject: "" });
+                      setCaptionFor(r.state.captionFor || "");
                       P(r.state.caption || "");
                       N("");
                       window.scrollTo(0, 0);

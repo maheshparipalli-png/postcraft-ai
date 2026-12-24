@@ -4,11 +4,41 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as core from "../app/statement-studio/core.ts";
 // Compile the real handler against in-memory adapters. No network or secrets.
-function fixture(outputs = []) {
+function reviewFixture(prompt) {
+  if (
+    !prompt.startsWith("Read each standalone") &&
+    !prompt.startsWith("Check evidence")
+  )
+    return;
+  return JSON.stringify(
+    JSON.parse(prompt.split("Data: ").at(-1)).map(({ id, text }) => ({
+      id,
+      clear: true,
+      subject: text.split(" ").slice(0, 3).join(" "),
+      insight: true,
+      grounded: true,
+      relevant: true,
+      originalAngle: true,
+    })),
+  );
+}
+function fixture(outputs = [], review = reviewFixture) {
   const user = { id: "a", allowed: true, authenticated: true },
     work = [],
     library = [
-      { id: "private", owner_id: "a", payload: { text: "Private note" } },
+      {
+        id: "private",
+        owner_id: "a",
+        payload: {
+          text: "Customer support needs time to solve problems.",
+          source: {
+            title: "Support",
+            description: "Six messages",
+            type: "Your topic",
+            url: "",
+          },
+        },
+      },
       { id: "public", owner_id: null, payload: { text: "Common note" } },
     ];
   const db = {
@@ -81,7 +111,9 @@ function fixture(outputs = []) {
       baseUrl: "stub",
     }),
     createOpenAICompatibleProvider: () => ({
-      generateText() {
+      generateText(prompt) {
+        const result = review(prompt);
+        if (result) return result;
         if (outputs.length) return outputs.shift();
         throw Error("offline");
       },
@@ -222,7 +254,9 @@ test("scheduled discovery skips repeat runs and releases failed leases", async (
       baseUrl: "fixture",
     }),
     createOpenAICompatibleProvider: () => ({
-      generateText: async () => {
+      generateText: async (prompt) => {
+        const result = reviewFixture(prompt);
+        if (result) return result;
         attempts++;
         if (attempts === 1) throw Error("temporary");
         return JSON.stringify(
@@ -336,4 +370,68 @@ test("scheduled discovery skips repeat runs and releases failed leases", async (
   assert.equal(stored[0].owner_id, null);
   assert.equal((await (await call()).json()).skipped, true);
   assert.equal(attempts, 2);
+});
+test("A perfect score cannot override blind rejection or a failed evidence review", async () => {
+  const raw = JSON.stringify(
+    ["Returns", "Complaints", "Refunds", "Escalations", "Service"].map(
+      (word) => ({
+        text:
+          word +
+          " require a clear customer support policy with a designated owner.",
+        index: 0,
+        topic: "Service",
+        insight: "Responsibility",
+        perspective: "Agent",
+        safe: true,
+        scores: Array(7).fill(100),
+      }),
+    ),
+  );
+  for (const field of [
+    "clear",
+    "insight",
+    "grounded",
+    "relevant",
+    "originalAngle",
+  ]) {
+    const { call } = fixture([raw, raw], (p) =>
+      reviewFixture(p)?.replaceAll(
+        '"' + field + '":true',
+        '"' + field + '":false',
+      ),
+    );
+    assert.equal(
+      (await call({ action: "topic", topic: "Support" })).status,
+      422,
+    );
+  }
+  const { call } = fixture([raw, raw]);
+  assert.equal(
+    (await call({ action: "revise", id: "private", edit: "Shorten" })).status,
+    422,
+  );
+});
+test("Edited statements require review and invented captions are rejected", async () => {
+  const { call } = fixture([
+    JSON.stringify({ caption: "We increased sales by 15%." }),
+  ]);
+  const input = {
+    id: "private",
+    text: "A customer support queue measures how many people are still waiting.",
+  };
+  assert.equal((await call({ ...input, action: "check" })).status, 200);
+  assert.equal(
+    (await call({ ...input, action: "caption", style: "Short" })).status,
+    422,
+  );
+  assert.equal(
+    (
+      await call({
+        ...input,
+        action: "check",
+        text: "This changes everything.",
+      })
+    ).status,
+    400,
+  );
 });
