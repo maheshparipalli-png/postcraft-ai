@@ -127,7 +127,7 @@ export function inspiration(url: string, body: string) {
 export function plain(text: string) {
   return text
     .trim()
-    .replace(/(\*\*|__)(.+?)\1/gs, "$2")
+    .replace(/(\*\*|__)([\s\S]+?)\1/g, "$2")
     .replace(/\s+/g, " ")
     .trim();
 }
