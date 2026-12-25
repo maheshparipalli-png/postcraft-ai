@@ -280,7 +280,7 @@ export default function Studio() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               composerVersion: 2,
-              commentary: caption || d.text,
+              commentary: caption.trim(),
               imageDataUrl,
               imageAltText: d.text,
               includeSourceImage: false,
@@ -349,7 +349,15 @@ export default function Studio() {
                   ···
                 </span>
               </header>
-              <div className="linkedin-feed-caption">{caption || d.text}</div>
+              <div className="linkedin-feed-caption">
+                {caption.trim() ? (
+                  caption
+                ) : (
+                  <span className="linkedin-feed-caption-placeholder">
+                    Add a caption to accompany this statement card.
+                  </span>
+                )}
+              </div>
               <div
                 className="linkedin-feed-poster"
                 style={{ aspectRatio: d.ratio.replace("×", " / ") }}
@@ -395,6 +403,12 @@ export default function Studio() {
                   This is a visual preview. Publishing remains a separate,
                   explicit action.
                 </p>
+                {!caption.trim() && (
+                  <p role="status">
+                    Write or generate a separate caption in Edit card before
+                    publishing. The statement already appears in the image.
+                  </p>
+                )}
                 {linkedinConnected === false && (
                   <a
                     className="ss-connect-link"
@@ -410,7 +424,9 @@ export default function Studio() {
                     locked ||
                     !!error ||
                     unchecked ||
-                    stale
+                    stale ||
+                    !caption.trim() ||
+                    plain(caption) === plain(d.text)
                   }
                   onClick={publish}
                 >

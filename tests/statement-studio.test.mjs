@@ -66,6 +66,16 @@ test("paste action opens the existing card designer", () => {
   assert.match(page, /action: \["discover", "topic", "linkedin", "manual"\]/);
   assert.match(page, /S\(design\(plain\(pasted\.text\)\)\)/);
 });
+test("LinkedIn preview requires a separate caption instead of repeating card text", () => {
+  const page = readFileSync(
+    new URL("../app/statement-studio/page.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(page, /commentary: caption\.trim\(\)/);
+  assert.match(page, /Add a caption to accompany this statement card\./);
+  assert.match(page, /!caption\.trim\(\)/);
+  assert.doesNotMatch(page, /caption \|\| d\.text/);
+});
 test("scores, attribution, repeats, overlap, malformed responses and tone", () => {
   const rows = [
     "Silence can hide a decision.",
