@@ -152,7 +152,11 @@ async function handle(req: Request) {
       caption.length > 3000 ||
       similar(caption, text) ||
       /\b(i|we|our|my|ours|us)\b|\d/i.test(caption) ||
-      !(await reviewCards([{ text, source, caption }], judge))[0]
+      !(await reviewCards(
+        [{ text, source, caption }],
+        judge,
+        { allowNonStandalone: true },
+      ))[0]
     )
       return fail(
         "Caption did not pass the source and relevance checks. Try another style or write your own.",
