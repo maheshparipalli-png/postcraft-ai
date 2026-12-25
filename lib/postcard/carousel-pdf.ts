@@ -1,20 +1,8 @@
+import { carouselLayoutIssues, carouselSlideLayout } from "./carousel-layout.ts";
 import { PDFDocument } from "pdf-lib";
 import type { CarouselDocument, CarouselSlide } from "./composer";
 
 const escapeXml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;").replace(/'/g, "&apos;");
-function wrap(value: string, max: number, maxLines: number) {
-  const words = value.trim().split(/\s+/).filter(Boolean), lines: string[] = [];
-  let line = "";
-  for (const word of words) {
-    const next = line ? line + " " + word : word;
-    if (next.length > max && line) { lines.push(line); line = word; } else line = next;
-  }
-  if (line) lines.push(line);
-  if (lines.length > maxLines) lines.length = maxLines;
-  if (words.join(" ").length > lines.join(" ").length && lines.length) lines[lines.length - 1] = lines.at(-1)!.replace(/[. …]*$/, "") + "…";
-  return lines;
-}
-
 export function carouselSlideSvg(slide: CarouselSlide, index: number, total: number, theme: { template?: string; accentColor?: string; imageDataUrl?: string } = {}) {
   const cover = slide.role === "cover", takeaway = slide.role === "takeaway";
   const template = theme.template || "editorial";
@@ -22,13 +10,10 @@ export function carouselSlideSvg(slide: CarouselSlide, index: number, total: num
   const bg = template === "illustrated" ? (cover ? "#203a56" : takeaway ? "#e6f2f5" : "#f3f7f5") : template === "infographic" ? (cover ? "#123c32" : takeaway ? "#e5efe8" : "#f4f6f1") : (cover ? "#153d35" : takeaway ? "#e5eee8" : "#f7f6f0");
   const fg = cover ? "#ffffff" : "#202923";
   const accent = cover ? "#bfe2ce" : accentColor;
-  const titleLines = wrap(slide.title, cover ? 22 : 29, cover ? 4 : 3);
-  const bodyLines = wrap(slide.body, 42, 7);
-  const titleSize = cover ? 76 : 62;
-  const titleStart = cover ? 390 : 330;
-  const bodyStart = titleStart + titleLines.length * (titleSize + 18) + 45;
-  const titleSvg = titleLines.map((line, i) => `<text x="96" y="${titleStart + i * (titleSize + 18)}" font-family="Arial, Helvetica, sans-serif" font-size="${titleSize}" font-weight="700" fill="${fg}">${escapeXml(line)}</text>`).join("");
-  const bodySvg = bodyLines.map((line, i) => `<text x="100" y="${bodyStart + i * 51}" font-family="Arial, Helvetica, sans-serif" font-size="34" fill="${cover ? "#e8f1eb" : "#46534a"}">${escapeXml(line)}</text>`).join("");
+  const { titleLines, bodyLines, titleSize, bodySize, titleStart, bodyStart, titleStep, bodyStep } =
+    carouselSlideLayout(slide, Boolean(theme.imageDataUrl || slide.imageUrl));
+  const titleSvg = titleLines.map((line, i) => `<text x="96" y="${titleStart + i * titleStep}" font-family="Arial, Helvetica, sans-serif" font-size="${titleSize}" font-weight="700" fill="${fg}">${escapeXml(line)}</text>`).join("");
+  const bodySvg = bodyLines.map((line, i) => `<text x="100" y="${bodyStart + i * bodyStep}" font-family="Arial, Helvetica, sans-serif" font-size="${bodySize}" fill="${cover ? "#e8f1eb" : "#46534a"}">${escapeXml(line)}</text>`).join("");
   const illustration = template === "illustrated" ? `<g opacity=".95"><circle cx="850" cy="250" r="64" fill="#f2be72"/><path d="M760 300 Q810 240 860 300 T960 300" fill="none" stroke="#78a6aa" stroke-width="24" stroke-linecap="round"/><circle cx="980" cy="210" r="18" fill="#b8d4c7"/></g>` : "";
   const infographic = template === "infographic" ? `<rect x="72" y="275" width="14" height="690" rx="7" fill="${accentColor}" opacity=".16"/><circle cx="79" cy="330" r="18" fill="${accentColor}"/><rect x="130" y="${bodyStart - 40}" width="850" height="${Math.max(130, bodyLines.length * 54 + 46)}" rx="24" fill="#ffffff" opacity=".7"/>` : "";
   const illustratedFrame = "";
@@ -75,6 +60,8 @@ function svgToPng(svg: string) {
 
 export async function renderCarouselPdf(carousel: CarouselDocument) {
   if (!carousel.enabled || carousel.slides.length < 3 || carousel.slides.length > 20) throw new Error("A carousel needs between 3 and 20 slides.");
+  const issues = carouselLayoutIssues(carousel);
+  if (issues.length) throw new Error(issues.map(issue => issue.message).join(" "));
   const pdf = await PDFDocument.create();
   pdf.setTitle(carousel.documentTitle.slice(0, 200));
   pdf.setProducer("PostCraft LinkedIn Carousel");

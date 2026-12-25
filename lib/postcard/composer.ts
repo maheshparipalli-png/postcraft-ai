@@ -1,3 +1,4 @@
+import { carouselLayoutIssues } from "./carousel-layout.ts";
 import type { CardFormat } from "./card-layout";
 import { hasEditorialPlaceholder, isCopiedSourceText, publicationTextQualityIssues, repeatedSlideContent } from "./publication-quality.ts";
 
@@ -12,7 +13,7 @@ export type VisualLayout = keyof typeof layouts;
 export type EvidenceStatus = "verified" | "limited" | "unverified" | "authored";
 export type Source = { title: string; publisher: string; url: string; summary: string; provenanceLabel?: string };
 export type Visual = { enabled: boolean; layout: VisualLayout; format: CardFormat; background: string; headline: string; points: string[]; takeaway: string; altText: string; reviewed: boolean; sourceLabel?: string };
-export type CarouselSlide = { id: string; role: "cover" | "story" | "insight" | "takeaway"; title: string; body: string; imageUrl?: string; imageAltText?: string; illustrationReviewed?: boolean };
+export type CarouselSlide = { id: string; role: "cover" | "story" | "insight" | "takeaway"; title: string; body: string; imageUrl?: string; imageAltText?: string; illustrationReviewed?: boolean; compactLayout?: boolean };
 export type CarouselFormat = "explainer" | "news-insight" | "short-story";
 export type CarouselTemplate = "editorial" | "infographic" | "illustrated";
 export type CarouselDocument = { enabled: boolean; documentTitle: string; slides: CarouselSlide[]; format?: CarouselFormat; template?: CarouselTemplate; accentColor?: string };
@@ -120,18 +121,6 @@ export function publicationText(draft: ComposerDraft) {
 export function visualAltText(draft: ComposerDraft) {
   return draft.visual.altText.trim() || (draft.visual.layout === "headline" ? [draft.visual.headline] : [draft.visual.headline, ...draft.visual.points, draft.visual.takeaway]).map(value => value.trim().replace(/[.!?]+$/, "")).filter(Boolean).join(". ").slice(0, 1000);
 }
-function slideLinesFit(value: string, maxChars: number, maxLines: number) {
-  const words = value.trim().split(/\s+/).filter(Boolean);
-  if (words.some(word => word.length > maxChars)) return false;
-  let line = "", lines = 0;
-  for (const word of words) {
-    const next = line ? line.length + 1 + word.length : word.length;
-    if (next > maxChars) { lines++; line = word; } else line += (line ? " " : "") + word;
-  }
-  if (line) lines++;
-  return lines <= maxLines;
-}
-
 export function publicationIssues(draft: ComposerDraft, clipped: boolean) {
   const text = publicationText(draft);
   const sourceBacked = draft.sources.some(source => Boolean(source.url));
@@ -147,7 +136,7 @@ export function publicationIssues(draft: ComposerDraft, clipped: boolean) {
     if (slides.some(slide => !slide.title.trim() || !slide.body.trim())) issues.push("Every carousel slide needs a title and body.");
     if (slides.some(slide => hasEditorialPlaceholder(`${slide.title}\n${slide.body}`))) issues.push("Replace generic placeholders with useful, source-specific slide text.");
     if (repeatedSlideContent(slides)) issues.push("Give each carousel slide distinct content; remove repeated slide text.");
-    if (slides.some(slide => !slideLinesFit(slide.title, slide.role === "cover" ? 22 : 29, slide.role === "cover" ? 4 : 3) || !slideLinesFit(slide.body, 42, 7))) issues.push("Shorten slide copy so it fits the page without truncation.");
+    issues.push(...carouselLayoutIssues(draft.carousel).map(issue => issue.message));
     if (slides.some(slide => slide.body.trim().split(/\s+/).filter(Boolean).length > 45)) issues.push("Keep each slide body to 45 words or fewer for mobile readability.");
     if (slides.some(slide => slide.imageUrl && slide.illustrationReviewed !== true)) issues.push("Review each generated illustration and confirm it is clearly illustrative and not misleading.");
   }
@@ -172,7 +161,7 @@ export function isSavedDraft(value: unknown): value is ComposerDraft {
     typeof visual.headline === "string" && Array.isArray(visual.points) && visual.points.every(item => typeof item === "string") && typeof visual.takeaway === "string" && typeof visual.background === "string" && typeof visual.reviewed === "boolean" &&
     typeof visual.altText === "string" && typeof v.appendSource === "boolean" && typeof v.evidenceLabel === "string" && typeof v.angle === "string" && typeof v.ideaId === "string" && ["portrait","square","landscape"].includes(String(visual.format)) &&
     Object.keys(layouts).includes(String(visual.layout)) && typeof visual.enabled === "boolean" &&
-    (v.carousel === undefined || (() => { const carousel = record(v.carousel); return typeof carousel.enabled === "boolean" && typeof carousel.documentTitle === "string" && Array.isArray(carousel.slides) && carousel.slides.length <= 20 && (carousel.format === undefined || ["explainer", "news-insight", "short-story"].includes(String(carousel.format))) && (carousel.template === undefined || ["editorial", "infographic", "illustrated"].includes(String(carousel.template))) && (carousel.accentColor === undefined || /^#[0-9a-f]{6}$/i.test(String(carousel.accentColor))) && carousel.slides.every(item => { const slide = record(item); return typeof slide.id === "string" && ["cover", "story", "insight", "takeaway"].includes(String(slide.role)) && typeof slide.title === "string" && typeof slide.body === "string" && (slide.imageUrl === undefined || (typeof slide.imageUrl === "string" && safeSourceUrl(slide.imageUrl) !== "")) && (slide.imageAltText === undefined || typeof slide.imageAltText === "string") && (slide.illustrationReviewed === undefined || typeof slide.illustrationReviewed === "boolean"); }); })()) &&
+    (v.carousel === undefined || (() => { const carousel = record(v.carousel); return typeof carousel.enabled === "boolean" && typeof carousel.documentTitle === "string" && Array.isArray(carousel.slides) && carousel.slides.length <= 20 && (carousel.format === undefined || ["explainer", "news-insight", "short-story"].includes(String(carousel.format))) && (carousel.template === undefined || ["editorial", "infographic", "illustrated"].includes(String(carousel.template))) && (carousel.accentColor === undefined || /^#[0-9a-f]{6}$/i.test(String(carousel.accentColor))) && carousel.slides.every(item => { const slide = record(item); return typeof slide.id === "string" && ["cover", "story", "insight", "takeaway"].includes(String(slide.role)) && typeof slide.title === "string" && typeof slide.body === "string" && (slide.imageUrl === undefined || (typeof slide.imageUrl === "string" && safeSourceUrl(slide.imageUrl) !== "")) && (slide.imageAltText === undefined || typeof slide.imageAltText === "string") && (slide.compactLayout === undefined || typeof slide.compactLayout === "boolean") && (slide.illustrationReviewed === undefined || typeof slide.illustrationReviewed === "boolean"); }); })()) &&
     (v.status === "draft" || v.status === "published");
 }
 
