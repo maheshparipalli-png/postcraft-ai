@@ -659,7 +659,7 @@ export default function Studio() {
       <h1>STATEMENT STUDIO</h1>
       <p>Discover ideas. Create impact.</p>
       <fieldset disabled={busy}>
-        <div className="grid3">
+        <div className="grid3 action-grid">
           {actions.map((name, i) => (
             <button
               key={name}

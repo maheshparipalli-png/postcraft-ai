@@ -34,6 +34,9 @@
   gap: 18px;
   margin: 26px 0;
 }
+.ss .action-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .ss .work {
   grid-template-columns: 1fr 1fr;
 }
@@ -245,9 +248,12 @@
   border: 1px solid #eee;
 }
 @media (max-width: 850px) {
-  .ss .grid3,
+  .ss .grid3:not(.action-grid),
   .ss .work {
     grid-template-columns: 1fr;
+  }
+  .ss .action-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .ss .work section {
     position: static;
@@ -257,5 +263,10 @@
   }
   .ss strong {
     margin-top: 3px;
+  }
+}
+@media (max-width: 520px) {
+  .ss .action-grid {
+    grid-template-columns: 1fr;
   }
 }
