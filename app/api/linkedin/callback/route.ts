@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   const expectedState = request.cookies.get("postcraft_linkedin_state")?.value;
   const error = params.get("error");
   const storedReturn = request.cookies.get("postcraft_linkedin_return")?.value || "";
-  const returnPath = /^\/postcard-v2\?draft=[a-zA-Z0-9-]{1,100}$/.test(storedReturn) ? storedReturn : "";
+  const returnPath = storedReturn === "/statement-studio" || /^\/postcard-v2\?draft=[a-zA-Z0-9-]{1,100}$/.test(storedReturn) ? storedReturn : "";
   const errorRedirect = (message: string) => {
     const target = new URL(returnPath || "/postcard", request.url);
     target.searchParams.set("linkedinError", message);

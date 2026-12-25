@@ -45,6 +45,8 @@ async function publishImage(accessToken: string, owner: string, imageDataUrl: st
     body: bytes,
   });
   if (!uploadResponse.ok) throw new Error(`LinkedIn image upload failed: ${await uploadResponse.text()}`);
+  // w_member_social is write-only for versioned Images GET requests. A successful
+  // PUT confirms byte upload; the authorized Posts API determines whether it can be used.
 
   return imageUrn;
 }
@@ -89,6 +91,7 @@ export async function POST(request: NextRequest) {
   let dbClient: Awaited<ReturnType<typeof createClient>> | null = null;
   let reservationId: string | null = null;
   let postRequestStarted = false;
+  let publishStatus: "failed" | "uncertain" | undefined;
   try {
     const cookie = request.cookies.get(linkedinCookieName())?.value;
     const session = cookie ? decryptLinkedInSession(cookie) : null;
@@ -205,10 +208,17 @@ export async function POST(request: NextRequest) {
         .eq("id", reservationId)
         .eq("user_id", user.id);
       if (reservationUpdateError) console.error("Could not update failed LinkedIn reservation:", reservationUpdateError);
-      if (uncertain) {
-        return NextResponse.json({ ok: false, status: "uncertain", error: "LinkedIn returned a server error, so PostCraft cannot confirm whether it published. Check LinkedIn before retrying." }, { status: 502 });
-      }
-      return NextResponse.json({ error: `LinkedIn publishing failed: ${detail}` }, { status: response.status });
+      return NextResponse.json({
+        ok: false,
+        status: uncertain ? "uncertain" : "failed",
+        error: uncertain
+          ? "LinkedIn returned a server error, so PostCraft cannot confirm whether it published. Check LinkedIn before retrying."
+          : response.status === 401
+            ? "LinkedIn authorization expired. Reconnect your account and try again."
+            : response.status === 403
+              ? "LinkedIn denied publishing permission. Reconnect and grant the requested posting permission."
+              : `LinkedIn publishing failed: ${detail}`,
+      }, { status: uncertain ? 502 : response.status });
     }
     const linkedinPostId = response.headers.get("x-restli-id") || null;
     const { data: historyRow, error: historyError } = await supabase.from("postcraft_publications").update({
@@ -270,10 +280,12 @@ export async function POST(request: NextRequest) {
         ideaMarkedUsed = true;
       }
     }
-    return NextResponse.json({ ok: true, id: linkedinPostId, format: documentDataUrl ? "document" : imageDataUrl ? "image" : "text", ideaMarkedUsed, warning });
+    const url = linkedinPostId && /^urn:li:(?:share|ugcPost|activity):[A-Za-z0-9_-]+$/.test(linkedinPostId)
+      ? `https://www.linkedin.com/feed/update/${linkedinPostId}/` : null;
+    return NextResponse.json({ ok: true, id: linkedinPostId, url, format: documentDataUrl ? "document" : imageDataUrl ? "image" : "text", ideaMarkedUsed, warning });
   } catch (error) {
     if (dbClient && reservationId) {
-      const publishStatus = failedReservationStatus(postRequestStarted);
+      publishStatus = failedReservationStatus(postRequestStarted);
       const { error: reservationUpdateError } = await dbClient.from("postcraft_publications")
         .update({ publish_status: publishStatus })
         .eq("id", reservationId);
@@ -282,6 +294,6 @@ export async function POST(request: NextRequest) {
     const message = postRequestStarted
       ? "PostCraft could not confirm LinkedIn’s response. Check your LinkedIn profile before retrying."
       : error instanceof Error ? error.message : "Could not prepare this LinkedIn post.";
-    return NextResponse.json({ error: message, status: postRequestStarted ? "uncertain" : undefined }, { status: 500 });
+    return NextResponse.json({ error: message, status: publishStatus }, { status: 500 });
   }
 }

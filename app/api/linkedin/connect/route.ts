@@ -21,8 +21,11 @@ export async function GET(request: NextRequest) {
 
     const response = NextResponse.redirect(url);
     const draft = request.nextUrl.searchParams.get("draft") || "";
-    const returnPath = request.nextUrl.searchParams.get("returnTo") === "postcard-v2" && /^[a-zA-Z0-9-]{1,100}$/.test(draft)
-      ? "/postcard-v2?draft=" + encodeURIComponent(draft) : "";
+    const requestedReturn = request.nextUrl.searchParams.get("returnTo");
+    const returnPath = requestedReturn === "statement-studio"
+      ? "/statement-studio"
+      : requestedReturn === "postcard-v2" && /^[a-zA-Z0-9-]{1,100}$/.test(draft)
+        ? "/postcard-v2?draft=" + encodeURIComponent(draft) : "";
     response.cookies.set("postcraft_linkedin_return", returnPath, {
       httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 600, path: "/",
     });

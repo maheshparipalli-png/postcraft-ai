@@ -160,6 +160,81 @@
   width: 100%;
   display: block;
 }
+.ss .linkedin-feed {
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  color: #191919;
+  font:
+    14px/1.45 Arial,
+    sans-serif;
+  box-shadow: 0 1px 4px #0002;
+}
+.ss .linkedin-feed-profile {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px 8px;
+}
+.ss .linkedin-feed-profile img,
+.ss .linkedin-feed-avatar {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.ss .linkedin-feed-avatar {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: #426c83;
+  font-size: 20px;
+}
+.ss .linkedin-feed-profile b,
+.ss .linkedin-feed-profile small {
+  display: block;
+  margin: 0;
+  font-size: 13px;
+}
+.ss .linkedin-feed-profile small {
+  color: #666;
+  font-size: 12px;
+}
+.ss .linkedin-feed-more {
+  margin-left: auto;
+  font-weight: 700;
+}
+.ss .linkedin-feed-caption {
+  padding: 4px 16px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ss .linkedin-feed-poster {
+  width: 100%;
+  overflow: hidden;
+  background: #f5f5f5;
+}
+.ss .linkedin-feed-engagement,
+.ss .linkedin-feed-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  color: #666;
+  border-bottom: 1px solid #e7e7e7;
+  font-size: 12px;
+}
+.ss .linkedin-feed-actions {
+  justify-content: space-around;
+  border: 0;
+  font-weight: 600;
+  color: #424242;
+}
+.ss .linkedin-feed > p {
+  margin: 6px 16px 12px;
+}
 .ss .work section {
   align-self: start;
   position: sticky;

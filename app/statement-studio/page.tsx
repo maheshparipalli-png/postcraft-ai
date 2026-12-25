@@ -22,6 +22,7 @@ type State = {
   exported?: string;
   status?: string;
   reference?: string;
+  referenceUrl?: string;
 };
 type Row = {
   id: string;
@@ -40,6 +41,7 @@ type Row = {
   source: Source;
   state: State;
 };
+type FeedProfile = { name?: string; handle?: string; photo?: string };
 const sections = [
   "Today",
   "Trending topics",
@@ -108,7 +110,10 @@ export default function Studio() {
     [captionFor, setCaptionFor] = useState(""),
     [review, setReview] = useState({ text: "", subject: "" }),
     [error, E] = useState(""),
-    [preview, F] = useState(false);
+    [preview, F] = useState(false),
+    [linkedinConnected, setLinkedinConnected] = useState<boolean | null>(null),
+    [feedProfile, setFeedProfile] = useState<FeedProfile | null>(null),
+    [feedHeadline, setFeedHeadline] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
   const item = rows.find((r) => r.id === current);
   useEffect(() => {
@@ -123,6 +128,20 @@ export default function Studio() {
     return () => {
       active = false;
     };
+  }, []);
+  // Feed preview data is optional and never gates preview rendering.
+  useEffect(() => {
+    fetch("/api/linkedin/status", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data) => setLinkedinConnected(data.connected === true))
+      .catch(() => setLinkedinConnected(false));
+    fetch("/api/postcard/profile", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data) => {
+        setFeedProfile(data.profile || null);
+        setFeedHeadline(data.profile?.handle || "");
+      })
+      .catch(() => setFeedProfile(null));
   }, []);
   useEffect(() => {
     if (canvas.current) E(draw(canvas.current, d));
@@ -254,10 +273,12 @@ export default function Studio() {
             draft: !ok,
             status: ok
               ? "Published"
-              : result.status === "uncertain" || response.status >= 500
+              : result.status === "uncertain" ||
+                  (!result.status && response.status >= 500)
                 ? "Uncertain"
                 : "Failed",
             reference: result.id,
+            referenceUrl: result.url,
           });
           N(
             ok
@@ -265,6 +286,7 @@ export default function Studio() {
               : result.error || "Check LinkedIn before retrying.",
           );
         } catch {
+          await save(item!, { ...snapshot, draft: true, status: "Uncertain" });
           N("Publication uncertain. Check LinkedIn before retrying.");
         }
       });
@@ -286,27 +308,90 @@ export default function Studio() {
         <h1>{preview ? "Final preview" : "Design your card"}</h1>
         <div className="work">
           <section>
-            <canvas ref={canvas} aria-label={d.text} />
-            <p>{error || d.ratio + " px · " + d.name}</p>
-            {preview && (
-              <p style={{ whiteSpace: "pre-wrap" }}>{caption || d.text}</p>
-            )}
+            <article
+              className="linkedin-feed"
+              aria-label="LinkedIn feed preview"
+            >
+              <header className="linkedin-feed-profile">
+                {feedProfile?.photo ? (
+                  <img src={feedProfile.photo} alt="" />
+                ) : (
+                  <span className="linkedin-feed-avatar" aria-hidden="true">
+                    {(feedProfile?.name || "Y").slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+                <span>
+                  <b>{feedProfile?.name || "Your name"}</b>
+                  <small>{feedHeadline || "Professional headline"}</small>
+                  <small>Just now · 🌐</small>
+                </span>
+                <span className="linkedin-feed-more" aria-hidden="true">
+                  ···
+                </span>
+              </header>
+              <div className="linkedin-feed-caption">{caption || d.text}</div>
+              <div
+                className="linkedin-feed-poster"
+                style={{ aspectRatio: d.ratio.replace("×", " / ") }}
+              >
+                <canvas ref={canvas} aria-label={d.text} />
+              </div>
+              <div className="linkedin-feed-engagement">
+                <span>👍 ❤️ 👏</span>
+                <span>Reactions · Comments · Reposts</span>
+              </div>
+              <div className="linkedin-feed-actions" aria-label="Post actions">
+                <span>👍 Like</span>
+                <span>▱ Comment</span>
+                <span>↻ Repost</span>
+                <span>➤ Send</span>
+              </div>
+              <p>{error || d.ratio + " px · " + d.name}</p>
+            </article>
           </section>
           <fieldset disabled={busy}>
             {notice}
             <strong>
               {state.status} {state.reference}
             </strong>
+            {state.referenceUrl && (
+              <p>
+                <a href={state.referenceUrl} target="_blank" rel="noreferrer">
+                  View LinkedIn post
+                </a>
+              </p>
+            )}
             {state.exported && <p>Last export · {state.exported}</p>}
             {preview ? (
               <>
-                <p>
-                  This posts the displayed image and caption to your connected
-                  LinkedIn account.
+                <p aria-live="polite">
+                  {linkedinConnected === null
+                    ? "Checking LinkedIn connection…"
+                    : linkedinConnected
+                      ? "LinkedIn account connected. Preview is independent of publishing checks."
+                      : "LinkedIn account not connected. You can still review this preview; connect before publishing."}
                 </p>
+                <p>
+                  This is a visual preview. Publishing remains a separate,
+                  explicit action.
+                </p>
+                {linkedinConnected === false && (
+                  <a
+                    className="ss-connect-link"
+                    href="/api/linkedin/connect?returnTo=statement-studio"
+                  >
+                    Connect LinkedIn
+                  </a>
+                )}
                 <button
                   className="primary"
-                  disabled={locked || !!error || unchecked || stale}
+                  disabled={
+                    !linkedinConnected ||
+                    locked ||
+                    !!error ||
+                    unchecked ||
+                    stale
+                  }
                   onClick={publish}
                 >
                   Confirm and publish to LinkedIn
@@ -445,6 +530,14 @@ export default function Studio() {
                       P(e.target.value);
                       setCaptionFor(d.text);
                     }}
+                  />
+                </label>
+                <label>
+                  Preview professional headline
+                  <input
+                    value={feedHeadline}
+                    maxLength={180}
+                    onChange={(e) => setFeedHeadline(e.target.value)}
                   />
                 </label>
                 {stale && (
