@@ -95,6 +95,43 @@ test("scores, attribution, repeats, overlap, malformed responses and tone", () =
   assert.throws(() => run(null));
   assert.ok(similar(rows[1].text, rows[1].text + " Indeed."));
 });
+test("accepts model arrays wrapped in prose or markdown fences", async () => {
+  const text = "A fast customer reply can hide an unresolved case.";
+  const source = {
+    title: "Customer support",
+    description: "Fast replies can hide unresolved cases.",
+    type: "News",
+    url: "",
+  };
+  const row = {
+    index: 0,
+    topic: "Customer support",
+    perspective: "Operations",
+    insight: "Reply speed is not resolution.",
+    text,
+    safe: true,
+    scores: Array(7).fill(85),
+  };
+  assert.equal(
+    validate(
+      "Here is the JSON:\n```json\n" + JSON.stringify([row]) + "\n```",
+      [source],
+      [],
+      "Business",
+      "Direct",
+      false,
+    ).length,
+    1,
+  );
+  const subject = await reviewUserStatement(text, async () =>
+    "Review result:\n```json\n" +
+    JSON.stringify([
+      { id: 0, subject: "customer reply", clear: true, insight: true },
+    ]) +
+    "\n```",
+  );
+  assert.equal(subject, "customer reply");
+});
 for (const [i, [name]] of templates.entries())
   for (const ratio of ["1080×1350", "1080×1080", "1200×675"])
     test(name + " " + ratio, () => {

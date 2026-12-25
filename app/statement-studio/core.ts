@@ -22,6 +22,44 @@ export const key = (s: string) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
+function parseModelArray(raw: string) {
+  const text = raw.trim();
+  let lastError: unknown;
+  for (
+    let start = text.indexOf("[");
+    start >= 0;
+    start = text.indexOf("[", start + 1)
+  ) {
+    let depth = 0;
+    let quoted = false;
+    let escaped = false;
+    for (let i = start; i < text.length; i++) {
+      const char = text[i];
+      if (quoted) {
+        if (escaped) escaped = false;
+        else if (char === "\\") escaped = true;
+        else if (char === '"') quoted = false;
+        continue;
+      }
+      if (char === '"') quoted = true;
+      else if (char === "[") depth++;
+      else if (char === "]") {
+        depth--;
+        if (depth === 0) {
+          try {
+            const value: unknown = JSON.parse(text.slice(start, i + 1));
+            if (Array.isArray(value)) return value;
+          } catch (error) {
+            lastError = error;
+          }
+          break;
+        }
+      }
+    }
+  }
+  if (lastError instanceof SyntaxError) throw lastError;
+  throw new SyntaxError("Expected a JSON array in the model response.");
+}
 export function similar(a: string, b: string) {
   const words = new Set(key(a).split(" ")),
     other = new Set(key(b).split(" "));
@@ -50,8 +88,7 @@ export function validate(
   tone: string,
   discover: boolean,
 ) {
-  const rows = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ""));
-  if (!Array.isArray(rows)) throw Error("Invalid output");
+  const rows = parseModelArray(raw);
   const used = new Set<number>(),
     seen = [...previous],
     results = [];
@@ -159,9 +196,7 @@ type ReviewInput = {
 type Ask = (prompt: string) => Promise<string>;
 async function decisions(prompt: string, ask: Ask) {
   const raw = await ask(prompt);
-  const list = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ""));
-  if (!Array.isArray(list)) throw Error("Invalid review");
-  return list;
+  return parseModelArray(raw);
 }
 // Reject missing, duplicate or mismatched verdicts. Never supply the first
 // reader with a title, source, score, caption or generator rationale.
