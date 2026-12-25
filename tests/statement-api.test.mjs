@@ -467,6 +467,7 @@ test("A perfect score cannot override blind rejection or a failed evidence revie
 test("Edited statements require review and invented captions are rejected", async () => {
   const { call } = fixture([
     JSON.stringify({ caption: "We increased sales by 15%." }),
+    JSON.stringify({ caption: "Our team doubled revenue." }),
   ]);
   const input = {
     id: "private",

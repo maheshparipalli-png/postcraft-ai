@@ -38,7 +38,7 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .ss .work {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .ss article,
 .ss section,
@@ -257,7 +257,7 @@
 @media (max-width: 850px) {
   .ss .grid3:not(.action-grid),
   .ss .work {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .ss .action-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -274,6 +274,6 @@
 }
 @media (max-width: 520px) {
   .ss .action-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

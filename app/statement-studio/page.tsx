@@ -112,7 +112,7 @@ export default function Studio() {
     [review, setReview] = useState({ text: "", subject: "" }),
     [error, E] = useState(""),
     [preview, F] = useState(false),
-    [linkedinConnected, setLinkedinConnected] = useState<boolean | null>(null),
+    [linkedinConnected, setLinkedinConnected] = useState<boolean | "unavailable" | null>(null),
     [feedProfile, setFeedProfile] = useState<FeedProfile | null>(null),
     [feedHeadline, setFeedHeadline] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -133,9 +133,13 @@ export default function Studio() {
   // Feed preview data is optional and never gates preview rendering.
   useEffect(() => {
     fetch("/api/linkedin/status", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((data) => setLinkedinConnected(data.connected === true))
-      .catch(() => setLinkedinConnected(false));
+      .then(async (response) => {
+        if (!response.ok) throw new Error("LinkedIn status unavailable");
+        const data = await response.json();
+        if (typeof data.connected !== "boolean") throw new Error("Invalid LinkedIn status");
+        setLinkedinConnected(data.connected);
+      })
+      .catch(() => setLinkedinConnected("unavailable"));
     fetch("/api/postcard/profile", { cache: "no-store" })
       .then((r) => r.json())
       .then((data) => {
@@ -395,6 +399,8 @@ export default function Studio() {
                 <p aria-live="polite">
                   {linkedinConnected === null
                     ? "Checking LinkedIn connection…"
+                    : linkedinConnected === "unavailable"
+                    ? "Could not check the LinkedIn connection. Reload the page to try again."
                     : linkedinConnected
                       ? "LinkedIn account connected. Preview is independent of publishing checks."
                       : "LinkedIn account not connected. You can still review this preview; connect before publishing."}
@@ -420,7 +426,7 @@ export default function Studio() {
                 <button
                   className="primary"
                   disabled={
-                    !linkedinConnected ||
+                    linkedinConnected !== true ||
                     locked ||
                     !!error ||
                     unchecked ||

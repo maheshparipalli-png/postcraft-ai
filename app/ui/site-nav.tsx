@@ -209,14 +209,14 @@ export default function SiteNav() {
           </Link>
 
           {!authReady || signedIn ? (
-            <div className="hidden items-center gap-2 lg:flex">
+            <div className="hidden min-w-0 flex-wrap justify-end items-center gap-2 lg:flex">
               {trialLabel && (
                 <Link href="/billing" className="rounded-full border border-neutral-300 px-3 py-2 text-[10px] font-medium text-neutral-600 hover:border-neutral-900 hover:text-neutral-950">
                   {trialLabel}
                 </Link>
               )}
 
-              <nav className="flex items-center gap-1" aria-label="Primary navigation">
+              <nav className="flex min-w-0 flex-wrap justify-end items-center gap-1 py-2" aria-label="Primary navigation">
                 {primaryLinks.map((link) => {
                   const active = isActive(pathname, link);
                   return (
