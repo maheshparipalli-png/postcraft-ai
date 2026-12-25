@@ -240,6 +240,36 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
       ),
     };
   }
+  async function createAllSceneImages(current: Project) {
+    let next = current;
+    const failures: string[] = [];
+    const missing = next.scenes
+      .map((item, sceneIndex) => ({ item, sceneIndex }))
+      .filter(({ item }) => !item.image);
+
+    if (missing.length === 0) {
+      M("All three scenes already have images.");
+      return next;
+    }
+
+    for (const { sceneIndex, item } of missing) {
+      try {
+        next = await createSceneImage(next, sceneIndex, M);
+        P(next);
+        await save(next);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "Image generation failed";
+        failures.push(`${item.caption || `Scene ${sceneIndex + 1}`}: ${reason}`);
+      }
+    }
+
+    if (failures.length) {
+      M(`Generated ${missing.length - failures.length} of ${missing.length} missing scene images. Failed: ${failures.join(", ")}. You can retry the missing scenes.`);
+    } else {
+      M(`Generated and saved ${missing.length} scene image${missing.length === 1 ? "" : "s"}.`);
+    }
+    return next;
+  }
   async function start(options: { ai?: boolean; images?: boolean } = {}) {
     const useAI = options.ai ?? ai;
     const useImages = options.images ?? generateImages;
@@ -287,14 +317,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
     P(p);
     await save(p);
     if (useImages) {
-      let next = p;
-      for (let i = 0; i < next.scenes.length; i++) {
-        next = await createSceneImage(next, i, M);
-        P(next);
-        await save(next);
-      }
-      M("Three AI images generated and saved with this storyboard.");
-      return next;
+      return createAllSceneImages(p);
     }
     return p;
   }
@@ -597,19 +620,10 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
                   <small>03 / PREVIEW</small>
                   <button
                     className="quiet"
-                    onClick={() =>
-                      run(async () => {
-                        let next = project;
-                        for (let i = 0; i < next.scenes.length; i++) {
-                          next = await createSceneImage(next, i, M);
-                          P(next);
-                          await save(next);
-                        }
-                        M("Three AI images generated and saved.");
-                      })
-                    }
+                    disabled={project.scenes.every((item) => item.image)}
+                    onClick={() => run(async () => { await createAllSceneImages(project); })}
                   >
-                    Generate all 3 scene images
+                    Generate missing scene images
                   </button>
                   <select
                     aria-label="Format"
