@@ -573,7 +573,7 @@ export default function Studio() {
                   Send text to PostCard
                 </button>
                 <button
-                  disabled={locked || !!error || unchecked || stale || captionLoading}
+                  disabled={locked || !!error || stale || captionLoading}
                   className="primary"
                   onClick={() => F(true)}
                 >
