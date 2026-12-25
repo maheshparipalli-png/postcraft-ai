@@ -5,6 +5,7 @@ import {
   validate,
   inspiration,
   similar,
+  reviewCards,
 } from "../app/statement-studio/core.ts";
 import {
   templates,
@@ -152,4 +153,24 @@ test("Blind reader sees only the isolated wording, and must cite an actual subje
       votes[0] === good && votes.length === 1 ? "customer reply" : "",
     );
   }
+});
+
+
+test("caption review can validate source grounding without requiring a standalone card", async () => {
+  const row = {
+    text: "AI that borrows expert names without consent shows the fine line between innovation and infringement.",
+    source: {
+      title: "Grammarly settles lawsuit over its AI Expert Review feature",
+      description: "The feature used the names of journalists and other experts without permission; the lawsuit alleged privacy and publicity-rights violations.",
+      type: "News",
+    },
+    caption: "A caption that develops the source-supported issue.",
+  };
+  const responses = [
+    JSON.stringify([{ id: 0, subject: "", clear: false, insight: false }]),
+    JSON.stringify([{ id: 0, grounded: true, relevant: true, originalAngle: true }]),
+  ];
+  const result = await reviewCards([row], async () => responses.shift());
+  assert.deepEqual(result, ["caption-review"]);
+  assert.equal(responses.length, 0);
 });
