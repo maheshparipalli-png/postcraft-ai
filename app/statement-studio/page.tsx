@@ -803,8 +803,22 @@ export default function Studio() {
           <>
             {!list.length && (
               <section>
-                No statements here yet. Discover ideas or generate from a topic
-                above.
+                {tab === 0 ? (
+                  <>
+                    No discoveries were created today.{" "}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        T(6);
+                        I([]);
+                      }}
+                    >
+                      View all statements
+                    </button>
+                  </>
+                ) : (
+                  "No statements here yet. Discover ideas or generate from a topic above."
+                )}
               </section>
             )}
             <div className="grid3">
