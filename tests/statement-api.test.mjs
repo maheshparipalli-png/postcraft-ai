@@ -3,12 +3,19 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as core from "../app/statement-studio/core.ts";
+const jsonHelpers = {};
+new Function("require", "exports", ts.transpileModule(
+  readFileSync(new URL("../lib/ai/json.ts", import.meta.url), "utf8"),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS } },
+).outputText)(() => ({ AIProviderError: Error }), jsonHelpers);
+
 // Compile the real handler against in-memory adapters. No network or secrets.
 function reviewFixture(prompt) {
   if (
     !prompt.startsWith("Read each standalone") &&
     !prompt.startsWith("Read this user-provided statement") &&
-    !prompt.startsWith("Check evidence")
+    !prompt.startsWith("Check evidence") &&
+    !prompt.startsWith("Review only the proposed LinkedIn caption")
   )
     return;
   return JSON.stringify(
@@ -117,6 +124,7 @@ function fixture(outputs = [], review = reviewFixture) {
   };
   const mocks = {
     ...core,
+    ...jsonHelpers,
     isIdeaRadarJob: () => false,
     getBillingAccess: () => user,
     createClient: () => ({ auth: { getUser: () => ({ data: { user } }) } }),
@@ -488,4 +496,71 @@ test("Edited statements require review and invented captions are rejected", asyn
     ).status,
     400,
   );
+});
+
+test("all caption styles review the caption independently without regrading the card", async () => {
+  const captions = {
+    Short: "Start with a queue review before changing staffing.",
+    Detailed: "Separate urgent requests from cases that need investigation. Compare where each kind gets stuck before changing triage.",
+    "Question-led": "Which support requests would benefit most from a separate triage queue?",
+    "Professional commentary": "A triage review could distinguish cases awaiting a specialist from those waiting for an initial reply.",
+  };
+  for (const [style, caption] of Object.entries(captions)) {
+    const { call } = fixture([JSON.stringify({ caption })], (prompt) => {
+      assert.doesNotMatch(prompt, /^(Read each standalone|Check evidence)/);
+      return reviewFixture(prompt);
+    });
+    const response = await call({
+      action: "caption",
+      id: "private",
+      style,
+      text: "A customer support queue measures how many people are still waiting.",
+    });
+    assert.equal(response.status, 200, style);
+    assert.deepEqual(await response.json(), { caption });
+  }
+});
+
+test("caption review rejects unsupported new claims across both attempts", async () => {
+  const output = JSON.stringify({ caption: "Escalation eliminates complaints." });
+  const { call } = fixture([output, output], (prompt) =>
+    prompt.startsWith("Review only")
+      ? JSON.stringify([{ id: 0, grounded: false, relevant: true }])
+      : undefined,
+  );
+  const response = await call({
+    action: "caption",
+    id: "private",
+    style: "Short",
+    text: "A customer support queue measures how many people are still waiting.",
+  });
+  assert.equal(response.status, 422);
+});
+
+test("LinkedIn inspiration and every revise action return private alternatives", async () => {
+  const texts = [
+    "Support triage exposes ownership gaps.",
+    "Escalation queues expose recurring handoffs.",
+    "Support reviews surface delayed decisions.",
+    "Support teams benefit from explicit priorities.",
+    "Support shifts need clear handoffs.",
+  ];
+  const modelOutput = JSON.stringify(texts.map((text) => ({
+    index: 0, text, topic: "Support", insight: "Triage ownership",
+    perspective: "Support lead", safe: true, scores: Array(7).fill(90),
+  })));
+  for (const action of [
+    { action: "linkedin", body: "Our support team routes urgent requests to specialists during each shift." },
+    ...["Generate variations", "Rewrite", "Shorten", "Make stronger", "Change tone"].map(
+      (edit) => ({ action: "revise", id: "private", edit }),
+    ),
+  ]) {
+    const { call } = fixture([modelOutput]);
+    const response = await call(action);
+    assert.equal(response.status, 200, JSON.stringify(action));
+    const { ids } = await response.json();
+    assert.ok(action.edit === "Shorten" ? ids.length >= 1 : ids.length === 5);
+    const rows = await (await call()).json();
+    assert.equal(rows.filter((row) => ids.includes(row.id) && !row.global).length, ids.length);
+  }
 });

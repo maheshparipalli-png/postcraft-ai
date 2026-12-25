@@ -599,7 +599,6 @@ export default function Studio() {
                     disabled={unchecked}
                     onClick={() =>
                       run(async () => {
-                        setCaptionFor("");
                         const result = await request({
                           action: "caption",
                           id: item.id,
