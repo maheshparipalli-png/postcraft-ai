@@ -56,6 +56,7 @@ const actions = [
   "Discover statements",
   "Generate from topic",
   "LinkedIn inspiration",
+  "Paste a statement",
 ];
 const today = () => new Date().toISOString().slice(0, 10);
 function select(
@@ -171,7 +172,8 @@ export default function Studio() {
   function generate(body: object) {
     run(async () => {
       const result = await request({ tone, category, ...body });
-      setRows(await request());
+      const updated: Row[] = await request();
+      setRows(updated);
       setAsOf(Date.now());
       M(-1);
       I(result.ids || []);
@@ -179,6 +181,24 @@ export default function Studio() {
       Q("");
       C("All categories");
       D("");
+      if ((body as { action?: string }).action === "manual" && result.ids?.[0]) {
+        const pasted = updated.find((row) => row.id === result.ids[0]);
+        if (pasted) {
+          A(pasted.id);
+          S(design(plain(pasted.text)));
+          setReview({ text: "", subject: "" });
+          setCaptionFor("");
+          P("");
+          F(false);
+          window.scrollTo(0, 0);
+          N(
+            result.existing
+              ? "This statement was already in your library. Opened it in the card designer."
+              : "Statement added. Choose a design and check its standalone wording.",
+          );
+          return;
+        }
+      }
       N(
         result.count
           ? result.count + " new statements"
@@ -646,7 +666,7 @@ export default function Studio() {
               className={"action a" + i}
               onClick={() => M(mode === i ? -1 : i)}
             >
-              <b>{["✳", "Aa", "in"][i]}</b>
+              <b>{["✳", "Aa", "in", "↧"][i]}</b>
               <span>↗</span>
               <strong>{name}</strong>
               {
@@ -654,6 +674,7 @@ export default function Studio() {
                   "Explore fresh ideas from Idea Radar",
                   "Turn one idea into several perspectives",
                   "Reinterpret a post in your own words",
+                  "Paste your own wording and use the card designer",
                 ][i]
               }
             </button>
@@ -665,7 +686,7 @@ export default function Studio() {
             onSubmit={(e) => {
               e.preventDefault();
               generate({
-                action: ["discover", "topic", "linkedin"][mode],
+                action: ["discover", "topic", "linkedin", "manual"][mode],
                 ...Object.fromEntries(new FormData(e.currentTarget)),
               });
             }}
@@ -684,32 +705,52 @@ export default function Studio() {
               </label>
             ) : (
               <>
-                {mode === 1 ? (
+                {mode === 1 && (
                   <input name="topic" required placeholder="Topic or opinion" />
-                ) : (
+                )}
+                {mode === 2 && (
                   <input
                     type="url"
                     name="url"
                     placeholder="LinkedIn post URL (optional)"
                   />
                 )}
-                <textarea
-                  required={mode === 2}
-                  name="body"
-                  maxLength={8000}
-                  placeholder={
-                    mode === 2
-                      ? "Paste the post text. URL retrieval is unavailable."
-                      : "Optional context"
-                  }
-                />
-                <input name="audience" placeholder="Intended audience" />
+                {mode === 3 ? (
+                  <label>
+                    Ready-made statement
+                    <textarea
+                      required
+                      name="text"
+                      minLength={16}
+                      maxLength={190}
+                      placeholder="Paste one statement. You can edit it in the card designer next."
+                    />
+                  </label>
+                ) : (
+                  <textarea
+                    required={mode === 2}
+                    name="body"
+                    maxLength={8000}
+                    placeholder={
+                      mode === 2
+                        ? "Paste the post text. URL retrieval is unavailable."
+                        : "Optional context"
+                    }
+                  />
+                )}
+                {mode !== 3 && (
+                  <input name="audience" placeholder="Intended audience" />
+                )}
                 {select(category, categories, K, "Category")}
                 {select(tone, tones, V, "Tone")}
               </>
             )}
             <button className="primary">
-              {mode === 0 ? "Refresh discoveries" : "Generate statements"}
+              {mode === 0
+                ? "Refresh discoveries"
+                : mode === 3
+                  ? "Use statement"
+                  : "Generate statements"}
             </button>
           </form>
         )}
@@ -780,8 +821,10 @@ export default function Studio() {
                   </small>
                   <h2>{plain(r.state.design?.text || r.text)}</h2>
                   <small>
-                    {r.source.type} · {r.created.slice(0, 10)} · Original
-                    candidate originality {r.scores[1]}
+                    {r.source.type} · {r.created.slice(0, 10)} ·{" "}
+                    {r.source.type === "User-provided"
+                      ? "No AI originality score"
+                      : "Original candidate originality " + r.scores[1]}
                   </small>
                   <p>{r.insight}</p>
                   <details>

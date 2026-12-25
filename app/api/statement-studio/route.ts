@@ -8,6 +8,7 @@ import { isIdeaRadarJob } from "@/lib/idea-radar/refresh-job";
 import {
   plain,
   reviewCards,
+  reviewUserStatement,
   standaloneIssue,
   categories,
   tones,
@@ -98,6 +99,51 @@ async function handle(req: Request) {
     .order("created_at", { ascending: false })
     .limit(500);
   if (error) throw error;
+  if (b.action === "manual") {
+    const text = typeof b.text === "string" ? plain(b.text) : "";
+    const issue = standaloneIssue(text);
+    if (issue) return fail(issue, 422);
+    const fingerprint = key(text);
+    const { data: existing, error: existingError } = await library()
+      .select("id")
+      .eq("owner_id", uid)
+      .eq("fingerprint", fingerprint)
+      .maybeSingle();
+    if (existingError) throw existingError;
+    if (existing) return json({ count: 0, ids: [existing.id], existing: true });
+    const payload = {
+      text,
+      category: categories.includes(b.category) ? b.category : categories[0],
+      tone: tones.includes(b.tone) ? b.tone : tones[0],
+      score: 0,
+      scores: Array(7).fill(0),
+      topic: "User-provided statement",
+      perspective: "User-provided wording",
+      insight: "Statement supplied by you; factual support and originality are not independently checked.",
+      source: {
+        title: "Your statement",
+        url: "",
+        description: "Pasted by you. External sources are not attached.",
+        type: "User-provided",
+      },
+    };
+    const inserted = await library()
+      .upsert(
+        [{ payload, owner_id: uid, fingerprint }],
+        { onConflict: "owner_id,fingerprint", ignoreDuplicates: true },
+      )
+      .select("id");
+    if (inserted.error) throw inserted.error;
+    if (inserted.data?.length)
+      return json({ count: 1, ids: inserted.data.map((row) => row.id) });
+    const { data: duplicate, error: duplicateError } = await library()
+      .select("id")
+      .eq("owner_id", uid)
+      .eq("fingerprint", fingerprint)
+      .maybeSingle();
+    if (duplicateError) throw duplicateError;
+    return json({ count: 0, ids: duplicate ? [duplicate.id] : [], existing: !!duplicate });
+  }
   if (!b.action) {
     const { data: states, error } = await work()
       .select("*,statement_library(*)")
@@ -131,7 +177,10 @@ async function handle(req: Request) {
     if (issue) return fail(issue);
     const source: Source = item.source;
     if (b.action === "check") {
-      const [subject] = await reviewCards([{ text, source }], judge);
+      const subject =
+        source.type === "User-provided"
+          ? await reviewUserStatement(text, judge)
+          : (await reviewCards([{ text, source }], judge))[0];
       if (!subject)
         return fail(
           "Name the subject and make one specific, source-supported point that works without a caption.",

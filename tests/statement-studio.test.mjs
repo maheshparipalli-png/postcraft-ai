@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   fresh,
   validate,
   inspiration,
   similar,
+  reviewUserStatement,
 } from "../app/statement-studio/core.ts";
 import {
   templates,
@@ -32,6 +34,37 @@ test("post reference requires pasted content", () => {
   assert.throws(() => inspiration("https://example.com", "post"));
   assert.equal(inspiration(url, "body").url, url);
   assert.equal(inspiration("", "body").description, "body");
+});
+test("pasted wording receives only a blind standalone check", async () => {
+  const result = await reviewUserStatement(
+    "Clear plans reduce confusion.",
+    async (prompt) => {
+      assert.match(prompt, /^Read this user-provided statement/);
+      assert.deepEqual(JSON.parse(prompt.split("Data: ").at(-1)), [
+        { id: 0, text: "Clear plans reduce confusion." },
+      ]);
+      return JSON.stringify([
+        {
+          id: 0,
+          subject: "Clear plans",
+          clear: true,
+          insight: true,
+        },
+      ]);
+    },
+  );
+  assert.equal(result, "Clear plans");
+  assert.equal(await reviewUserStatement("Too short.", async () => "[]"), "");
+});
+test("paste action opens the existing card designer", () => {
+  const page = readFileSync(
+    new URL("../app/statement-studio/page.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(page, /"Paste a statement"/);
+  assert.match(page, /name="text"/);
+  assert.match(page, /action: \["discover", "topic", "linkedin", "manual"\]/);
+  assert.match(page, /S\(design\(plain\(pasted\.text\)\)\)/);
 });
 test("scores, attribution, repeats, overlap, malformed responses and tone", () => {
   const rows = [

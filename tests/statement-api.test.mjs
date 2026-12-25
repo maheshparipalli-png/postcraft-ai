@@ -7,6 +7,7 @@ import * as core from "../app/statement-studio/core.ts";
 function reviewFixture(prompt) {
   if (
     !prompt.startsWith("Read each standalone") &&
+    !prompt.startsWith("Read this user-provided statement") &&
     !prompt.startsWith("Check evidence")
   )
     return;
@@ -73,12 +74,27 @@ function fixture(outputs = [], review = reviewFixture) {
           return this;
         },
         upsert(value) {
-          if (Array.isArray(value))
+          if (Array.isArray(value)) {
+            const inserted = [];
+            for (const item of value) {
+              const duplicate = library.find(
+                (row) =>
+                  row.owner_id === item.owner_id &&
+                  row.fingerprint === item.fingerprint,
+              );
+              if (duplicate) continue;
+              const row = {
+                ...item,
+                id: "manual-" + library.length,
+                created_at: new Date().toISOString(),
+              };
+              library.push(row);
+              inserted.push({ id: row.id });
+            }
             return {
-              select: () => ({
-                data: value.map((r, i) => ({ id: String(i) })),
-              }),
+              select: () => ({ data: inserted, error: null }),
             };
+          }
           const old = work.find(
             (r) =>
               r.owner_id === value.owner_id && r.candidate === value.candidate,
@@ -181,6 +197,43 @@ test("auth, billing and provider failures", async () => {
   assert.equal((await call()).status, 402);
   user.authenticated = false;
   assert.equal((await call()).status, 401);
+});
+
+test("pasted statements become private card candidates and receive a standalone check", async () => {
+  const { call } = fixture();
+  const response = await call({
+    action: "manual",
+    text: "Clear plans reduce confusion.",
+    category: "Leadership",
+    tone: "Direct",
+  });
+  assert.equal(response.status, 200);
+  const created = await response.json();
+  assert.equal(created.count, 1);
+  const rows = await (await call()).json();
+  const item = rows.find((row) => row.id === created.ids[0]);
+  assert.equal(item.text, "Clear plans reduce confusion.");
+  assert.equal(item.source.type, "User-provided");
+  assert.equal(item.category, "Leadership");
+  assert.equal(item.tone, "Direct");
+  assert.equal(item.global, false);
+  const checked = await call({
+    action: "check",
+    id: item.id,
+    text: item.text,
+  });
+  assert.equal(checked.status, 200);
+  assert.equal((await checked.json()).subject, "Clear plans reduce");
+  const duplicate = await (await call({
+    action: "manual",
+    text: item.text,
+  })).json();
+  assert.equal(duplicate.existing, true);
+  assert.deepEqual(duplicate.ids, [item.id]);
+  assert.equal(
+    (await call({ action: "manual", text: "Too short." })).status,
+    422,
+  );
 });
 test("bounded repair handles malformed output and retains distinct partial results", async () => {
   const rows = [
