@@ -23,6 +23,58 @@ test("Visual Explainer handoffs remove markup and navigation noise", async () =>
   assert.equal(topic, "LFM3 drafter speeds up phone inference. LiquidAI reports 4.5x faster decoding.");
 });
 
+test("Visual Explainer renders readable, wrapped story text in every video format", async () => {
+  const bundle = await build({
+    entryPoints: ["app/visual-explainer/film.ts"],
+    platform: "node",
+    bundle: true,
+    write: false,
+    format: "esm",
+  });
+  const { paint } = await import(
+    "data:text/javascript;base64," +
+      Buffer.from(bundle.outputFiles[0].contents).toString("base64")
+  );
+  const narration =
+    "Shared solar farms let apartment residents subscribe to clean electricity, receive credits on utility bills, and take part in the energy transition without owning a roof.";
+  for (const [format, [width, height]] of Object.entries({
+    "16:9": [1280, 720],
+    "1:1": [900, 900],
+    "9:16": [720, 1280],
+  })) {
+    const calls = [];
+    const context = {
+      font: "",
+      measureText: (text) => ({
+        width: text.length * (Number(/(\d+)px/.exec(context.font)?.[1]) || 16) * 0.53,
+      }),
+      fillText: (text, x, y) => calls.push({ text, x, y, font: context.font }),
+      fillRect() {},
+      beginPath() {},
+      moveTo() {},
+      lineTo() {},
+      stroke() {},
+      arc() {},
+      fill() {},
+      save() {},
+      restore() {},
+    };
+    const canvas = { getContext: () => context };
+    const draw = await paint(
+      canvas,
+      [{ caption: "Community Solar Access", narration, description: "", frame: "", time: 0, split: false, origin: "" }],
+      format,
+    );
+    draw(0, 0);
+    assert.equal(canvas.width, width);
+    assert.equal(canvas.height, height);
+    const bodyLines = calls.filter((call) => call.font.endsWith("px sans-serif") && !call.font.startsWith("bold"));
+    assert.ok(bodyLines.length >= 2, `${format} should wrap story text into multiple lines`);
+    assert.ok(bodyLines.every((call) => call.y < height - 20), `${format} story text should stay inside the frame`);
+    assert.ok(Number(/(\d+)px/.exec(bodyLines[0].font)?.[1]) >= 34, `${format} story text should use a readable font size`);
+  }
+});
+
 test("image router retries OpenAI after the free provider is rate-limited", async () => {
   const bundle = await build({
     entryPoints: ["lib/ai/image.ts"],

@@ -104,6 +104,38 @@ export const sizes = {
   "1:1": [900, 900],
   "9:16": [720, 1280],
 };
+function wrapText(
+  context: CanvasRenderingContext2D,
+  value: string,
+  maxWidth: number,
+  maxLines: number,
+) {
+  const words = value.trim().split(/\s+/).filter(Boolean);
+  if (!words.length || maxLines < 1) return [];
+  const lines: string[] = [];
+  let line = "";
+  let wordIndex = 0;
+  for (; wordIndex < words.length; wordIndex++) {
+    const candidate = line ? `${line} ${words[wordIndex]}` : words[wordIndex];
+    if (line && context.measureText(candidate).width > maxWidth) {
+      lines.push(line);
+      if (lines.length === maxLines) break;
+      line = words[wordIndex];
+    } else {
+      line = candidate;
+    }
+  }
+  if (wordIndex === words.length && line && lines.length < maxLines) lines.push(line);
+  if (wordIndex < words.length && lines.length) {
+    let last = lines[lines.length - 1];
+    const rest = words.slice(wordIndex).join(" ");
+    const suffix = rest ? " …" : "…";
+    while (last && context.measureText(last + suffix).width > maxWidth)
+      last = last.slice(0, last.lastIndexOf(" ") > 0 ? last.lastIndexOf(" ") : -1);
+    lines[lines.length - 1] = (last || "").trimEnd() + "…";
+  }
+  return lines;
+}
 export async function prepareSceneImage(file: File) {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type))
     throw Error("Choose a JPG, PNG or WebP image.");
@@ -145,6 +177,7 @@ export async function paint(
   canvas.height = h;
   const c = canvas.getContext("2d")!;
   const mint = "#77ebc2";
+  const margin = Math.max(40, Math.round(w * 0.055));
   return (i: number, t: number) => {
     const scene = scenes[i],
       img = images[i];
@@ -152,7 +185,7 @@ export async function paint(
     c.fillRect(0, 0, w, h);
     const panel = scene.split && img ? w * 0.52 : w;
     const top = h * 0.11,
-      bottom = h * 0.69;
+      bottom = h * 0.46;
     if (img) {
       const scale =
         Math.min(panel / img.width, (bottom - top) / img.height) *
@@ -192,7 +225,7 @@ export async function paint(
     if (!img || scene.split) {
       const left = img ? panel : 0,
         width = w - left,
-        y = h * 0.38;
+        y = h * 0.32;
       c.strokeStyle = "#335869";
       c.lineWidth = 3;
       for (let x = left + 20; x < w; x += 30)
@@ -224,35 +257,34 @@ export async function paint(
     }
     c.textAlign = "left";
     c.fillStyle = mint;
-    c.font = "bold 20px monospace";
+    c.font = `bold ${Math.max(16, Math.round(w * 0.016))}px monospace`;
     c.fillText(
       "FIELD NOTES    /    0" +
         (i + 1) +
         "     " +
         (img ? scene.time.toFixed(2) + " s" : "CONCEPT"),
-      40,
-      52,
+      margin,
+      h * 0.075,
     );
     c.fillStyle = "white";
-    c.font = "bold 36px sans-serif";
-    c.fillText(scene.caption, 40, h * 0.73, w - 80);
-    c.font = "18px sans-serif";
+    const headingSize = Math.max(38, Math.min(52, Math.round(w * 0.04)));
+    const headingLineHeight = Math.round(headingSize * 1.04);
+    c.font = `bold ${headingSize}px sans-serif`;
+    const headingLines = wrapText(c, scene.caption, w - margin * 2, 2);
+    const headingY = h * 0.5;
+    headingLines.forEach((line, lineIndex) => {
+      c.fillText(line, margin, headingY + headingLineHeight * lineIndex);
+    });
+    const bodySize = Math.max(34, Math.min(44, Math.round(w * 0.034)));
+    const bodyLineHeight = Math.round(bodySize * 1.2);
+    c.font = `${bodySize}px sans-serif`;
     c.fillStyle = "#c7dce4";
     const storyText = scene.narration?.trim() || scene.description?.trim() || scene.caption || "";
-    const narrationWords = storyText.split(/\s+/);
-    const narrationLines: string[] = [];
-    let narrationLine = "";
-    for (const word of narrationWords) {
-      const candidate = narrationLine ? `${narrationLine} ${word}` : word;
-      if (narrationLine && c.measureText(candidate).width > w - 80) {
-        narrationLines.push(narrationLine);
-        narrationLine = word;
-      } else narrationLine = candidate;
-    }
-    if (narrationLine) narrationLines.push(narrationLine);
-    const narrationY = h * 0.80;
+    const narrationY = headingY + headingLines.length * headingLineHeight + Math.round(bodySize * 0.3);
+    const maxNarrationLines = Math.max(1, Math.floor((h - margin - narrationY) / bodyLineHeight));
+    const narrationLines = wrapText(c, storyText, w - margin * 2, maxNarrationLines);
     narrationLines.forEach((line, lineIndex) => {
-      c.fillText(line, 40, narrationY + lineIndex * 22);
+      c.fillText(line, margin, narrationY + lineIndex * bodyLineHeight);
     });
     c.fillStyle = mint;
     c.fillRect(0, h - 7, (w * (i + t)) / scenes.length, 7);
