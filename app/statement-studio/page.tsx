@@ -108,9 +108,38 @@ export default function Studio() {
     [captionFor, setCaptionFor] = useState(""),
     [review, setReview] = useState({ text: "", subject: "" }),
     [error, E] = useState(""),
-    [preview, F] = useState(false);
+    [preview, F] = useState(false),
+    [captionLoading, setCaptionLoading] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const item = rows.find((r) => r.id === current);
+  useEffect(() => {
+    if (!item || !d.text.trim() || captionFor === d.text) return;
+    let active = true;
+    const text = d.text;
+    const timer = window.setTimeout(async () => {
+      setCaptionLoading(true);
+      try {
+        const result = await request({
+          action: "caption",
+          id: item.id,
+          style: "Professional commentary",
+          text,
+        });
+        if (active) {
+          P(result.caption);
+          setCaptionFor(text);
+        }
+      } catch (e) {
+        if (active) N(e instanceof Error ? e.message : "Caption generation failed");
+      } finally {
+        if (active) setCaptionLoading(false);
+      }
+    }, 450);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [item?.id, d.text, captionFor]);
   useEffect(() => {
     let active = true;
     request()
@@ -215,7 +244,7 @@ export default function Studio() {
           ? item.subject
           : undefined;
     const unchecked = !!issue || !subject || d.text !== plain(d.text);
-    const stale = !!caption && captionFor !== d.text;
+    const stale = captionFor !== d.text;
     const state = item.state,
       snapshot = {
         design: d,
@@ -285,11 +314,27 @@ export default function Studio() {
         </button>
         <h1>{preview ? "Final preview" : "Design your card"}</h1>
         <div className="work">
-          <section>
-            <canvas ref={canvas} aria-label={d.text} />
-            <p>{error || d.ratio + " px · " + d.name}</p>
+          <section className={preview ? "linkedin-preview" : ""}>
             {preview && (
-              <p style={{ whiteSpace: "pre-wrap" }}>{caption || d.text}</p>
+              <div className="linkedin-profile">
+                <div className="linkedin-avatar">in</div>
+                <div>
+                  <strong>LinkedIn member</strong>
+                  <small>Your profile · Just now · ◎</small>
+                </div>
+                <span className="linkedin-menu">•••</span>
+              </div>
+            )}
+            {preview && <p className="linkedin-caption">{caption || d.text}</p>}
+            <canvas ref={canvas} aria-label={d.text} />
+            {!preview && <p>{error || d.ratio + " px · " + d.name}</p>}
+            {preview && (
+              <>
+                <p className="linkedin-reactions">👍 ❤️ 👏 <span>Like · Comment · Repost</span></p>
+                <div className="linkedin-actions">
+                  <span>Like</span><span>Comment</span><span>Repost</span><span>Send</span>
+                </div>
+              </>
             )}
           </section>
           <fieldset disabled={busy}>
@@ -437,10 +482,11 @@ export default function Studio() {
                   />
                 </label>
                 <label>
-                  LinkedIn caption
+                  LinkedIn caption {captionLoading ? "· Generating…" : captionFor === d.text ? "· Ready" : "· Updating"}
                   <textarea
                     value={caption}
                     maxLength={3000}
+                    placeholder={captionLoading ? "Writing a LinkedIn-ready caption…" : "Your LinkedIn caption will appear here automatically."}
                     onChange={(e) => {
                       P(e.target.value);
                       setCaptionFor(d.text);
@@ -464,7 +510,6 @@ export default function Studio() {
                     disabled={unchecked}
                     onClick={() =>
                       run(async () => {
-                        setCaptionFor("");
                         const result = await request({
                           action: "caption",
                           id: item.id,
@@ -528,7 +573,7 @@ export default function Studio() {
                   Send text to PostCard
                 </button>
                 <button
-                  disabled={locked || !!error || unchecked || stale}
+                  disabled={locked || !!error || stale || captionLoading}
                   className="primary"
                   onClick={() => F(true)}
                 >

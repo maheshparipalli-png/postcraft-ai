@@ -127,10 +127,10 @@ async function handle(req: Request) {
     if (!item || typeof b.text !== "string")
       return fail("Select a statement first.");
     const text = plain(b.text);
-    const issue = standaloneIssue(text);
-    if (issue) return fail(issue);
     const source: Source = item.source;
     if (b.action === "check") {
+      const issue = standaloneIssue(text);
+      if (issue) return fail(issue);
       const [subject] = await reviewCards([{ text, source }], judge);
       if (!subject)
         return fail(
@@ -152,7 +152,11 @@ async function handle(req: Request) {
       caption.length > 3000 ||
       similar(caption, text) ||
       /\b(i|we|our|my|ours|us)\b|\d/i.test(caption) ||
-      !(await reviewCards([{ text, source, caption }], judge))[0]
+      !(await reviewCards(
+        [{ text, source, caption }],
+        judge,
+        { allowNonStandalone: true },
+      ))[0]
     )
       return fail(
         "Caption did not pass the source and relevance checks. Try another style or write your own.",
