@@ -71,10 +71,15 @@ test("LinkedIn preview requires a separate caption instead of repeating card tex
     new URL("../app/statement-studio/page.tsx", import.meta.url),
     "utf8",
   );
+  const css = readFileSync(
+    new URL("../app/statement-studio/studio.css", import.meta.url),
+    "utf8",
+  );
   assert.match(page, /commentary: caption\.trim\(\)/);
   assert.match(page, /Add a caption to accompany this statement card\./);
   assert.match(page, /!caption\.trim\(\)/);
   assert.doesNotMatch(page, /caption \|\| d\.text/);
+  assert.match(css, /linkedin-feed-caption-placeholder[\s\S]*?float: none/);
 });
 test("scores, attribution, repeats, overlap, malformed responses and tone", () => {
   const rows = [

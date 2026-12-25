@@ -213,6 +213,13 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.ss .linkedin-feed-caption-placeholder {
+  display: block;
+  float: none;
+  color: #777;
+  font-weight: 400;
+  text-align: left;
+}
 .ss .linkedin-feed-poster {
   width: 100%;
   overflow: hidden;
