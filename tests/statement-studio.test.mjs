@@ -250,6 +250,8 @@ test("Review diagnostics separate standalone clarity from evidence checks", asyn
       return JSON.stringify([
         { id: 0, subject: "customer reply", clear: true, insight: true },
       ]);
+    assert.match(prompt, /Recommendations, value judgments and explicitly qualified possibilities may pass as opinions/);
+    assert.match(prompt, /Reject invented experiences, metrics, changed units/);
     return JSON.stringify([
       { id: 0, grounded: true, relevant: false, originalAngle: true },
     ]);
