@@ -355,6 +355,9 @@ async function handle(req: Request) {
       attempt: number;
       schemaValid: number;
       standalonePassed: number;
+      groundedPassed: number;
+      relevantPassed: number;
+      originalAnglePassed: number;
       evidencePassed: number;
       accepted: number;
     }> = [];
@@ -414,6 +417,9 @@ async function handle(req: Request) {
           attempt: attempt + 1,
           schemaValid: possible.length,
           standalonePassed: review.standalonePassed,
+          groundedPassed: review.groundedPassed,
+          relevantPassed: review.relevantPassed,
+          originalAnglePassed: review.originalAnglePassed,
           evidencePassed: review.evidencePassed,
           accepted: items.length - acceptedBefore,
         });

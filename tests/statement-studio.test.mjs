@@ -257,6 +257,9 @@ test("Review diagnostics separate standalone clarity from evidence checks", asyn
   assert.deepEqual(result, {
     subjects: [""],
     standalonePassed: 1,
+    groundedPassed: 1,
+    relevantPassed: 0,
+    originalAnglePassed: 1,
     evidencePassed: 0,
   });
 });
