@@ -480,13 +480,18 @@ async function handle(req: Request) {
         });
       } catch (error) {
         if (
-          attempt ||
-          !(
-            error instanceof SyntaxError ||
-            (error instanceof Error && error.message === "Invalid output")
-          )
-        )
-          throw error;
+          error instanceof SyntaxError ||
+          (error instanceof Error && error.message === "Invalid output")
+        ) {
+          console.info("Statement Studio skipped malformed model response", {
+            action: b.action,
+            attempt: attempt + 1,
+          });
+          retryGuidance =
+            "The previous model response was not valid JSON. Return the complete requested JSON schema and keep each statement one sentence. ";
+          continue;
+        }
+        throw error;
       }
     }
     if (items.length < target) {

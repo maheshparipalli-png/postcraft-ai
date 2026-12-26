@@ -291,6 +291,45 @@ test("bounded repair handles malformed output and retains distinct partial resul
   }
 });
 
+test("a malformed later review response is skipped and the bounded retry can recover", async () => {
+  const candidates = [
+    "Leadership reviews need a clear owner for each decision.",
+    "Outcome measures need a definition that every team can apply.",
+    "Peer rankings need context before managers compare individual results.",
+  ].map((text) => ({
+    text,
+    index: 0,
+    safe: true,
+    topic: "Outcome tracking and peer ranking",
+    perspective: "Leadership",
+    insight: "Evaluation criteria",
+    scores: Array(7).fill(85),
+  }));
+  let evidenceReviews = 0;
+  const review = (prompt) => {
+    if (prompt.startsWith("Check evidence")) {
+      evidenceReviews++;
+      if (evidenceReviews === 1)
+        return JSON.stringify([
+          { id: 0, grounded: false, relevant: true, originalAngle: true },
+        ]);
+      if (evidenceReviews === 2) return "not valid json";
+    }
+    return reviewFixture(prompt);
+  };
+  const outputs = candidates.map((row) => JSON.stringify([row]));
+  const { call } = fixture(outputs, review);
+  const response = await call({
+    action: "topic",
+    topic: "Outcome tracking and peer ranking",
+    targetCount: 1,
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).count, 1);
+  assert.equal(evidenceReviews, 3);
+  assert.equal(outputs.length, 0);
+});
+
 test("topic generation makes one bounded third attempt to complete five reviewed cards", async () => {
   const rows = [
     "A clear brief helps teams choose which work matters most.",
