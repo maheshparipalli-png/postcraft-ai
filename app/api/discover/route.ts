@@ -10,6 +10,7 @@ import { isYouTubeUrl } from "@/lib/research/youtube-transcript";
 import { hasSufficientSourceEvidence } from "@/lib/ai/editorial-evidence";
 import { signDiscoverAssessment } from "@/lib/research/discover-proof";
 import { sourceEditorialExclusion } from "@/lib/ai/linkedin-suitability-output.mjs";
+import { decodeHtmlEntities } from "@/lib/text/decode-html";
 
 export const maxDuration = 300;
 
@@ -227,12 +228,12 @@ export async function POST(request: Request) {
     }
 
     const ideas = suitability.eligible.slice(0, 8).map(({ item, verifiedSource }, index) => ({
-      title: verifiedSource?.title || item.title,
-      description: verifiedSource?.summary || item.snippet,
-      whyItMatters: suitability.assessments.get(item.url)?.professionalRelevance || getWhyItStandsOut(item.title, item.snippet, item.interest),
+      title: decodeHtmlEntities(verifiedSource?.title || item.title),
+      description: decodeHtmlEntities(verifiedSource?.summary || item.snippet),
+      whyItMatters: decodeHtmlEntities(suitability.assessments.get(item.url)?.professionalRelevance || getWhyItStandsOut(item.title, item.snippet, item.interest)),
       sourceIndexes: [index],
       interest: item.interest,
-      source: item.source,
+      source: decodeHtmlEntities(item.source),
       url: item.url,
       imageUrl: item.imageUrl || null,
       publishedAt: item.publishedAt,
