@@ -107,6 +107,7 @@ export default function Studio() {
     [busy, B] = useState(false),
     [message, N] = useState(""),
     [ids, I] = useState<string[]>([]),
+    [missingStatements, setMissingStatements] = useState(0),
     [current, A] = useState(""),
     [d, S] = useState(design("")),
     [caption, P] = useState(""),
@@ -180,16 +181,36 @@ export default function Studio() {
   }
   function generate(body: object) {
     run(async () => {
-      const result = await request({ tone, category, ...body });
+      const action = (body as { action?: string }).action;
+      const requestedMissing = action === "topic" ? missingStatements : 0;
+      const result = await request({
+        tone,
+        category,
+        ...body,
+        ...(requestedMissing ? { targetCount: requestedMissing } : {}),
+      });
       const updated: Row[] = await request();
       setRows(updated);
       setAsOf(Date.now());
-      M(-1);
-      I(result.ids || []);
+      I(
+        action === "topic" && requestedMissing
+          ? [...ids, ...(result.ids || [])]
+          : result.ids || [],
+      );
       T(6);
       Q("");
       C("All categories");
       D("");
+      if (action === "topic" && result.partial && result.missing > 0) {
+        setMissingStatements(result.missing);
+        M(1);
+        N(
+          `${result.count} statements passed review. ${result.missing} more ${result.missing === 1 ? "statement is" : "statements are"} needed. Generate the remaining ${result.missing === 1 ? "statement" : "statements"} to complete this batch.`,
+        );
+        return;
+      }
+      setMissingStatements(0);
+      M(-1);
       if ((body as { action?: string }).action === "manual" && result.ids?.[0]) {
         const pasted = updated.find((row) => row.id === result.ids[0]);
         if (pasted) {
@@ -211,9 +232,11 @@ export default function Studio() {
         }
       }
       N(
-        result.count
-          ? result.count + " new statements"
-          : "No new matches. Try another source or a wider window.",
+        action === "topic" && requestedMissing && result.count
+          ? `Added the remaining ${result.count === 1 ? "statement" : "statements"}. Your batch is complete.`
+          : result.count
+            ? result.count + (result.count === 1 ? " new statement" : " new statements")
+            : "No new matches. Try another source or a wider window.",
       );
     });
   }
@@ -829,7 +852,9 @@ export default function Studio() {
                 ? "Refresh discoveries"
                 : mode === 3
                   ? "Use statement"
-                  : "Generate statements"}
+                  : mode === 1 && missingStatements > 0
+                    ? `Generate ${missingStatements} remaining ${missingStatements === 1 ? "statement" : "statements"}`
+                    : "Generate statements"}
             </button>
           </form>
         )}

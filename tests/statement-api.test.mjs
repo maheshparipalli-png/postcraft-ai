@@ -286,7 +286,7 @@ test("bounded repair handles malformed output and retains distinct partial resul
       prompt.includes("A recommendation by itself is not an insight"),
     ));
     assert.ok(prompts.some((prompt) =>
-      prompt.includes("Return eight complete, distinct candidates for index 0"),
+      prompt.includes("Return 8 complete, distinct candidates for index 0"),
     ));
   }
 });
@@ -346,6 +346,79 @@ test("topic generation has two additional bounded attempts for a five-card batch
   const response = await call({ action: "topic", topic: "Project management" });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).count, 5);
+  assert.equal(outputs.length, 0);
+});
+
+test("topic generation returns approved partial batches and refills only the missing count", async () => {
+  const makeRow = (text) => ({
+    text,
+    index: 0,
+    safe: true,
+    topic: "Project management",
+    perspective: "Manager",
+    insight: "A distinct project decision",
+    scores: Array(7).fill(90),
+  });
+  const accepted = [
+    "An agreed goal gives a manager a clearer coaching reference.",
+    "Peer averages can shift a review toward defending rank.",
+    "The employee can measure progress against goals selected before the review.",
+    "Managers can keep team averages as context, not the review target.",
+  ];
+  const missing = "A manager can ask which agreed goal needs support next.";
+  const refillText = "A coaching conversation can separate individual progress from a broader team pattern.";
+  const outputs = [
+    ...accepted.map((text) => JSON.stringify([makeRow(text)])),
+    JSON.stringify([makeRow(missing)]),
+    JSON.stringify([makeRow(refillText)]),
+  ];
+  const prompts = [];
+  const { call } = fixture(
+    outputs,
+    (prompt) => {
+      if (prompt.startsWith("Check evidence")) {
+        return JSON.stringify(
+          JSON.parse(prompt.split("Data: ").at(-1)).map(({ id, text }) => ({
+            id,
+            grounded: text !== missing,
+            relevant: true,
+            originalAngle: true,
+          })),
+        );
+      }
+      return reviewFixture(prompt);
+    },
+    (prompt) => prompts.push(prompt),
+  );
+
+  const first = await call({
+    action: "topic",
+    topic: "Managers should assess performance against agreed outcomes rather than peer rank",
+    body: "A manager compares a new hire's weekly output with the team average. The employee's agreed goals are available for reference.",
+  });
+  assert.equal(first.status, 200);
+  const partial = await first.json();
+  assert.equal(partial.count, 4);
+  assert.equal(partial.partial, true);
+  assert.equal(partial.missing, 1);
+  const stored = await (await call()).json();
+  assert.equal(partial.ids.length, 4);
+  assert.ok(partial.ids.every((id) => stored.some((row) => row.id === id)));
+
+  const refill = await call({
+    action: "topic",
+    topic: "Managers should assess performance against agreed outcomes rather than peer rank",
+    body: "A manager compares a new hire's weekly output with the team average. The employee's agreed goals are available for reference.",
+    targetCount: partial.missing,
+  });
+  assert.equal(refill.status, 200);
+  const completed = await refill.json();
+  assert.equal(completed.count, 1);
+  assert.equal(completed.partial, false);
+  assert.equal(completed.missing, 0);
+  assert.ok(prompts.some((prompt) =>
+    prompt.includes("Return a JSON array of 4 different interpretations for index 0"),
+  ));
   assert.equal(outputs.length, 0);
 });
 

@@ -67,6 +67,16 @@ test("paste action opens the existing card designer", () => {
   assert.match(page, /action: \["discover", "topic", "linkedin", "manual"\]/);
   assert.match(page, /S\(design\(plain\(pasted\.text\)\)\)/);
 });
+test("partial topic batches stay open and offer a refill for the missing statements", () => {
+  const page = readFileSync(
+    new URL("../app/statement-studio/page.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(page, /result\.partial && result\.missing > 0/);
+  assert.match(page, /targetCount: requestedMissing/);
+  assert.match(page, /Generate \$\{missingStatements\} remaining/);
+  assert.match(page, /Your batch is complete/);
+});
 test("LinkedIn preview requires a separate caption instead of repeating card text", () => {
   const page = readFileSync(
     new URL("../app/statement-studio/page.tsx", import.meta.url),
