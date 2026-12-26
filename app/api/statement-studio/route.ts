@@ -366,7 +366,8 @@ async function handle(req: Request) {
       accepted: number;
     }> = [];
     const original = b.action === "revise" ? b.original : undefined;
-    for (let attempt = 0; attempt < 2 && items.length < target; attempt++) {
+    const maxAttempts = b.action === "topic" ? 3 : 2;
+    for (let attempt = 0; attempt < maxAttempts && items.length < target; attempt++) {
       if (attempt && Date.now() - startedAt > 125000) break;
       const remaining = discover
         ? sources.filter((s) => !items.some((row) => row.source === s))
