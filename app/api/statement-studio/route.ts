@@ -369,7 +369,13 @@ async function handle(req: Request) {
         : sources;
       const instruction = attempt
         ? prompt.slice(0, prompt.indexOf("Data: ")) +
-          "Fix any malformed fields. Avoid these previous options. Data: " +
+          "Fix any malformed fields. " +
+          (discover
+            ? "Return one complete candidate for every remaining source. "
+            : shorten
+              ? "Return one complete shorter candidate for index 0. "
+              : "Return eight complete, distinct candidates for index 0. Do not return fewer because earlier options are excluded. ") +
+          "Avoid these previous options. Data: " +
           JSON.stringify({
             sources: remaining,
             avoid: [...rejected, ...items.map((row) => row.text)],

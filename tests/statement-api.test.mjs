@@ -273,6 +273,9 @@ test("bounded repair handles malformed output and retains distinct partial resul
     assert.ok(prompts.some((prompt) =>
       prompt.includes("Do not generalize one example into a universal claim"),
     ));
+    assert.ok(prompts.some((prompt) =>
+      prompt.includes("Return eight complete, distinct candidates for index 0"),
+    ));
   }
 });
 
