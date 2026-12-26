@@ -280,6 +280,12 @@ test("bounded repair handles malformed output and retains distinct partial resul
       prompt.includes("For an opinion topic, express a recommendation or interpretation as a viewpoint"),
     ));
     assert.ok(prompts.some((prompt) =>
+      prompt.includes("connect a concrete subject to a specific choice or trade-off and explain why that tension matters"),
+    ));
+    assert.ok(prompts.some((prompt) =>
+      prompt.includes("A recommendation by itself is not an insight"),
+    ));
+    assert.ok(prompts.some((prompt) =>
       prompt.includes("Return eight complete, distinct candidates for index 0"),
     ));
   }
