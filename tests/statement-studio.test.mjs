@@ -118,6 +118,15 @@ test("scores, attribution, repeats, overlap, malformed responses and tone", () =
   }
   assert.equal(run([]).length, 0);
   assert.equal(run([{ ...rows[0], safe: false }]).length, 0);
+  assert.equal(
+    run([
+      {
+        ...rows[0],
+        text: "Outcome tracking clarifies goals. Peer ranking can weaken collaboration.",
+      },
+    ]).length,
+    0,
+  );
   assert.throws(() => run(null));
   assert.ok(similar(rows[1].text, rows[1].text + " Indeed."));
 });
@@ -197,6 +206,7 @@ for (const [i, [name]] of templates.entries())
 import {
   plain,
   standaloneIssue,
+  generatedStatementIssue,
   reviewCards,
   reviewCardsWithDiagnostics,
 } from "../app/statement-studio/core.ts";
@@ -218,6 +228,26 @@ test("Audit regressions and plain typography", () => {
   assert.equal(
     plain("**Customer service** means solving problems."),
     "Customer service means solving problems.",
+  );
+});
+test("generated statement wording rejects multi-sentence and overlong cards", () => {
+  assert.match(
+    generatedStatementIssue(
+      "Outcome tracking clarifies goals. Peer ranking can weaken collaboration.",
+    ),
+    /one sentence/,
+  );
+  assert.match(
+    generatedStatementIssue(
+      "A team that measures every task against a peer ranking can overlook whether customers received a useful and complete resolution, especially when managers reward visible speed instead of verifying the actual outcome for each customer.",
+    ),
+    /24 words or fewer/,
+  );
+  assert.equal(
+    generatedStatementIssue(
+      "A customer support team that rewards reply speed can overlook whether each case is actually resolved.",
+    ),
+    "",
   );
 });
 test("Blind reader sees only the isolated wording, and must cite an actual subject", async () => {
@@ -264,7 +294,8 @@ test("Review diagnostics separate standalone clarity from evidence checks", asyn
       return JSON.stringify([
         { id: 0, subject: "customer reply", clear: true, insight: true },
       ]);
-    assert.match(prompt, /Recommendations, value judgments and explicitly qualified possibilities may pass as opinions/);
+    assert.match(prompt, /Recommendations and value judgments may pass as opinions/);
+    assert.match(prompt, /Words such as may, can, likely, or often do not make an unsupported effect grounded/);
     assert.match(prompt, /Reject invented experiences, metrics, changed units/);
     assert.match(prompt, /adds a distinct implication or trade-off beyond the topic's stated point/);
     assert.match(prompt, /may keep the same subject if it adds a different, context-supported implication/);
