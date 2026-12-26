@@ -212,6 +212,10 @@ export async function reviewCardsWithDiagnostics(rows: ReviewInput[], ask: Ask) 
   if (!rows.length)
     return {
       subjects: [] as string[],
+      clarityPassed: 0,
+      insightPassed: 0,
+      subjectPassed: 0,
+      wordingPassed: 0,
       standalonePassed: 0,
       groundedPassed: 0,
       relevantPassed: 0,
@@ -235,6 +239,17 @@ export async function reviewCardsWithDiagnostics(rows: ReviewInput[], ask: Ask) 
       ? v.subject.trim()
       : "";
   });
+  const clarityPassed = blind.filter((v) => v?.clear === true).length;
+  const insightPassed = blind.filter((v) => v?.insight === true).length;
+  const subjectPassed = rows.filter(({ text }, id) => {
+    const matches = blind.filter((x) => x?.id === id),
+      v = matches[0];
+    return matches.length === 1 &&
+      typeof v.subject === "string" &&
+      key(v.subject).length >= 3 &&
+      (" " + key(text) + " ").includes(" " + key(v.subject) + " ");
+  }).length;
+  const wordingPassed = rows.filter(({ text }) => !standaloneIssue(text)).length;
   const checks = rows.flatMap(({ source, text, original, caption }, id) =>
     subjects[id]
       ? [
@@ -252,6 +267,10 @@ export async function reviewCardsWithDiagnostics(rows: ReviewInput[], ask: Ask) 
   if (!checks.length)
     return {
       subjects,
+      clarityPassed,
+      insightPassed,
+      subjectPassed,
+      wordingPassed,
       standalonePassed: subjects.filter(Boolean).length,
       groundedPassed: 0,
       relevantPassed: 0,
@@ -274,6 +293,10 @@ export async function reviewCardsWithDiagnostics(rows: ReviewInput[], ask: Ask) 
   });
   return {
     subjects: reviewed,
+    clarityPassed,
+    insightPassed,
+    subjectPassed,
+    wordingPassed,
     standalonePassed: subjects.filter(Boolean).length,
     groundedPassed: grounding.filter((v) => v?.grounded === true).length,
     relevantPassed: grounding.filter((v) => v?.relevant === true).length,

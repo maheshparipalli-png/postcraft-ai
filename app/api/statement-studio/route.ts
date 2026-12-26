@@ -354,6 +354,10 @@ async function handle(req: Request) {
     const attemptStats: Array<{
       attempt: number;
       schemaValid: number;
+      clarityPassed: number;
+      insightPassed: number;
+      subjectPassed: number;
+      wordingPassed: number;
       standalonePassed: number;
       groundedPassed: number;
       relevantPassed: number;
@@ -422,6 +426,10 @@ async function handle(req: Request) {
         attemptStats.push({
           attempt: attempt + 1,
           schemaValid: possible.length,
+          clarityPassed: review.clarityPassed,
+          insightPassed: review.insightPassed,
+          subjectPassed: review.subjectPassed,
+          wordingPassed: review.wordingPassed,
           standalonePassed: review.standalonePassed,
           groundedPassed: review.groundedPassed,
           relevantPassed: review.relevantPassed,
