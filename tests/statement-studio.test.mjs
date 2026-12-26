@@ -40,6 +40,7 @@ test("pasted wording receives only a blind standalone check", async () => {
     "Clear plans reduce confusion.",
     async (prompt) => {
       assert.match(prompt, /^Read this user-provided statement/);
+      assert.match(prompt, /Accept concrete statements about a subject and a practical consequence/);
       assert.deepEqual(JSON.parse(prompt.split("Data: ").at(-1)), [
         { id: 0, text: "Clear plans reduce confusion." },
       ]);
