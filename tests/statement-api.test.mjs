@@ -30,7 +30,7 @@ function reviewFixture(prompt) {
     })),
   );
 }
-function fixture(outputs = [], review = reviewFixture) {
+function fixture(outputs = [], review = reviewFixture, observePrompt = () => {}) {
   const user = { id: "a", allowed: true, authenticated: true },
     work = [],
     library = [
@@ -136,6 +136,7 @@ function fixture(outputs = [], review = reviewFixture) {
     }),
     createOpenAICompatibleProvider: () => ({
       generateText(prompt) {
+        observePrompt(prompt);
         const result = review(prompt);
         if (result) return result;
         if (outputs.length) return outputs.shift();
@@ -520,6 +521,27 @@ test("all caption styles review the caption independently without regrading the 
     assert.equal(response.status, 200, style);
     assert.deepEqual(await response.json(), { caption });
   }
+});
+
+test("detailed captions ask for useful depth while staying grounded", async () => {
+  const prompts = [];
+  const { call } = fixture(
+    [JSON.stringify({ caption: "Separate urgent requests from cases that need investigation. Compare where each kind gets stuck before changing triage. Which cases need a clearer owner?" })],
+    reviewFixture,
+    (prompt) => prompts.push(prompt),
+  );
+  const response = await call({
+    action: "caption",
+    id: "private",
+    style: "Detailed",
+    text: "A customer support queue measures how many people are still waiting.",
+  });
+  assert.equal(response.status, 200);
+  assert.match(prompts[0], /2 to 3 concise sentences/);
+  assert.match(prompts[0], /Use only facts from the card and supplied evidence/);
+  assert.deepEqual(await response.json(), {
+    caption: "Separate urgent requests from cases that need investigation. Compare where each kind gets stuck before changing triage. Which cases need a clearer owner?",
+  });
 });
 
 test("caption review rejects unsupported new claims across both attempts", async () => {

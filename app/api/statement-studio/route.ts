@@ -25,7 +25,7 @@ import {
 export const maxDuration = 300;
 const json = Response.json.bind(Response);
 const fail = (error: string, status = 400) => json({ error }, { status });
-async function generate(prompt: string, temperature = 0.75) {
+async function generate(prompt: string, temperature = 0.35) {
   const c = await getRuntimeAIConfig();
   if (c?.provider !== "freellmapi" || !c.apiKey || !c.baseUrl)
     throw Error("FreeLLMAPI required");
@@ -213,7 +213,12 @@ async function handle(req: Request) {
     const context = JSON.stringify({ text, source, audience: item.audience });
     const approaches = style === "Practical takeaway"
       ? ["Open with one specific action a reader can try. Explain when to use it.", "Start with a concrete instruction for a hypothetical situation related to the card."]
-      : [
+      : style === "Detailed"
+        ? [
+            "Write 2 to 3 concise sentences. Add a practical framing, then end with one relevant question. Develop the card without repeating it. Use only facts from the card and supplied evidence; frame implications as suggestions, never outcomes.",
+            "Write 2 to 3 concise sentences with a specific way to apply the point and a question to consider. Do not restate the card or invent case details, claims, metrics, results, or experience. Keep every factual assertion supported by the provided context.",
+          ]
+        : [
       "Add one concrete question or practical suggestion tied to the tradeoff in the card.",
       "Use a source-specific hypothetical or an open question. Do not make any factual assertions.",
     ];
