@@ -295,7 +295,8 @@ test("Review diagnostics separate standalone clarity from evidence checks", asyn
         { id: 0, subject: "customer reply", clear: true, insight: true },
       ]);
     assert.match(prompt, /Recommendations and value judgments may pass as opinions/);
-    assert.match(prompt, /Words such as may, can, likely, or often do not make an unsupported effect grounded/);
+    assert.match(prompt, /Clearly qualified possibilities and interpretations may pass as opinions/);
+    assert.match(prompt, /A hedge word alone does not make an unsupported factual result grounded/);
     assert.match(prompt, /Reject invented experiences, metrics, changed units/);
     assert.match(prompt, /adds a distinct implication or trade-off beyond the topic's stated point/);
     assert.match(prompt, /may keep the same subject if it adds a different, context-supported implication/);
