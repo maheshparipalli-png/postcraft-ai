@@ -264,11 +264,15 @@ test("bounded repair handles malformed output and retains distinct partial resul
     ["broken", JSON.stringify(rows)],
     [JSON.stringify(rows.slice(0, 2)), JSON.stringify(rows.slice(2))],
   ]) {
-    const { call } = fixture(outputs);
+    const prompts = [];
+    const { call } = fixture(outputs, reviewFixture, (prompt) => prompts.push(prompt));
     const res = await call({ action: "topic", topic: "Project management" });
     assert.equal(res.status, 200);
     assert.equal((await res.json()).count, 5);
     assert.equal(outputs.length, 0);
+    assert.ok(prompts.some((prompt) =>
+      prompt.includes("Do not generalize one example into a universal claim"),
+    ));
   }
 });
 
