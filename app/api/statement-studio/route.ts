@@ -371,6 +371,7 @@ async function handle(req: Request) {
       wordingPassed: number;
       standalonePassed: number;
       groundedPassed: number;
+      opinionPassed: number;
       relevantPassed: number;
       originalAnglePassed: number;
       evidencePassed: number;
@@ -473,6 +474,7 @@ async function handle(req: Request) {
           wordingPassed: review.wordingPassed,
           standalonePassed: review.standalonePassed,
           groundedPassed: review.groundedPassed,
+          opinionPassed: review.opinionPassed,
           relevantPassed: review.relevantPassed,
           originalAnglePassed: review.originalAnglePassed,
           evidencePassed: review.evidencePassed,

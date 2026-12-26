@@ -294,9 +294,9 @@ test("Review diagnostics separate standalone clarity from evidence checks", asyn
       return JSON.stringify([
         { id: 0, subject: "customer reply", clear: true, insight: true },
       ]);
-    assert.match(prompt, /Recommendations and value judgments may pass as opinions/);
-    assert.match(prompt, /Clearly qualified possibilities and interpretations may pass as opinions/);
-    assert.match(prompt, /A hedge word alone does not make an unsupported factual result grounded/);
+    assert.match(prompt, /\{id,grounded,opinion,relevant,originalAngle\}/);
+    assert.match(prompt, /Do not use opinion=true to excuse an unsupported factual premise/);
+    assert.match(prompt, /A hedge word alone does not make an unsupported factual result an opinion/);
     assert.match(prompt, /Reject invented experiences, metrics, changed units/);
     assert.match(prompt, /adds a distinct implication or trade-off beyond the topic's stated point/);
     assert.match(prompt, /may keep the same subject if it adds a different, context-supported implication/);
@@ -312,8 +312,29 @@ test("Review diagnostics separate standalone clarity from evidence checks", asyn
     wordingPassed: 1,
     standalonePassed: 1,
     groundedPassed: 1,
+    opinionPassed: 0,
     relevantPassed: 0,
     originalAnglePassed: 1,
     evidencePassed: 0,
   });
+});
+
+test("Evidence review accepts a qualified opinion without accepting it as grounded fact", async () => {
+  const row = {
+    text: "Outcome reviews may encourage more useful leadership conversations.",
+    source: { ...src, title: "Outcome tracking versus peer ranking in leadership reviews" },
+  };
+  const result = await reviewCardsWithDiagnostics([row], async (prompt) => {
+    if (prompt.startsWith("Read each"))
+      return JSON.stringify([
+        { id: 0, subject: "Outcome reviews", clear: true, insight: true },
+      ]);
+    return JSON.stringify([
+      { id: 0, grounded: false, opinion: true, relevant: true, originalAngle: true },
+    ]);
+  });
+  assert.deepEqual(result.subjects, ["Outcome reviews"]);
+  assert.equal(result.groundedPassed, 0);
+  assert.equal(result.opinionPassed, 1);
+  assert.equal(result.evidencePassed, 1);
 });
