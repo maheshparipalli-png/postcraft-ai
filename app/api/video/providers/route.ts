@@ -35,7 +35,7 @@ export async function GET() {
     if (!config || config.provider !== "freellmapi" || !config.baseUrl || !config.apiKey) {
       return NextResponse.json({
         status: "not_configured",
-        message: "PostCraft is not configured with authenticated FreeLLMAPI access.",
+        message: "Video availability is temporarily unavailable. Your project draft is still available.",
         models: [],
       }, { headers: { "Cache-Control": "no-store" } });
     }
@@ -51,7 +51,7 @@ export async function GET() {
     } catch {
       return NextResponse.json({
         status: "unreachable",
-        message: "FreeLLMAPI could not be reached. No inference request was made.",
+        message: "Video availability could not be checked right now. Please try again later.",
         models: [],
       }, { headers: { "Cache-Control": "no-store" } });
     }
@@ -60,9 +60,7 @@ export async function GET() {
       const status = response.status === 401 || response.status === 403 ? "authentication_failed" : "unavailable";
       return NextResponse.json({
         status,
-        message: status === "authentication_failed"
-          ? "FreeLLMAPI rejected the configured credential. No inference request was made."
-          : `FreeLLMAPI returned HTTP ${response.status}. No inference request was made.`,
+        message: "Video availability could not be checked right now. Please try again later.",
         models: [],
       }, { headers: { "Cache-Control": "no-store" } });
     }
@@ -83,12 +81,11 @@ export async function GET() {
     return NextResponse.json({
       status: "catalog_checked",
       message: models.length
-        ? "Authenticated catalog check passed. Catalog presence does not verify inference availability or zero cost; generation remains disabled."
-        : "Authenticated catalog check passed, but no video models are enabled. No inference request was made.",
+        ? "Availability check complete. A listed model may still have limited availability."
+        : "No video models are currently available. Please try again later.",
       models,
     }, { headers: { "Cache-Control": "no-store" } });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Provider check failed.";
-    return NextResponse.json({ status: "error", message, models: [] }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return NextResponse.json({ status: "error", message: "Video availability could not be checked right now. Please try again later.", models: [] }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 }

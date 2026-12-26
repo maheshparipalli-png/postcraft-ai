@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
     const bytes = Buffer.from(await blob.arrayBuffer());
     if (bytes.length !== asset.size_bytes || bytes.length < 1024 || bytes.subarray(4, 8).toString("ascii") !== "ftyp") throw new Error("The stored file is not a valid MP4.");
     const { data: row, error: rowError } = await supabase.from("video_publications").insert({ user_id: user.id, project_id: projectId, asset_id: assetId, caption, status: "uploading" }).select("id").single();
-    if (rowError || !row) throw new Error("Could not create LinkedIn upload history. Apply the Video Studio database migration first.");
+    if (rowError || !row) throw new Error("The video upload could not start right now. Your project and caption are still saved.");
     publicationId = row.id;
 
     const initialized = await fetch("https://api.linkedin.com/rest/videos?action=initializeUpload", {
@@ -92,8 +92,8 @@ export async function POST(request: NextRequest) {
     if (!finalized.ok) throw new Error(`LinkedIn could not finalize the video upload (HTTP ${finalized.status}).`);
     await supabase.from("video_publications").update({ status: "uploaded", linkedin_video_urn: videoUrn, uploaded_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", publicationId).eq("user_id", user.id);
     return NextResponse.json({ publicationId, videoUrn, status: "uploaded", message: "Video uploaded to LinkedIn and saved in PostCraft history. It has not been published." }, { status: 201, headers: { "Cache-Control": "no-store" } });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "LinkedIn video upload failed.";
+  } catch {
+    const message = "The video upload could not be completed right now. Your project and caption are still saved.";
     if (publicationId) await supabase.from("video_publications").update({ status: "failed", linkedin_video_urn: videoUrn, error_message: message.slice(0, 1000), updated_at: new Date().toISOString() }).eq("id", publicationId).eq("user_id", user.id);
     return fail(message, 502);
   }

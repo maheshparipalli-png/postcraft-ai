@@ -3,6 +3,7 @@ import { discoverYouTubeVideos } from "@/lib/research/youtube-discovery";
 import { publicFetch } from "@/lib/research/public-fetch";
 import { decodeHtmlEntities } from "@/lib/text/decode-html";
 import { isRegionalContent } from "@/lib/research/regional-content";
+import { filterProfessionalProviderItems } from "@/lib/research/provider-quality";
 import type { ContentInterest } from "@/lib/content-interests";
 
 export const dynamic = "force-dynamic";
@@ -38,11 +39,11 @@ async function mastodonItems(hashtag: string) {
       const snippet = xmlText(tag(body, "description") || tag(body, "summary") || tag(body, "content"));
       const title = xmlText(tag(body, "title")) || snippet.slice(0, 150);
       const atomLink = kind.toLowerCase() === "entry" ? body.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*\/?\s*>/i)?.[1] : "";
-      const url = atomLink || xmlText(tag(body, "link")) || xmlText(tag(body, "guid"));
+      const url = decodeHtmlEntities(atomLink || xmlText(tag(body, "link")) || xmlText(tag(body, "guid"))).trim();
       const dateText = tag(body, "pubDate") || tag(body, "published") || tag(body, "updated");
       const date = dateText && !Number.isNaN(Date.parse(xmlText(dateText))) ? new Date(xmlText(dateText)).toISOString() : "";
       if (!title || !/^https:\/\//i.test(url)) return [];
-      return [{ title, source, url, publishedAt: date, snippet: snippet.slice(0, 420), category: hashtag, provider: "Mastodon" as const }];
+      return [{ title, source, url, publishedAt: date, snippet: snippet.slice(0, 420), category: hashtag[0].toUpperCase() + hashtag.slice(1), provider: "Mastodon" as const }];
     }).slice(0, 12);
   } catch (error) {
     console.warn("Mastodon public hashtag feed unavailable:", hashtag, error instanceof Error ? error.message : String(error));
@@ -62,12 +63,8 @@ export async function GET() {
   const mastodon = mastodonResults.flatMap((result) => result.status === "fulfilled" ? result.value : []);
   const regionalExcluded = [...youtube, ...mastodon].filter((item) => isRegionalContent(`${item.title} ${item.snippet}`)).length;
   const professionalItems = [...youtube, ...mastodon].filter((item) => !isRegionalContent(`${item.title} ${item.snippet}`));
-  const seen = new Set<string>();
-  const items = professionalItems.filter((item) => {
-    if (seen.has(item.url)) return false;
-    seen.add(item.url);
-    return true;
-  }).sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
+  const items = filterProfessionalProviderItems(professionalItems)
+    .sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
   return NextResponse.json({ items, fetchedAt: new Date().toISOString(), providers: {
     youtube: { available: items.some((item) => item.provider === "YouTube"), count: items.filter((item) => item.provider === "YouTube").length, note: items.some((item) => item.provider === "YouTube") ? "Public YouTube search results; no API key required." : "No parseable professional English results were found in public YouTube search." },
     mastodon: { available: items.some((item) => item.provider === "Mastodon"), count: items.filter((item) => item.provider === "Mastodon").length, note: items.some((item) => item.provider === "Mastodon") ? "Public hashtag RSS feeds from mastodon.social." : "No usable professional English posts were parsed from public hashtag feeds." },

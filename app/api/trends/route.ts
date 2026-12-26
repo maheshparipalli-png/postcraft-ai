@@ -53,8 +53,8 @@ function categoryFor(text: string): FeedCategory {
     ["Games", /\b(game|gaming|gamer|playstation|xbox|nintendo|esports|video game|steam)\b/],
     ["Health", /\b(health|hospital|doctor|disease|medicine|medical|vaccine|treatment|patient|fitness|wellness|mental health)\b/],
     ["Jobs and education", /\b(job|jobs|career|employment|education|school|college|university|exam|student|teacher|recruitment|admission)\b/],
-    ["Law and government", /\b(court|supreme court|high court|law|legal|government|minister|ministry|policy|bill|parliament|police|election commission|regulation)\b/],
     ["Politics", /\b(politic|election|vote|voting|party|campaign|prime minister|president|chief minister|mla|mp|parliament|opposition)\b/],
+    ["Law and government", /\b(court|supreme court|high court|law|legal|government|minister|ministry|policy|bill|parliament|police|election commission|regulation)\b/],
     ["Hobbies and leisure", /\b(hobby|hobbies|travel|tourism|holiday|vacation|festival|craft|photography|garden|gardening|leisure|event)\b/],
   ];
   return rules.find(([, pattern]) => pattern.test(value))?.[0] ?? "Other";

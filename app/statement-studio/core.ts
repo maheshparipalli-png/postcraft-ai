@@ -105,7 +105,7 @@ export function validate(
       text.length > 190 ||
       !!standaloneIssue(text) ||
       !key(text) ||
-      /believe in yourself|never give up|agree\?|success is a journey|\d+%|[“”"]|—\s*[A-Z]|click here|you won't believe/i.test(
+      /believe in yourself|never give up|agree\?|success is a journey|\d+%|[“”"]|click here|you won't believe/i.test(
         text,
       )
     )
@@ -160,9 +160,17 @@ export function inspiration(url: string, body: string) {
   };
 }
 
-// CommonMark emphasis has no meaning on a canvas. Preserve ordinary punctuation.
-export function plain(text: string) {
+// Keep paragraph breaks in captions and leave ordinary hyphens intact.
+export function withoutEmDashes(text: string) {
   return text
+    .replace(/^[ \t]*—+[ \t]*/gm, "")
+    .replace(/[ \t]*—+[ \t]*(?=[.,;:!?]|$)/gm, "")
+    .replace(/[ \t]*—+[ \t]*/g, ", ");
+}
+
+// CommonMark emphasis has no meaning on a canvas.
+export function plain(text: string) {
+  return withoutEmDashes(text)
     .trim()
     .replace(/(\*\*|__)([\s\S]+?)\1/g, "$2")
     .replace(/\s+/g, " ")

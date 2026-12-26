@@ -48,32 +48,45 @@ export default function TrendsPage() {
   const [feed, setFeed] = useState<FeedResponse | null>(null);
   const [providerFeed, setProviderFeed] = useState<ProviderResponse | null>(null);
   const [providerError, setProviderError] = useState("");
+  const [providerLoading, setProviderLoading] = useState(true);
   const [category, setCategory] = useState<Category | "All categories">("All categories");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [providerFilter, setProviderFilter] = useState<"All providers" | "YouTube" | "Mastodon">("All providers");
+  const [showAllProviderItems, setShowAllProviderItems] = useState(false);
 
   const load = useCallback(async (refresh = false) => {
     setError("");
-    refresh ? setRefreshing(true) : setLoading(true);
+    setProviderLoading(true);
+    if (refresh) setRefreshing(true);
+    else setLoading(true);
     try {
       const response = await fetch(`/api/trends${refresh ? `?refresh=${Date.now()}` : ""}`, { cache: "no-store" });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Could not load trends.");
       setFeed(data as FeedResponse);
-      const providersResponse = await fetch(`/api/trends/providers${refresh ? `?refresh=${Date.now()}` : ""}`, { cache: "no-store" });
-      const providersData = await providersResponse.json().catch(() => ({}));
-      if (providersResponse.ok) {
-        setProviderFeed(providersData as ProviderResponse);
-        setProviderError("");
-      } else {
+      setLoading(false);
+      try {
+        const providersResponse = await fetch(`/api/trends/providers${refresh ? `?refresh=${Date.now()}` : ""}`, { cache: "no-store" });
+        const providersData = await providersResponse.json().catch(() => ({}));
+        if (providersResponse.ok) {
+          setProviderFeed(providersData as ProviderResponse);
+          setProviderError("");
+        } else {
+          setProviderFeed(null);
+          setProviderError(providersData.error || `Provider request failed (${providersResponse.status}).`);
+        }
+      } catch (cause) {
         setProviderFeed(null);
-        setProviderError(providersData.error || `Provider request failed (${providersResponse.status}).`);
+        setProviderError(cause instanceof Error ? cause.message : "Could not load public provider results.");
+      } finally {
+        setProviderLoading(false);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load trends.");
+      setProviderLoading(false);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -96,6 +109,7 @@ export default function TrendsPage() {
       item.category.toLowerCase() === category.toLowerCase()) &&
     (!search.trim() || `${item.title} ${item.snippet} ${item.category}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())),
   ), [providerFeed, providerFilter, category, search]);
+  const shownProviderItems = showAllProviderItems ? providerItems : providerItems.slice(0, 12);
 
   function startPostCard(title: string, source: string, url: string, summary: string) {
     router.push(sendToPostCard({
@@ -156,7 +170,7 @@ export default function TrendsPage() {
       <section aria-label="Google Trends results" className="mt-7 grid gap-5 md:grid-cols-2">
         {visible.map((trend) => (
           <article key={trend.title} className="overflow-hidden rounded-3xl border border-neutral-200 bg-white shadow-sm">
-            {trend.picture && <div className="h-44 bg-neutral-100"><img src={trend.picture} alt={trend.pictureSource ? `Image via ${trend.pictureSource}` : ""} className="h-full w-full object-cover" loading="lazy" /></div>}
+            {trend.news.find(item => item.picture)?.picture && <div className="h-44 bg-neutral-100"><img src={trend.news.find(item => item.picture)!.picture} alt={`Image accompanying ${trend.news.find(item => item.picture)!.title}`} className="h-full w-full object-cover" loading="lazy" /></div>}
             <div className="p-5 sm:p-6">
               <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500"><span className="rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800">{trend.category}</span><span>{relativeTime(trend.startedAt)}</span><span>·</span><span>{trend.traffic} approximate searches</span></div>
               <h2 className="mt-4 font-serif text-2xl leading-tight text-neutral-950">{trend.title}</h2>
@@ -176,9 +190,11 @@ export default function TrendsPage() {
         </div>
         <div className="mt-4 flex flex-wrap gap-2">{Object.entries(providerFeed?.providers ?? {}).map(([name, status]) => <span key={name} title={status.note} className="rounded-full border border-neutral-200 bg-white px-3 py-1.5 text-xs text-neutral-600">{name === "youtube" ? "YouTube public search" : "Mastodon public hashtags"}: {status.count} items</span>)}</div>
         {providerError && <p role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Could not load YouTube and Mastodon results: {providerError}</p>}
-        {!loading && !providerError && providerItems.length === 0 && <p className="mt-5 rounded-2xl border border-dashed border-neutral-300 p-7 text-sm text-neutral-600">No matching professional items are available right now. Public sources can return no fresh posts during a refresh.</p>}
+        {providerLoading && <p role="status" className="mt-5 text-sm text-neutral-500">Loading public conversations…</p>}
+        {!providerLoading && !providerError && providerItems.length === 0 && <p className="mt-5 rounded-2xl border border-dashed border-neutral-300 p-7 text-sm text-neutral-600">No matching professional items are available right now. Public sources can return no fresh posts during a refresh.</p>}
         {!loading && providerFeed && providerItems.length === 0 && <div className="mt-3 space-y-1 text-xs text-neutral-500">{Object.entries(providerFeed.providers).filter(([, status]) => !status.count).map(([name, status]) => <p key={name}>{name === "youtube" ? "YouTube" : "Mastodon"}: {status.note}</p>)}</div>}
-        <div className="mt-5 grid gap-4 md:grid-cols-2">{providerItems.map((item) => <article key={item.url} className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap gap-2 text-xs text-neutral-500"><span className="rounded-full bg-sky-50 px-2.5 py-1 font-semibold text-sky-800">{item.provider}</span><span className="rounded-full bg-neutral-100 px-2.5 py-1">{item.category}</span><span>{relativeTime(item.publishedAt || null)}</span></div><h3 className="mt-3 font-serif text-xl leading-snug text-neutral-950">{item.title}</h3><p className="mt-2 line-clamp-3 text-sm leading-6 text-neutral-600">{item.snippet}</p><p className="mt-3 text-xs text-neutral-500">{item.source}</p><FormatRecommendation title={item.title} source={item.source} summary={item.snippet} compact /><div className="mt-3 flex flex-wrap gap-2"><a href={item.url} target="_blank" rel="noreferrer" className="rounded-full border border-neutral-300 px-3.5 py-2 text-xs font-semibold text-neutral-800 underline underline-offset-4">Open original ↗</a><button type="button" onClick={() => startPostCard(item.title, item.source, item.url, item.snippet)} className="rounded-full border border-neutral-300 px-3.5 py-2 text-xs font-semibold text-neutral-800">Send to PostCard</button><button type="button" onClick={() => startCarousel(item.title, item.source, item.url, item.snippet)} className="rounded-full border border-neutral-300 px-3.5 py-2 text-xs font-semibold text-neutral-800">Create carousel</button><button type="button" onClick={() => startVisualExplainer(item.title, item.source, item.url, item.snippet)} className="rounded-full bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-white">Visual Explainer</button></div></article>)}</div>
+        <div className="mt-5 grid gap-4 md:grid-cols-2">{shownProviderItems.map((item) => <article key={item.url} className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap gap-2 text-xs text-neutral-500"><span className="rounded-full bg-sky-50 px-2.5 py-1 font-semibold text-sky-800">{item.provider}</span><span className="rounded-full bg-neutral-100 px-2.5 py-1">{item.category}</span><span>{relativeTime(item.publishedAt || null)}</span></div><h3 className="mt-3 font-serif text-xl leading-snug text-neutral-950">{item.title}</h3><p className="mt-2 line-clamp-3 text-sm leading-6 text-neutral-600">{item.snippet}</p><p className="mt-3 text-xs text-neutral-500">{item.source}</p><FormatRecommendation title={item.title} source={item.source} summary={item.snippet} compact /><div className="mt-3 flex flex-wrap gap-2"><a href={item.url} target="_blank" rel="noreferrer" className="rounded-full border border-neutral-300 px-3.5 py-2 text-xs font-semibold text-neutral-800 underline underline-offset-4">Open original ↗</a><button type="button" onClick={() => startPostCard(item.title, item.source, item.url, item.snippet)} className="rounded-full border border-neutral-300 px-3.5 py-2 text-xs font-semibold text-neutral-800">Send to PostCard</button><button type="button" onClick={() => startCarousel(item.title, item.source, item.url, item.snippet)} className="rounded-full border border-neutral-300 px-3.5 py-2 text-xs font-semibold text-neutral-800">Create carousel</button><button type="button" onClick={() => startVisualExplainer(item.title, item.source, item.url, item.snippet)} className="rounded-full bg-neutral-900 px-3.5 py-2 text-xs font-semibold text-white">Visual Explainer</button></div></article>)}</div>
+        {providerItems.length > 12 && <div className="mt-5 text-center"><button type="button" onClick={() => setShowAllProviderItems(value => !value)} className="rounded-full border border-neutral-300 bg-white px-5 py-2.5 text-sm font-semibold text-neutral-800 hover:border-neutral-900">{showAllProviderItems ? "Show fewer" : `Show all ${providerItems.length} items`}</button></div>}
         <p className="mt-4 text-xs leading-5 text-neutral-500">YouTube results come from public search pages and can be incomplete or change format. Mastodon results are public RSS posts tagged on mastodon.social; they do not represent every Mastodon server. Check the original source and verify claims before drafting a LinkedIn post.</p>
       </section>
 

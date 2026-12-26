@@ -72,6 +72,7 @@ export default function ContactSupportPage() {
               <p className="text-sm font-semibold uppercase tracking-[0.14em] text-[#88887f]">Help &amp; Support</p>
               <h1 className="mt-3 text-3xl font-semibold tracking-tight">Contact support</h1>
               <p className="mt-3 text-sm leading-6 text-[#666660]">Describe the issue clearly and include any relevant error message. Please do not include passwords, access tokens, or payment card details.</p>
+              <p className="mt-3 rounded-xl bg-[#f7f7f5] px-4 py-3 text-sm leading-6 text-[#666660]">You need to be signed in to submit a support request. <Link href="/login" className="font-semibold text-[#171717] underline underline-offset-2">Sign in</Link> before submitting.</p>
 
               <form onSubmit={handleSubmit} className="mt-8 space-y-5">
                 <div>

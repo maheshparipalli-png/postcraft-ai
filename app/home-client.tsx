@@ -51,7 +51,7 @@ function cleanGeneratedPost(value: string) {
     .trim();
 }
 
-export default function Home() {
+export default function Home({ initialUser = null }: { initialUser?: { id: string; email: string | null } | null }) {
   const router = useRouter();
   const [topic, setTopic] = useState("AI & Technology");
   const [ideas, setIdeas] = useState<Idea[]>([]);
@@ -90,7 +90,7 @@ export default function Home() {
   const angleAbortRef = useRef<AbortController | null>(null);
   const autoDiscoverStartedRef = useRef(false);
 
-  const [authUser, setAuthUser] = useState<{ id: string; email?: string | null } | null>(null);
+  const [authUser, setAuthUser] = useState<{ id: string; email?: string | null } | null>(initialUser);
   const [authReady, setAuthReady] = useState(false);
   const [appAccessAllowed, setAppAccessAllowed] = useState(false);
   const [accessNotice, setAccessNotice] = useState("");
@@ -101,7 +101,7 @@ export default function Home() {
     async function loadAccess() {
       try {
         const supabase = createClient();
-        const { data: { user } } = await supabase.auth.getUser();
+        const user = initialUser ?? (await supabase.auth.getUser()).data.user;
         if (!active) return;
 
         if (!user) {
@@ -297,6 +297,9 @@ async function discoverIdeas() {
   }, [authReady, authUser?.id, appAccessAllowed]);
 
   if (!authReady) {
+    if (initialUser) {
+      return <main aria-busy="true" aria-label="Loading your PostCraft workspace" className="min-h-screen bg-[#f7f6f2] px-5 py-8 text-neutral-500"><div className="mx-auto max-w-7xl animate-pulse"><div className="h-10 w-40 rounded bg-neutral-200" /><div className="mt-10 h-24 max-w-2xl rounded-xl bg-white" /><div className="mt-5 grid gap-5 md:grid-cols-2"><div className="h-64 rounded-2xl bg-white" /><div className="h-64 rounded-2xl bg-white" /></div></div></main>;
+    }
     return <MarketingHome />;
   }
 
@@ -979,7 +982,7 @@ async function analyzeManualSource() {
 
         {sourcePanelOpen && (
           <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/20 px-4 pt-28" onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setSourcePanelOpen(false);
+            if (event.target === event.currentTarget) { setSourcePanelOpen(false); setError(""); }
           }}>
             <div className="w-full max-w-2xl rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl">
               <div className="flex items-start justify-between gap-4">
@@ -987,7 +990,7 @@ async function analyzeManualSource() {
                   <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">ADD A SOURCE</div>
                   <h2 className="mt-2 font-serif text-2xl">Paste an article or YouTube URL.</h2>
                 </div>
-                <button type="button" onClick={() => setSourcePanelOpen(false)} className="text-sm text-neutral-500 hover:text-neutral-900">Close</button>
+                <button type="button" onClick={() => { setSourcePanelOpen(false); setError(""); }} className="text-sm text-neutral-500 hover:text-neutral-900">Close</button>
               </div>
               <div className="mt-5 flex flex-col gap-3 sm:flex-row">
                 <input
@@ -1094,16 +1097,7 @@ async function analyzeManualSource() {
                 if (selectedIdea && !selected) return null;
                 return <article
                   key={idea.url}
-                  onClick={() => selectIdea(idea)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      selectIdea(idea);
-                    }
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  className={`group cursor-pointer py-7 transition sm:py-8 ${selected ? "bg-white px-5 sm:px-7" : "hover:bg-white/60"}`}
+                  className={`group py-7 transition sm:py-8 ${selected ? "bg-white px-5 sm:px-7" : "hover:bg-white/60"}`}
                 >
                   <div className="flex gap-5">
                     <div className="hidden pt-1 font-serif text-sm text-neutral-400 sm:block">0{index + 1}</div>
@@ -1114,7 +1108,7 @@ async function analyzeManualSource() {
                       {idea.whyItMatters && <div className="mt-5 max-w-2xl border-l border-neutral-400 pl-4"><div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-500">Why this is interesting</div><p className="mt-1.5 text-sm leading-6 text-neutral-800">{idea.whyItMatters}</p></div>}
                       <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 text-xs">
                         <a href={idea.url} target="_blank" rel="noreferrer" className="cursor-pointer text-neutral-500 underline underline-offset-4 hover:text-neutral-900">Read source</a>
-                        <span className="font-medium text-neutral-900">{selected ? "Chosen" : "Explore this story -"}</span>
+                        <button type="button" onClick={() => selectIdea(idea)} aria-pressed={selected} className="font-medium text-neutral-900 underline underline-offset-4">{selected ? "Chosen" : "Explore this story →"}</button>
                       </div>
                     </div>
                   </div>

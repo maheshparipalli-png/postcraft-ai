@@ -11,6 +11,24 @@ export function findCarouselGroundingIssues(generated: CarouselGeneration, sourc
   const sourceText = normalize(source);
   const issues: string[] = [];
 
+  // Legal status words change the strength of an item even when the rest of
+  // the sentence sounds tentative. Require the source to use the same phrase.
+  const legalStrengtheners = [
+    /\bbinding precedent\b/g,
+    /\blegally binding\b/g,
+    /\bproves? liability\b/g,
+    /\bestablishes? liability\b/g,
+    /\bmandated by law\b/g,
+  ];
+  for (const phrase of legalStrengtheners) {
+    const generatedPhrase = phrase.exec(text);
+    phrase.lastIndex = 0;
+    if (generatedPhrase && !phrase.test(sourceText)) {
+      issues.push(`The draft adds the legal characterization “${generatedPhrase[0]}” without source support. Preserve the source's exact legal claim.`);
+    }
+    phrase.lastIndex = 0;
+  }
+
   // Don't strengthen an approximate or bounded source amount into a higher claim.
   const amountPattern = /\b(almost|nearly|about|around|approximately|up to|at least|more than|over|under|less than)\s+([\d,]+(?:\.\d+)?)\s*(m|million|b|billion|k|thousand)?\b/g;
   for (const match of sourceText.matchAll(amountPattern)) {

@@ -504,6 +504,7 @@ test("all caption styles review the caption independently without regrading the 
     Detailed: "Separate urgent requests from cases that need investigation. Compare where each kind gets stuck before changing triage.",
     "Question-led": "Which support requests would benefit most from a separate triage queue?",
     "Professional commentary": "A triage review could distinguish cases awaiting a specialist from those waiting for an initial reply.",
+    "Practical takeaway": "Tag requests that need a specialist before reviewing the queue.",
   };
   for (const [style, caption] of Object.entries(captions)) {
     const { call } = fixture([JSON.stringify({ caption })], (prompt) => {
@@ -563,4 +564,17 @@ test("LinkedIn inspiration and every revise action return private alternatives",
     const rows = await (await call()).json();
     assert.equal(rows.filter((row) => ids.includes(row.id) && !row.global).length, ids.length);
   }
+});
+
+test("Tighten returns a reviewed shorter suggestion without changing the card", async () => {
+  const text = "Customer support needs enough time to investigate and solve customer problems.";
+  const shorter = "Customer support needs investigative time.";
+  const { call } = fixture([JSON.stringify({ text: shorter })]);
+  const response = await call({ action: "tighten", id: "private", text });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { text: shorter, subject: "Customer support needs" });
+  const rows = await (await call()).json();
+  assert.equal(rows.find((row) => row.id === "private").text, "Customer support needs time to solve problems.");
+  const unchanged = fixture([JSON.stringify({ text })]);
+  assert.equal((await unchanged.call({ action: "tighten", id: "private", text })).status, 422);
 });

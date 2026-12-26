@@ -767,7 +767,7 @@ export default function Editor({ owner, initialTopic = "", source = "", sourceUr
                         {project.remote?.published
                           ? "Published"
                           : project.remote?.publicationId
-                            ? "Publish publicly on LinkedIn…"
+                            ? "Publish to LinkedIn"
                             : "Upload MP4 to LinkedIn · not published"}
                       </button>
                     </div>

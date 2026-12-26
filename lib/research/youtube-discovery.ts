@@ -25,6 +25,33 @@ function decode(value: string) {
   return value.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 }
 
+function xmlValue(xml: string, name: string) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const raw = xml.match(new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}\\s*>`, "i"))?.[1] ?? "";
+  return decode(raw.replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, "$1").replace(/<[^>]*>/g, " ").trim());
+}
+
+function parseSearchFeed(xml: string, interest: ContentInterest): YouTubeResearchItem[] {
+  return [...xml.matchAll(/<entry(?:\s[^>]*)?>([\s\S]*?)<\/entry\s*>/gi)].flatMap(([, entry]) => {
+    const id = xmlValue(entry, "yt:videoId");
+    const title = xmlValue(entry, "title");
+    if (!/^[A-Za-z0-9_-]{6,20}$/.test(id) || !title) return [];
+    const channel = xmlValue(entry, "name") || "YouTube creator";
+    const publishedRaw = xmlValue(entry, "published");
+    const publishedAt = publishedRaw && !Number.isNaN(Date.parse(publishedRaw)) ? new Date(publishedRaw).toISOString() : "";
+    const ageHours = publishedAt ? (Date.now() - Date.parse(publishedAt)) / 3_600_000 : Number.POSITIVE_INFINITY;
+    return [{
+      title,
+      source: "YouTube - " + channel,
+      url: "https://www.youtube.com/watch?v=" + id,
+      publishedAt,
+      snippet: `${channel}${publishedAt ? ` | Published ${new Date(publishedAt).toLocaleDateString("en-IN")}` : ""}. Video discovered from YouTube search. Transcript verification is required before drafting.`,
+      score: publishedAt ? Math.max(0, 336 - ageHours) + 20 : 20,
+      interest,
+    }];
+  }).filter((item) => !item.publishedAt || Date.now() - Date.parse(item.publishedAt) <= 30 * 86_400_000);
+}
+
 function extractInitialData(html: string) {
   const marker = html.indexOf("ytInitialData");
   const start = marker >= 0 ? html.indexOf("{", marker) : -1;
@@ -90,6 +117,14 @@ export async function discoverYouTubeVideos(interests: ContentInterest[], limit 
       const data = extractInitialData(html);
       const videos: VideoResult[] = [];
       collectVideos(data, videos);
+      if (!videos.length) {
+        const feedUrl = "https://www.youtube.com/feeds/videos.xml?search_query=" + encodeURIComponent(terms);
+        const feedResponse = await publicFetch(feedUrl, {
+          headers: { "User-Agent": "PostCraft-Trends/1.0 (+https://www.ninety6ai.online/)", Accept: "application/atom+xml, application/xml, text/xml" },
+          maxBytes: 2_000_000, allowedHosts: ["www.youtube.com"], signal: AbortSignal.timeout(10_000),
+        });
+        if (feedResponse.ok) return parseSearchFeed(await feedResponse.text(), interest).slice(0, 8);
+      }
       return videos.map((video): YouTubeResearchItem => {
         const publishedAt = publishedDate(video.published);
         const ageHours = publishedAt ? (Date.now() - Date.parse(publishedAt)) / 3_600_000 : Number.POSITIVE_INFINITY;
@@ -102,7 +137,10 @@ export async function discoverYouTubeVideos(interests: ContentInterest[], limit 
           score: Math.max(0, 336 - ageHours) + 20,
           interest,
         };
-      }).filter((item) => item.publishedAt && Date.now() - Date.parse(item.publishedAt) <= 30 * 86_400_000).slice(0, 8);
+      // YouTube search sometimes omits the relative publish label. Keep those
+      // relevant results and let the UI label their date as unavailable instead
+      // of making the whole provider appear empty.
+      }).filter((item) => !item.publishedAt || Date.now() - Date.parse(item.publishedAt) <= 30 * 86_400_000).slice(0, 8);
     } catch (error) {
       console.warn("Discover YouTube search unavailable:", interest, error instanceof Error ? error.message : String(error));
       return [];

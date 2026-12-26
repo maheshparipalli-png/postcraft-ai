@@ -277,3 +277,113 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.ss h1 {
+  font-family: Georgia, serif;
+}
+.ss .action-grid {
+  gap: 12px;
+}
+.ss .action {
+  padding: 15px 17px;
+  border: 1px solid #d5cadf;
+  border-radius: 12px;
+  background: #f0e5fa;
+}
+.ss .a1 { background: #ebf6e6; border-color: #cadac4; }
+.ss .a2 { background: #e3effb; border-color: #c2d4e6; }
+.ss .a3 { background: #fbeddf; border-color: #e7d1bf; }
+.ss .action strong {
+  font-size: 16px;
+  margin-top: 4px;
+  letter-spacing: -0.025em;
+}
+.ss .action span { margin: 4px 0 0 10px; }
+.ss .ss-library-heading {
+  font-family: inherit;
+  font-size: 24px;
+  font-weight: 650;
+  margin-bottom: 8px;
+}
+.ss .ss-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.ss .ss-filters input[type="text"],
+.ss .ss-filters input:not([type]) {
+  flex: 1 1 240px;
+}
+.ss .ss-editor-tabs,
+.ss .ss-caption-styles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ss .ss-editor-tabs {
+  border-bottom: 1px solid #deded9;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+}
+.ss .ss-editor-tabs button { flex: 1; }
+.ss .ss-editor-tabs button[aria-pressed="true"] {
+  color: #392052;
+  background: #eee3f7;
+  border-color: #bfa5d0;
+}
+.ss-editor .ss-card-stage {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.ss-editor .linkedin-feed-profile,
+.ss-editor .linkedin-feed-caption,
+.ss-editor .linkedin-feed-engagement,
+.ss-editor .linkedin-feed-actions {
+  display: none;
+}
+.ss-editor > .work > .ss-card-stage {
+  align-self: start;
+  top: 9rem;
+}
+.ss .work > fieldset > p[role="status"]:empty,
+.ss .work > fieldset > strong:empty {
+  display: none;
+}
+.ss button:focus-visible,
+.ss a:focus-visible {
+  outline: 2px solid #613b82;
+  outline-offset: 2px;
+}
+.ss .ss-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.ss .ss-editor-actions .primary {
+  background: #ded0ee;
+  border-color: #c8b1df;
+  color: #281838;
+}
+.ss-editor .ss-card-stage .linkedin-feed {
+  border-radius: 14px;
+  box-shadow: none;
+}
+.ss .ss-phone-feed {
+  width: min(100%, 375px);
+  margin: 12px auto 0;
+}
+.ss .ss-tighten-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: 12px;
+}
+.ss .ss-tighten-comparison b {
+  font-size: inherit;
+  letter-spacing: normal;
+}
+@media (max-width: 520px) {
+  .ss .ss-tighten-comparison { grid-template-columns: 1fr; }
+}

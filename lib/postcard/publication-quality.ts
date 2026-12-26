@@ -2,6 +2,7 @@
 // existing drafts editable; block only the transition into publication.
 const placeholderPatterns = [
   /\ba recent source[ -]backed development\b/i,
+  /\ba recent, source-backed development with enough detail to assess its professional implications\b/i,
   /\breview the linked reporting and identify the practical consequence\b/i,
   /\bseparate what the source confirms from interpretation\b/i,
   /\bbuild the post around the decision,\s*trade[ -]off,\s*or implication supported by the reporting\b/i,

@@ -112,6 +112,14 @@ export default function IdeasV2Page() {
     finally { setRefreshing(false); }
   }
 
+  function resetFilters() {
+    setRange(72);
+    setSource("All sources");
+    setMinimum(0);
+    setSort("recommended");
+    setSaved(false);
+  }
+
   return <main className="mx-auto min-h-screen max-w-7xl px-4 py-8 sm:px-8">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div><p className="text-xs font-semibold uppercase tracking-[.2em] text-emerald-700">PostCraft · Idea Radar</p><h1 className="mt-2 font-serif text-4xl tracking-tight">Idea Radar V2</h1><p className="mt-2 max-w-2xl text-sm text-neutral-600">Fresh reporting and research, ranked for useful professional conversations.</p></div>
@@ -141,6 +149,6 @@ export default function IdeasV2Page() {
       </ul>
     </details>}
     {error && <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}<button onClick={() => void load()} className="ml-3 underline">Try again</button></div>}
-    {loading ? <div className="mt-8 grid gap-5 md:grid-cols-2">{[1,2,3,4].map(n => <div key={n} className="h-80 animate-pulse rounded-2xl bg-neutral-100" />)}</div> : visible.length ? <div className="mt-6 grid gap-5 md:grid-cols-2">{visible.map(item => <IdeaDiscoveryCardV2 key={item.id} item={item} now={now} busy={busy} onSend={send} onCarousel={createCarousel} onVisual={visualExplainer} onAction={action} />)}</div> : !error && <div className="mt-8 rounded-2xl border border-dashed border-neutral-300 p-10 text-center"><h2 className="font-serif text-2xl">No discoveries in this window</h2><p className="mt-2 text-sm text-neutral-600">Try a wider time range or refresh source results.</p><button onClick={() => setRange(72)} className="mt-4 rounded-full border px-4 py-2 text-sm">Show last 72 hours</button></div>}
+    {loading ? <div className="mt-8 grid gap-5 md:grid-cols-2">{[1,2,3,4].map(n => <div key={n} className="h-80 animate-pulse rounded-2xl bg-neutral-100" />)}</div> : visible.length ? <div className="mt-6 grid gap-5 md:grid-cols-2">{visible.map(item => <IdeaDiscoveryCardV2 key={item.id} item={item} now={now} busy={busy} onSend={send} onCarousel={createCarousel} onVisual={visualExplainer} onAction={action} />)}</div> : !error && <div className="mt-8 rounded-2xl border border-dashed border-neutral-300 p-10 text-center"><h2 className="font-serif text-2xl">No discoveries in this window</h2><p className="mt-2 text-sm text-neutral-600">No stories match the current filters. Reset them or refresh source results.</p><div className="mt-4 flex flex-wrap justify-center gap-2"><button onClick={resetFilters} className="rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-medium hover:border-neutral-900">Reset filters</button><button onClick={() => void refresh()} disabled={refreshing} className="rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{refreshing ? "Refreshing…" : "Refresh discoveries"}</button></div></div>}
   </main>;
 }

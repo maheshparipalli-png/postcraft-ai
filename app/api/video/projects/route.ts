@@ -44,6 +44,6 @@ export async function POST(request: Request) {
     source_records: sourceRecords,
     status: "draft",
   }).select("id,title,topic,audience,aspect_ratio,script,scenes,source_records,status,created_at,updated_at").single();
-  if (error || !data) return jsonError("Could not save the Video Studio project. Apply the Video Studio database migration first.", 503);
+  if (error || !data) return jsonError("Could not save this project right now. Your local draft is still available.", 503);
   return NextResponse.json({ project: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
 }

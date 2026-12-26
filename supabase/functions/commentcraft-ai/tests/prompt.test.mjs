@@ -110,7 +110,7 @@ describe('Comment AI option guidance', () => {
     assert.match(prompt, /POSITION: Partially Agree/);
     assert.match(prompt, /SELECTED STYLES: Storytelling/);
     assert.match(prompt, /DEPTH: High/);
-    assert.match(prompt, /never invent a personal anecdote/);
+    assert.match(prompt, /never write an unsupported first-person account as lived experience/i);
     assert.match(prompt, /Make it shorter/);
   });
 

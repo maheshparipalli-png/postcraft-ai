@@ -9,8 +9,10 @@ export function assessOpportunity(story: Candidate, now = Date.now()): Opportuni
   const discussion = /\b(why|how|change|impact|risk|trade.off|challenge|debate|versus|decision|shift|future|cost|concern)\b/i.test(text) ? 22 : 10;
   const context = (story.description || "").trim().length >= 100 ? 18 : (story.description || "").trim().length >= 35 ? 12 : 2;
   const source = story.sourceUrl && /^https?:\/\//i.test(story.sourceUrl) ? 15 : 0;
-  const score = clamp(relevance + discussion + freshness + context + source);
-  const reason = [relevance === 25 ? "Professional relevance" : "Broader audience relevance", discussion === 22 ? "Discussion-worthy implications" : "Limited visible debate angle", context < 12 ? "Needs more source detail" : "Source context available"].join(" · ");
+  // Heuristic scores indicate an early editorial screen, not a human or model
+  // quality judgment. Keep their ceiling below the range reserved for review.
+  const score = clamp(Math.min(75, relevance + discussion + freshness + context + source));
+  const reason = [relevance === 25 ? "Professional relevance" : "Broader audience relevance", discussion === 22 ? "Possible discussion angle" : "Limited visible debate angle", context < 12 ? "Needs more source detail" : "Source context available", "Preliminary estimate"].join(" · ");
   return { score, reason, method: "heuristic" };
 }
 export function rankStories<T extends Candidate>(stories: T[], now = Date.now()) {

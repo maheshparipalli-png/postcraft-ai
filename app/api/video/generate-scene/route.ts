@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     status: "running",
     started_at: new Date().toISOString(),
   }).select("id").single();
-  if (insertError || !generation) return jsonError("Could not create generation history. Apply the Video Studio database migration first.", 503);
+  if (insertError || !generation) return jsonError("Scene generation could not start right now. Your project draft is still available.", 503);
 
   try {
     const aspectRatio = project.aspect_ratio;
@@ -100,7 +100,10 @@ export async function POST(request: Request) {
       cost: "$0 provider charge; Hugging Face ZeroGPU daily quota is consumed",
     }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Free scene generation failed. No paid fallback was attempted.";
+    const message = "Scene generation is temporarily unavailable. Your project draft is still available.";
+    console.warn("[Video Studio] Scene generation failed", {
+      kind: error instanceof Error ? error.name : "unknown",
+    });
     await Promise.all([
       supabase.from("video_generations").update({ status: "failed", error_code: "free_inference_failed", error_message: message.slice(0, 1000), completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", generation.id),
       supabase.from("video_projects").update({ status: "failed", last_error: message.slice(0, 1000), updated_at: new Date().toISOString() }).eq("id", projectId),

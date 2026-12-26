@@ -11,6 +11,12 @@ const faqs = [
       "Choose a topic, discover an idea worth exploring, select an angle, and let PostCraft AI turn it into a LinkedIn-ready draft. You can then refine, copy, or save the result.",
   },
   {
+    category: "Getting started",
+    question: "Which tool should I use to create a post?",
+    answer:
+      "Use Discover or Idea Radar V2 to find a source, Angle Studio to develop an original perspective, and Write to draft from your own words or source. PostCard is the publishing workspace for reviewing and preparing a post.",
+  },
+  {
     category: "Account and login",
     question: "How do I sign in?",
     answer:
@@ -20,13 +26,13 @@ const faqs = [
     category: "LinkedIn",
     question: "How do I connect LinkedIn?",
     answer:
-      "Open the LinkedIn connection area in your workspace and follow the authorization steps. LinkedIn access is used only for features that require your connection.",
+      "Open the Account menu in the top navigation and choose Connect LinkedIn. Complete LinkedIn's authorization flow and return to PostCraft. Connecting your account does not publish a post. Publishing requires a separate review and confirmation.",
   },
   {
     category: "LinkedIn",
     question: "Can I disconnect LinkedIn?",
     answer:
-      "Yes. Open your account or LinkedIn connection settings and use the disconnect option. You can reconnect later when needed.",
+      "Open the Account menu in the top navigation and choose Disconnect beside LinkedIn Connected. You can reconnect later from the same menu.",
   },
   {
     category: "Content creation",
@@ -35,10 +41,40 @@ const faqs = [
       "Check that you have selected a story and an angle, and that the AI service is available. If the problem continues, contact support with the topic and the error message.",
   },
   {
+    category: "Content creation",
+    question: "How do I add my own statement?",
+    answer:
+      "In Statement Studio, choose Paste a statement, enter your wording, then choose Use statement. Review the card and add or generate a separate LinkedIn caption before saving or sharing.",
+  },
+  {
+    category: "Content creation",
+    question: "Why is my AI visual or scene image missing?",
+    answer:
+      "Visual generation depends on the configured image provider and can fail independently for each scene. Check the message shown for the failed scene, retry that scene, and keep the project open while generation finishes. You can still edit the scene text and description.",
+  },
+  {
+    category: "Content creation",
+    question: "How do I make a carousel?",
+    answer:
+      "Open Carousel Studio, provide a title and source text or LinkedIn draft, choose a format and visual template, then generate the outline. Review every slide and caption before downloading or moving to the publishing review.",
+  },
+  {
+    category: "Content creation",
+    question: "Can CommentCraft read multiple screenshots?",
+    answer:
+      "Yes. In CommentCraft, choose Add images and select up to five screenshots. PostCraft runs English OCR in your browser, then sends the extracted text for comment analysis. Review the text when recognition confidence is low. The image files themselves are not uploaded for analysis.",
+  },
+  {
     category: "Saved posts",
     question: "Where can I find my saved posts?",
     answer:
       "Open the Workspace area to view, search, filter, and manage your saved posts.",
+  },
+  {
+    category: "Saved posts",
+    question: "Where are my PostCard browser drafts stored?",
+    answer:
+      "PostCard browser drafts stay in the current browser until you use Save to account. Account drafts are available across devices when you are signed in. Workspace is where you can search and filter saved posts.",
   },
   {
     category: "Billing",
@@ -76,10 +112,10 @@ export default function HelpPage() {
             PostCraft AI
           </Link>
           <Link
-            href="/"
+            href="/workspace"
             className="rounded-full border border-black/10 bg-white px-4 py-2 text-sm font-medium transition hover:border-black/25"
           >
-            Back to workspace
+            Back to Workspace
           </Link>
         </header>
 

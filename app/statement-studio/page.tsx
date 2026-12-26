@@ -3,6 +3,8 @@ import { useState, useEffect, useRef } from "react";
 import { sendToPostCard } from "@/lib/postcard/handoff";
 import {
   plain,
+  similar,
+  withoutEmDashes,
   standaloneIssue,
   categories,
   tones,
@@ -112,6 +114,9 @@ export default function Studio() {
     [review, setReview] = useState({ text: "", subject: "" }),
     [error, E] = useState(""),
     [preview, F] = useState(false),
+    [phonePreview, setPhonePreview] = useState(false),
+    [tightened, setTightened] = useState<{ original: string; text: string; subject: string } | null>(null),
+    [editorPanel, setEditorPanel] = useState("Statement"),
     [linkedinConnected, setLinkedinConnected] = useState<boolean | "unavailable" | null>(null),
     [feedProfile, setFeedProfile] = useState<FeedProfile | null>(null),
     [feedHeadline, setFeedHeadline] = useState("");
@@ -189,6 +194,8 @@ export default function Studio() {
         const pasted = updated.find((row) => row.id === result.ids[0]);
         if (pasted) {
           A(pasted.id);
+          setEditorPanel("Statement");
+          setTightened(null);
           S(design(plain(pasted.text)));
           setReview({ text: "", subject: "" });
           setCaptionFor("");
@@ -254,10 +261,11 @@ export default function Studio() {
     const subject =
       d.text === review.text
         ? review.subject
-        : d.text === item.text
+        : d.text === plain(item.text)
           ? item.subject
           : undefined;
     const unchecked = !!issue || !subject || d.text !== plain(d.text);
+    const captionRepeatsCard = !!caption.trim() && similar(caption, d.text);
     const stale = !!caption && captionFor !== d.text;
     const state = item.state,
       snapshot = {
@@ -316,7 +324,7 @@ export default function Studio() {
       });
     }
     return (
-      <main className="ss">
+      <main className={preview ? "ss ss-preview" : "ss ss-editor"}>
         <button
           disabled={busy}
           onClick={() => {
@@ -331,10 +339,15 @@ export default function Studio() {
         </button>
         <h1>{preview ? "Final preview" : "Design your card"}</h1>
         <div className="work">
-          <section>
+          <section className="ss-card-stage">
+            {preview && (
+              <button aria-pressed={phonePreview} onClick={() => setPhonePreview(!phonePreview)}>
+                {phonePreview ? "Show desktop preview" : "Show phone preview"}
+              </button>
+            )}
             <article
-              className="linkedin-feed"
-              aria-label="LinkedIn feed preview"
+              className={preview && phonePreview ? "linkedin-feed ss-phone-feed" : "linkedin-feed"}
+              aria-label={preview ? "LinkedIn feed preview" : "Statement card preview"}
             >
               <header className="linkedin-feed-profile">
                 {feedProfile?.photo ? (
@@ -355,7 +368,9 @@ export default function Studio() {
               </header>
               <div className="linkedin-feed-caption">
                 {caption.trim() ? (
-                  caption
+                  preview && phonePreview && caption.length > 145 ? (
+                    <>{caption.slice(0, 145).replace(/\s+\S*$/, "")}… <small>See more (estimate)</small></>
+                  ) : caption
                 ) : (
                   <span className="linkedin-feed-caption-placeholder">
                     Add a caption to accompany this statement card.
@@ -380,6 +395,9 @@ export default function Studio() {
               </div>
               <p>{error || d.ratio + " px · " + d.name}</p>
             </article>
+            {preview && phonePreview && d.text.trim().split(/\s+/).length > 20 && (
+              <p>Read the whole card at this size. A shorter statement may be easier to scan.</p>
+            )}
           </section>
           <fieldset disabled={busy}>
             {notice}
@@ -409,12 +427,14 @@ export default function Studio() {
                   This is a visual preview. Publishing remains a separate,
                   explicit action.
                 </p>
-                {!caption.trim() && (
-                  <p role="status">
-                    Write or generate a separate caption in Edit card before
-                    publishing. The statement already appears in the image.
-                  </p>
-                )}
+                <button
+                  onClick={() => {
+                    setEditorPanel("Caption");
+                    F(false);
+                  }}
+                >
+                  {caption.trim() ? "Edit caption" : "Add caption"}
+                </button>
                 {linkedinConnected === false && (
                   <a
                     className="ss-connect-link"
@@ -436,238 +456,285 @@ export default function Studio() {
                   }
                   onClick={publish}
                 >
-                  Confirm and publish to LinkedIn
+                  Publish to LinkedIn
                 </button>
               </>
             ) : (
               <>
-                <label>
-                  Statement
-                  <textarea
-                    maxLength={220}
-                    value={d.text}
-                    onChange={(e) => {
-                      change({ text: e.target.value });
-                      N("");
-                    }}
-                  />
-                </label>
-                {unchecked ? (
-                  <section>
-                    <p>
-                      {issue ||
-                        "Can someone understand this card without the caption? Check the wording before export."}
-                    </p>
+                <div className="ss-editor-tabs" role="group" aria-label="Card editor panels">
+                  {["Statement", "Design", "Caption"].map((panel) => (
                     <button
-                      disabled={!!issue}
+                      key={panel}
+                      aria-pressed={editorPanel === panel}
+                      onClick={() => setEditorPanel(panel)}
+                    >
+                      {panel}
+                    </button>
+                  ))}
+                </div>
+                <div hidden={editorPanel !== "Statement"}>
+                  <label>
+                    Statement
+                    <textarea
+                      maxLength={220}
+                      value={d.text}
+                      onChange={(e) => {
+                        change({ text: withoutEmDashes(e.target.value) });
+                        N("");
+                      }}
+                    />
+                  </label>
+                  {unchecked ? (
+                    <section>
+                      <p>
+                        {issue ||
+                          "Can someone understand this card without the caption? Check the wording before export."}
+                      </p>
+                      <button
+                        disabled={!!issue}
+                        onClick={() =>
+                          run(async () => {
+                            const text = plain(d.text);
+                            const result = await request({
+                              action: "check",
+                              id: item.id,
+                              text,
+                            });
+                            change({ text, phrase: plain(d.phrase) });
+                            setReview({ text, subject: result.subject });
+                          })
+                        }
+                      >
+                        Check standalone wording
+                      </button>
+                    </section>
+                  ) : (
+                    <p>Standalone check passed · {subject}</p>
+                  )}
+                  <button disabled={!!issue} onClick={() => run(async () => {
+                    const original = d.text;
+                    setTightened(null);
+                    const result = await request({ action: "tighten", id: item.id, text: original });
+                    setTightened({ original, text: result.text, subject: result.subject });
+                  })}>Tighten for feed</button>
+                  {tightened?.original === d.text && (
+                    <div className="ss-tighten-comparison">
+                      <div><b>Original</b><p>{d.text}</p></div>
+                      <div><b>Shorter version</b><p>{tightened.text}</p></div>
+                      <button onClick={() => {
+                        change({ text: tightened.text });
+                        setReview({ text: tightened.text, subject: tightened.subject });
+                        setTightened(null);
+                      }}>Use shorter version</button>
+                      <button onClick={() => setTightened(null)}>Keep original</button>
+                    </div>
+                  )}
+                </div>
+                <div hidden={editorPanel !== "Design"}>
+                  <div>
+                    {select(
+                      d.name,
+                      templates.map((t) => t[0]),
+                      (name) =>
+                        S({
+                          ...design(
+                            d.text,
+                            templates.findIndex((t) => t[0] === name),
+                          ),
+                          ratio: d.ratio,
+                        }),
+                      "Template",
+                    )}
+                    <button
                       onClick={() =>
-                        run(async () => {
-                          const text = plain(d.text);
-                          const result = await request({
-                            action: "check",
-                            id: item.id,
-                            text,
-                          });
-                          change({ text, phrase: plain(d.phrase) });
-                          setReview({ text, subject: result.subject });
+                        S({
+                          ...design(
+                            d.text,
+                            (templates.findIndex((t) => t[0] === d.name) + 1) %
+                              templates.length,
+                          ),
+                          ratio: d.ratio,
                         })
                       }
                     >
-                      Check standalone wording
+                      Next variation
                     </button>
-                  </section>
-                ) : (
-                  <p>Standalone check passed · {subject}</p>
-                )}
-                <div>
-                  {select(
-                    d.name,
-                    templates.map((t) => t[0]),
-                    (name) =>
-                      S({
-                        ...design(
-                          d.text,
-                          templates.findIndex((t) => t[0] === name),
-                        ),
-                        ratio: d.ratio,
-                      }),
-                    "Template",
-                  )}
-                  <button
-                    onClick={() =>
-                      S({
-                        ...design(
-                          d.text,
-                          (templates.findIndex((t) => t[0] === d.name) + 1) %
-                            templates.length,
-                        ),
-                        ratio: d.ratio,
-                      })
-                    }
-                  >
-                    Next variation
-                  </button>
-                  {select(
-                    d.ratio,
-                    ["1080×1350", "1080×1080", "1200×675"],
-                    (ratio) => change({ ratio }),
-                    "Dimensions",
-                  )}
-                  {select(
-                    d.font,
-                    ["Georgia", "Arial", "Times New Roman"],
-                    (font) => change({ font }),
-                    "Font",
-                  )}
-                  {select(
-                    d.align,
-                    ["left", "center", "right"],
-                    (align) => change({ align }),
-                    "Alignment",
-                  )}
-                </div>
-                {(["size", "spacing", "margin"] as const).map((k, i) => (
-                  <label key={k}>
-                    {["Font size", "Line spacing", "Margins"][i]} · {d[k]}{" "}
-                    <input
-                      type="range"
-                      min={[48, 1.1, 40][i]}
-                      max={[175, 1.65, 190][i]}
-                      step={i === 1 ? 0.01 : 1}
-                      value={d[k]}
-                      onChange={(e) => change({ [k]: +e.target.value })}
-                    />
-                  </label>
-                ))}
-                <div>
-                  {(["bg", "ink", "marker"] as const).map((k, i) => (
+                    {select(
+                      d.ratio,
+                      ["1080×1350", "1080×1080", "1200×675"],
+                      (ratio) => change({ ratio }),
+                      "Dimensions",
+                    )}
+                    {select(
+                      d.font,
+                      ["Georgia", "Arial", "Times New Roman"],
+                      (font) => change({ font }),
+                      "Font",
+                    )}
+                    {select(
+                      d.align,
+                      ["left", "center", "right"],
+                      (align) => change({ align }),
+                      "Alignment",
+                    )}
+                  </div>
+                  {(["size", "spacing", "margin"] as const).map((k, i) => (
                     <label key={k}>
-                      {["Paper", "Text", "Marker"][i]}{" "}
+                      {["Font size", "Line spacing", "Margins"][i]} · {d[k]}{" "}
                       <input
-                        type="color"
+                        type="range"
+                        min={[48, 1.1, 40][i]}
+                        max={[175, 1.65, 190][i]}
+                        step={i === 1 ? 0.01 : 1}
                         value={d[k]}
-                        onChange={(e) => change({ [k]: e.target.value })}
+                        onChange={(e) => change({ [k]: +e.target.value })}
                       />
                     </label>
                   ))}
+                  <div>
+                    {(["bg", "ink", "marker"] as const).map((k, i) => (
+                      <label key={k}>
+                        {["Paper", "Text", "Marker"][i]}{" "}
+                        <input
+                          type="color"
+                          value={d[k]}
+                          onChange={(e) => change({ [k]: e.target.value })}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={d.highlight}
+                      onChange={() => change({ highlight: !d.highlight })}
+                    />{" "}
+                    Highlight exact words
+                    <input
+                      value={d.phrase}
+                      onChange={(e) => change({ phrase: e.target.value })}
+                    />
+                  </label>
                 </div>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={d.highlight}
-                    onChange={() => change({ highlight: !d.highlight })}
-                  />{" "}
-                  Highlight exact words
-                  <input
-                    value={d.phrase}
-                    onChange={(e) => change({ phrase: e.target.value })}
-                  />
-                </label>
-                <label>
-                  LinkedIn caption
-                  <textarea
-                    value={caption}
-                    maxLength={3000}
-                    onChange={(e) => {
-                      P(e.target.value);
-                      setCaptionFor(d.text);
-                    }}
-                  />
-                </label>
-                <label>
-                  Preview professional headline
-                  <input
-                    value={feedHeadline}
-                    maxLength={180}
-                    onChange={(e) => setFeedHeadline(e.target.value)}
-                  />
-                </label>
-                {stale && (
-                  <p role="alert">
-                    This caption needs review. Edit it, clear it or regenerate
-                    before sharing.
-                  </p>
-                )}
-                {[
-                  "Short",
-                  "Detailed",
-                  "Question-led",
-                  "Professional commentary",
-                ].map((style) => (
-                  <button
-                    key={style}
-                    disabled={unchecked}
-                    onClick={() =>
-                      run(async () => {
-                        const result = await request({
-                          action: "caption",
-                          id: item.id,
-                          style,
-                          text: d.text,
-                        });
-                        P(result.caption);
+                <div hidden={editorPanel !== "Caption"}>
+                  <div className="ss-caption-styles">
+                    {[
+                      "Short",
+                      "Detailed",
+                      "Question-led",
+                      "Professional commentary",
+                      "Practical takeaway",
+                    ].map((style) => (
+                      <button
+                        key={style}
+                        disabled={unchecked}
+                        onClick={() =>
+                          run(async () => {
+                            const result = await request({
+                              action: "caption",
+                              id: item.id,
+                              style,
+                              text: d.text,
+                            });
+                            P(result.caption);
+                            setCaptionFor(d.text);
+                          })
+                        }
+                      >
+                        {style}
+                      </button>
+                    ))}
+                  </div>
+                  <label>
+                    LinkedIn caption
+                    <textarea
+                      value={caption}
+                      maxLength={3000}
+                      onChange={(e) => {
+                        P(withoutEmDashes(e.target.value));
                         setCaptionFor(d.text);
-                      })
-                    }
-                  >
-                    {style}
-                  </button>
-                ))}
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Preview professional headline
+                    <input
+                      value={feedHeadline}
+                      maxLength={180}
+                      onChange={(e) => setFeedHeadline(e.target.value)}
+                    />
+                  </label>
+                  {captionRepeatsCard && <p role="status">The caption closely repeats the card. Try adding an action or example.</p>}
+                  {stale && (
+                    <p role="alert">
+                      This caption needs review. Edit it, clear it or regenerate
+                      before sharing.
+                    </p>
+                  )}
+                </div>
                 <hr />
-                <button onClick={() => run(() => save(item, snapshot))}>
-                  Save draft
-                </button>
-                {["png", "jpeg"].map((type) => (
+                {unchecked && editorPanel !== "Statement" && (
+                  <p>Check the wording in Statement to enable caption generation and sharing.</p>
+                )}
+                {stale && editorPanel !== "Caption" && (
+                  <p>Review the caption before sharing.</p>
+                )}
+                <div className="ss-editor-actions">
+                  <button onClick={() => run(() => save(item, snapshot))}>
+                    Save draft
+                  </button>
+                  {["png", "jpeg"].map((type) => (
+                    <button
+                      disabled={!!error || unchecked}
+                      key={type}
+                      onClick={() =>
+                        run(async () => {
+                          const link = document.createElement("a");
+                          link.href = canvas.current!.toDataURL(
+                            "image/" + type,
+                            0.96,
+                          );
+                          link.download = "statement." + type;
+                          link.click();
+                          await save(item, {
+                            ...snapshot,
+                            exported: type + " · " + new Date().toISOString(),
+                          });
+                        })
+                      }
+                    >
+                      {type === "png" ? "PNG" : "JPG"}
+                    </button>
+                  ))}
                   <button
-                    disabled={!!error || unchecked}
-                    key={type}
+                    disabled={unchecked || stale || !!error}
                     onClick={() =>
                       run(async () => {
-                        const link = document.createElement("a");
-                        link.href = canvas.current!.toDataURL(
-                          "image/" + type,
-                          0.96,
+                        await save(item, snapshot);
+                        location.assign(
+                          sendToPostCard({
+                            origin: "create",
+                            sourceTitle: d.text,
+                            sourceUrl: item.source.url,
+                            sourceSummary: item.insight,
+                            commentary: [d.text, caption]
+                              .filter(Boolean)
+                              .join("\n\n"),
+                          }),
                         );
-                        link.download = "statement." + type;
-                        link.click();
-                        await save(item, {
-                          ...snapshot,
-                          exported: type + " · " + new Date().toISOString(),
-                        });
                       })
                     }
                   >
-                    {type === "png" ? "PNG" : "JPG"}
+                    Send text to PostCard
                   </button>
-                ))}
-                <button
-                  disabled={unchecked || stale || !!error}
-                  onClick={() =>
-                    run(async () => {
-                      await save(item, snapshot);
-                      location.assign(
-                        sendToPostCard({
-                          origin: "create",
-                          sourceTitle: d.text,
-                          sourceUrl: item.source.url,
-                          sourceSummary: item.insight,
-                          commentary: [d.text, caption]
-                            .filter(Boolean)
-                            .join("\n\n"),
-                        }),
-                      );
-                    })
-                  }
-                >
-                  Send text to PostCard
-                </button>
-                <button
-                  disabled={locked || !!error || unchecked || stale}
-                  className="primary"
-                  onClick={() => F(true)}
-                >
-                  Preview for LinkedIn →
-                </button>
+                  <button
+                    disabled={locked || !!error || unchecked || stale}
+                    className="primary"
+                    onClick={() => F(true)}
+                  >
+                    Preview for LinkedIn →
+                  </button>
+                </div>
               </>
             )}
           </fieldset>
@@ -677,8 +744,7 @@ export default function Studio() {
   }
   return (
     <main className="ss">
-      <h1>STATEMENT STUDIO</h1>
-      <p>Discover ideas. Create impact.</p>
+      <h1>Statement Studio</h1>
       <fieldset disabled={busy}>
         <div className="grid3 action-grid">
           {actions.map((name, i) => (
@@ -687,17 +753,9 @@ export default function Studio() {
               className={"action a" + i}
               onClick={() => M(mode === i ? -1 : i)}
             >
-              <b>{["✳", "Aa", "in", "↧"][i]}</b>
-              <span>↗</span>
+              <b aria-hidden="true">{["✳", "Aa", "in", "↧"][i]}</b>
+              <span aria-hidden="true">→</span>
               <strong>{name}</strong>
-              {
-                [
-                  "Explore fresh ideas from Idea Radar",
-                  "Turn one idea into several perspectives",
-                  "Reinterpret a post in your own words",
-                  "Paste your own wording and use the card designer",
-                ][i]
-              }
             </button>
           ))}
         </div>
@@ -775,7 +833,8 @@ export default function Studio() {
             </button>
           </form>
         )}
-        <nav>
+        <h2 className="ss-library-heading">Your statement library</h2>
+        <nav aria-label="Statement library">
           {sections.map((t, i) => (
             <button
               key={t}
@@ -789,18 +848,21 @@ export default function Studio() {
             </button>
           ))}
         </nav>
-        <input
-          placeholder="Search statements"
-          value={q}
-          onChange={(e) => Q(e.target.value)}
-        />
-        {select(cat, ["All categories", ...categories], C, "Filter category")}
-        <input
-          aria-label="Discovery date"
-          type="date"
-          value={date}
-          onChange={(e) => D(e.target.value)}
-        />
+        <div className="ss-filters">
+          <input
+            aria-label="Search statements"
+            placeholder="Search statements"
+            value={q}
+            onChange={(e) => Q(e.target.value)}
+          />
+          {select(cat, ["All categories", ...categories], C, "Filter category")}
+          <input
+            aria-label="Discovery date"
+            type="date"
+            value={date}
+            onChange={(e) => D(e.target.value)}
+          />
+        </div>
         {notice}
         {tab === 1 ? (
           <section>
@@ -888,6 +950,8 @@ export default function Studio() {
                     className="primary"
                     onClick={() => {
                       A(r.id);
+                      setEditorPanel("Statement");
+                      setTightened(null);
                       const draft = r.state.design;
                       S(
                         draft
@@ -899,8 +963,8 @@ export default function Studio() {
                           : design(plain(r.text)),
                       );
                       setReview({ text: "", subject: "" });
-                      setCaptionFor(r.state.captionFor || "");
-                      P(r.state.caption || "");
+                      setCaptionFor(plain(r.state.captionFor || ""));
+                      P(withoutEmDashes(r.state.caption || ""));
                       N("");
                       window.scrollTo(0, 0);
                     }}

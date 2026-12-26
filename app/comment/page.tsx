@@ -38,11 +38,13 @@ function readFile(file: File): Promise<string> {
   });
 }
 
+type SourceImage = { id: string; name: string; data: string };
+
 function label(value?: string) {
   return (value || "").replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase());
 }
 
-function mapV2Comment(item: NonNullable<CommentV2Response["comments"]>[number], index: number): Comment {
+function mapV2Comment(item: NonNullable<CommentV2Response["comments"]>[number]): Comment {
   return {
     id: crypto.randomUUID(),
     comment_text: item.comment_text,
@@ -56,8 +58,7 @@ export default function CommentPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [post, setPost] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
-  const [imageDataUrl, setImageDataUrl] = useState("");
-  const [imageName, setImageName] = useState("");
+  const [sourceImages, setSourceImages] = useState<SourceImage[]>([]);
   const [position, setPosition] = useState<Position>("Agree");
   const [style, setStyle] = useState<Style>("Natural");
   const [length, setLength] = useState<(typeof lengths)[number]>("Standard");
@@ -90,23 +91,20 @@ export default function CommentPage() {
   useEffect(()=>{if(queueLoaded)saveReviewQueue(queue);},[queue,queueLoaded]);
   useEffect(()=>{if(queueLoaded)saveReviewInterests(interests);},[interests,queueLoaded]);
 
-  async function prepareImage(file: File) {
+  async function prepareImage(file: File): Promise<SourceImage> {
     if (!file.type.startsWith("image/")) {
-      setError("Please choose an image file.");
-      return;
+      throw new Error(`${file.name || "Selected file"} is not an image.`);
     }
     if (file.size > 12 * 1024 * 1024) {
-      setError("That image is too large. Please use an image under 12 MB.");
-      return;
+      throw new Error(`${file.name || "Selected image"} is over 12 MB.`);
     }
-    setError("");
+    const dataUrl = await readFile(file);
+    const objectUrl = URL.createObjectURL(file);
     try {
-      const dataUrl = await readFile(file);
-      const objectUrl = URL.createObjectURL(file);
       const img = new Image();
       await new Promise<void>((resolve, reject) => {
         img.onload = () => resolve();
-        img.onerror = () => reject(new Error("Could not read the image."));
+        img.onerror = () => reject(new Error(`Could not read ${file.name || "the image"}.`));
         img.src = objectUrl;
       });
       const maxSide = 2400;
@@ -115,14 +113,37 @@ export default function CommentPage() {
       canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
       canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
       const context = canvas.getContext("2d");
-      if (!context) throw new Error("Could not prepare the image.");
+      if (!context) throw new Error(`Could not prepare ${file.name || "the image"}.`);
       context.drawImage(img, 0, 0, canvas.width, canvas.height);
-      setImageDataUrl(canvas.toDataURL("image/png") || dataUrl);
-      setImageName(file.name || "Pasted image");
+      return { id: crypto.randomUUID(), data: canvas.toDataURL("image/png") || dataUrl, name: file.name || "Pasted image" };
+    } finally {
       URL.revokeObjectURL(objectUrl);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not read the image.");
     }
+  }
+
+  async function addImages(files: File[]) {
+    const selected = files.filter(file => file.type.startsWith("image/"));
+    if (!selected.length) {
+      setError("Choose one or more image files.");
+      return;
+    }
+    if (sourceImages.length + selected.length > 5) {
+      setError("Add up to 5 images per source. Remove an image before adding another.");
+      return;
+    }
+    setError("");
+    const prepared: SourceImage[] = [];
+    const failures: string[] = [];
+    for (const file of selected) {
+      try {
+        prepared.push(await prepareImage(file));
+      } catch (err) {
+        failures.push(err instanceof Error ? err.message : `Could not read ${file.name}.`);
+      }
+    }
+    if (prepared.length) setSourceImages(current => [...current, ...prepared]);
+    if (failures.length) setError(failures.join(" "));
+    if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
   function handlePaste(event: React.ClipboardEvent<HTMLTextAreaElement>) {
@@ -131,7 +152,7 @@ export default function CommentPage() {
       const file = imageItem.getAsFile();
       if (file) {
         event.preventDefault();
-        void prepareImage(file);
+        void addImages([file]);
         return;
       }
     }
@@ -142,9 +163,13 @@ export default function CommentPage() {
     }
   }
 
-  function clearImage() {
-    setImageDataUrl("");
-    setImageName("");
+  function removeImage(id: string) {
+    setSourceImages(current => current.filter(image => image.id !== id));
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function clearImages() {
+    setSourceImages([]);
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
@@ -152,7 +177,7 @@ export default function CommentPage() {
     setActiveReview(null);
     setPost("");
     setSourceUrl("");
-    clearImage();
+    clearImages();
     setPosition("Agree");
     setStyle("Natural");
     setLength("Standard");
@@ -171,7 +196,7 @@ export default function CommentPage() {
     const detectedUrl = firstUrl(post.trim());
     const effectiveUrl = activeReview?.url || detectedUrl || sourceUrl.trim();
 
-    if (!post.trim() && !imageDataUrl && !effectiveUrl) {
+    if (!post.trim() && !sourceImages.length && !effectiveUrl) {
       setError("Paste a LinkedIn post, paste an image, or add a public LinkedIn link first.");
       return;
     }
@@ -181,23 +206,35 @@ export default function CommentPage() {
     setComments([]);
     try {
       let postForAnalysis = post.trim();
-      if (imageDataUrl) {
-        const extracted = await recognizeScreenshot(imageDataUrl, setOcrProgress);
+      if (sourceImages.length) {
+        const extractedImages: Array<{ text: string; confidence: number; name: string }> = [];
+        for (const [index, image] of sourceImages.entries()) {
+          const extracted = await recognizeScreenshot(image.data, status => setOcrProgress(`Image ${index + 1} of ${sourceImages.length}: ${status}`));
+          extractedImages.push({ ...extracted, name: image.name });
+        }
+        const recognizedText = extractedImages.map((image, index) => `Screenshot ${index + 1} · ${image.name}\n${image.text}`).join("\n\n");
         const normalizedExisting = postForAnalysis.replace(/\s+/g, " ").toLowerCase();
-        const normalizedExtracted = extracted.text.replace(/\s+/g, " ").toLowerCase();
+        const normalizedExtracted = recognizedText.replace(/\s+/g, " ").toLowerCase();
         if (!postForAnalysis) {
-          postForAnalysis = extracted.text;
+          postForAnalysis = recognizedText;
         } else if (normalizedExisting.includes(normalizedExtracted)) {
           // Keep the complete pasted source when it already includes the screenshot text.
         } else if (!normalizedExtracted.includes(normalizedExisting)) {
-          postForAnalysis = `${postForAnalysis}\n\n${extracted.text}`;
+          postForAnalysis = `${postForAnalysis}\n\n${recognizedText}`;
         } else {
-          postForAnalysis = extracted.text;
+          postForAnalysis = recognizedText;
+        }
+        if (postForAnalysis.length > 55_000) {
+          setPost(postForAnalysis.slice(0, 55_000));
+          clearImages();
+          setError("Combined screenshot text is over 55,000 characters. The first 55,000 characters were loaded. Review and shorten the source before generating comments.");
+          return;
         }
         setPost(postForAnalysis);
-        clearImage();
-        if (extracted.confidence < 75) {
-          setError(`Screenshot text was extracted with ${extracted.confidence}% confidence. Review and correct it, then generate comments again.`);
+        clearImages();
+        const lowConfidence = extractedImages.filter(image => image.confidence < 75);
+        if (lowConfidence.length) {
+          setError(`Screenshot text needs review. Recognition confidence was below 75% for ${lowConfidence.map(image => image.name).join(", ")}. Correct the extracted text, then generate comments again.`);
           return;
         }
       }
@@ -210,7 +247,7 @@ export default function CommentPage() {
         voice: useVoice ? voice : "",
       });
 
-      const mapped = (response.comments ?? []).map((item, index) => mapV2Comment(item, index));
+      const mapped = (response.comments ?? []).map(mapV2Comment);
       setResult(response);
       setComments(mapped);
 
@@ -330,7 +367,7 @@ export default function CommentPage() {
     setPost(item.post);
     setSourceUrl(item.url);
     setPosition(item.position);
-    clearImage();
+    clearImages();
     const saved=getFavorites();
     setComments(item.comments.map(comment=>saved[comment.id]||{...comment,is_favorite:false}));
     setResult({message:"Previously generated responses."});
@@ -339,7 +376,7 @@ export default function CommentPage() {
   }
 
   function openReview(item:ReviewItem){
-    setActiveReview(item);setPost(item.text);setSourceUrl(item.url);clearImage();setError("");setPosition("Agree");setStyle("Natural");setLength("Standard");setResult(null);setComments([]);
+    setActiveReview(item);setPost(item.text);setSourceUrl(item.url);clearImages();setError("");setPosition("Agree");setStyle("Natural");setLength("Standard");setResult(null);setComments([]);
     const previous=item.historyId?getHistory().find(history=>history.id===item.historyId):undefined;
     if(item.draft||previous){const saved=getFavorites();const draft=item.draft;setPosition(draft?.position||previous!.position);if(draft){setStyle(draft.style);setLength(draft.length);}setComments((draft?.comments||previous!.comments).map(comment=>saved[comment.id]||{...comment,is_favorite:false}));setResult({message:"Previously generated responses."});}
     setView("generate");
@@ -405,19 +442,21 @@ export default function CommentPage() {
                     placeholder="Paste the full LinkedIn post, a public LinkedIn link, or paste a screenshot/image here…"
                     className="min-h-[300px] w-full resize-y border-0 bg-white p-5 text-sm leading-6 outline-none focus:ring-0" />
                   <div className="flex flex-wrap items-center gap-2 border-t border-neutral-100 px-4 py-3">
-                    <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const file = e.target.files?.[0]; if (file) void prepareImage(file); }} />
-                    <button type="button" onClick={() => fileInputRef.current?.click()} className="border border-neutral-300 px-3 py-2 text-xs font-semibold hover:border-neutral-900">Add image</button>
-                    <span className="text-[11px] text-neutral-500">OCR runs in your browser. Generate comments reads the screenshot locally, then sends extracted text for analysis; the image itself is not uploaded.</span>
+                    <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={e => { const files = Array.from(e.target.files ?? []); if (files.length) void addImages(files); }} />
+                    <button type="button" disabled={sourceImages.length >= 5} onClick={() => fileInputRef.current?.click()} className="border border-neutral-300 px-3 py-2 text-xs font-semibold hover:border-neutral-900 disabled:cursor-not-allowed disabled:opacity-50">Add images</button>
+                    <span className="text-[11px] text-neutral-500">Add up to 5 images. OCR runs in your browser; only the extracted text is sent for analysis.</span>
                     {sourceUrl && <span className="w-full truncate text-xs text-neutral-500"><strong>Link detected:</strong> {sourceUrl}</span>}
                   </div>
-                  {imageDataUrl && (
-                    <div className="border-t border-neutral-100 p-4">
-                      <div className="mb-2 flex items-center justify-between gap-3">
-                        <span className="text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-400">Image source · {imageName || "Pasted image"}</span>
-                        <button type="button" onClick={clearImage} className="text-xs font-semibold text-neutral-600 underline">Remove</button>
-                      </div>
-                      <img src={imageDataUrl} alt="LinkedIn source preview" className="max-h-72 max-w-full border border-neutral-200 object-contain" />
-                      <ScreenshotExtractor key={imageDataUrl} image={imageDataUrl} disabled={loading} onUse={text=>{setPost(current=>current.trim()&&current.trim()!==sourceUrl?current.trim()+"\n\n"+text:text);clearImage();setError("");}}/>
+                  {sourceImages.length > 0 && (
+                    <div className="space-y-3 border-t border-neutral-100 p-4">
+                      {sourceImages.map((image, index) => <div key={image.id} className="border border-neutral-200 p-3">
+                        <div className="mb-2 flex items-center justify-between gap-3">
+                          <span className="text-[10px] font-semibold uppercase tracking-[.12em] text-neutral-400">Image {index + 1} · {image.name}</span>
+                          <button type="button" onClick={() => removeImage(image.id)} className="text-xs font-semibold text-neutral-600 underline">Remove</button>
+                        </div>
+                        <img src={image.data} alt={`LinkedIn source image ${index + 1}: ${image.name}`} className="max-h-72 max-w-full border border-neutral-200 object-contain" />
+                        <ScreenshotExtractor key={image.id} image={image.data} disabled={loading} onUse={text=>{setPost(current=>current.trim()&&current.trim()!==sourceUrl?current.trim()+"\n\n"+text:text);removeImage(image.id);setError("");}}/>
+                      </div>)}
                     </div>
                   )}
                 </div>
