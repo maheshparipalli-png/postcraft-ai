@@ -256,6 +256,8 @@ test("Review diagnostics separate standalone clarity from evidence checks", asyn
       ]);
     assert.match(prompt, /Recommendations, value judgments and explicitly qualified possibilities may pass as opinions/);
     assert.match(prompt, /Reject invented experiences, metrics, changed units/);
+    assert.match(prompt, /adds a distinct implication or trade-off beyond the topic's stated point/);
+    assert.match(prompt, /may keep the same subject if it adds a different, context-supported implication/);
     return JSON.stringify([
       { id: 0, grounded: true, relevant: false, originalAngle: true },
     ]);
