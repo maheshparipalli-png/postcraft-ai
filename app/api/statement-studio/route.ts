@@ -9,6 +9,7 @@ import { isIdeaRadarJob } from "@/lib/idea-radar/refresh-job";
 import {
   plain,
   reviewCards,
+  reviewCardsWithDiagnostics,
   reviewCaption,
   reviewUserStatement,
   standaloneIssue,
@@ -353,7 +354,8 @@ async function handle(req: Request) {
     const attemptStats: Array<{
       attempt: number;
       schemaValid: number;
-      standaloneAndEvidencePassed: number;
+      standalonePassed: number;
+      evidencePassed: number;
       accepted: number;
     }> = [];
     const original = b.action === "revise" ? b.original : undefined;
@@ -389,10 +391,11 @@ async function handle(req: Request) {
             (text.length < original.length &&
               text.split(" ").length < original.split(" ").length),
         );
-        const verdicts = await reviewCards(
+        const review = await reviewCardsWithDiagnostics(
           possible.map((row) => ({ ...row, original })),
           judge,
         );
+        const verdicts = review.subjects;
         const acceptedBefore = items.length;
         for (const [index, row] of possible.entries()) {
           const subject = verdicts[index];
@@ -410,7 +413,8 @@ async function handle(req: Request) {
         attemptStats.push({
           attempt: attempt + 1,
           schemaValid: possible.length,
-          standaloneAndEvidencePassed: verdicts.filter(Boolean).length,
+          standalonePassed: review.standalonePassed,
+          evidencePassed: review.evidencePassed,
           accepted: items.length - acceptedBefore,
         });
       } catch (error) {

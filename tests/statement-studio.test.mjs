@@ -188,6 +188,7 @@ import {
   plain,
   standaloneIssue,
   reviewCards,
+  reviewCardsWithDiagnostics,
 } from "../app/statement-studio/core.ts";
 test("Audit regressions and plain typography", () => {
   for (const text of [
@@ -238,4 +239,24 @@ test("Blind reader sees only the isolated wording, and must cite an actual subje
       votes[0] === good && votes.length === 1 ? "customer reply" : "",
     );
   }
+});
+test("Review diagnostics separate standalone clarity from evidence checks", async () => {
+  const row = {
+    text: "A fast customer reply can hide an unresolved case.",
+    source: { ...src, title: "Secret context" },
+  };
+  const result = await reviewCardsWithDiagnostics([row], async (prompt) => {
+    if (prompt.startsWith("Read each"))
+      return JSON.stringify([
+        { id: 0, subject: "customer reply", clear: true, insight: true },
+      ]);
+    return JSON.stringify([
+      { id: 0, grounded: true, relevant: false, originalAngle: true },
+    ]);
+  });
+  assert.deepEqual(result, {
+    subjects: [""],
+    standalonePassed: 1,
+    evidencePassed: 0,
+  });
 });
