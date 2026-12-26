@@ -365,6 +365,7 @@ async function handle(req: Request) {
       evidencePassed: number;
       accepted: number;
     }> = [];
+    let retryGuidance = "";
     const original = b.action === "revise" ? b.original : undefined;
     const maxAttempts = b.action === "topic" ? 3 : 2;
     for (let attempt = 0; attempt < maxAttempts && items.length < target; attempt++) {
@@ -375,11 +376,12 @@ async function handle(req: Request) {
       const instruction = attempt
         ? prompt.slice(0, prompt.indexOf("Data: ")) +
           "Fix any malformed fields. " +
+          retryGuidance +
           (discover
             ? "Return one complete candidate for every remaining source. "
             : shorten
               ? "Return one complete shorter candidate for index 0. "
-              : "Return eight complete, distinct candidates for index 0. Do not return fewer because earlier options are excluded. ") +
+              : "Return eight complete, distinct candidates for index 0. Each must name its subject and state a complete point that makes sense on its own. Use a different underlying insight for each candidate, not a rewording of an excluded option. Do not return fewer because earlier options are excluded. ") +
           "Avoid these previous options. Data: " +
           JSON.stringify({
             sources: remaining,
@@ -409,6 +411,32 @@ async function handle(req: Request) {
           possible.map((row) => ({ ...row, original })),
           judge,
         );
+        if (attempt + 1 < maxAttempts) {
+          const feedback: string[] = [];
+          if (review.clarityPassed < possible.length)
+            feedback.push(
+              "Standalone clarity failed: name the specific actor or subject and state the complete point without context-dependent pronouns.",
+            );
+          if (review.insightPassed < possible.length)
+            feedback.push(
+              "Insight failed: give each card a concrete observation about a decision, tension, trade-off, or consequence, not a summary or generic advice.",
+            );
+          if (review.groundedPassed < possible.length)
+            feedback.push(
+              "Grounding failed: assert only facts supplied in the topic and context; frame uncertain implications as possibilities or questions.",
+            );
+          if (review.relevantPassed < possible.length)
+            feedback.push(
+              "Relevance failed: keep each card tied to the same issue and meaning as the supplied topic and context.",
+            );
+          if (review.originalAnglePassed < possible.length)
+            feedback.push(
+              "Originality failed: add a distinct insight beyond the topic wording instead of paraphrasing it.",
+            );
+          retryGuidance = feedback.length
+            ? "Previous review feedback: " + feedback.join(" ") + " "
+            : "Previous candidates did not pass review. Improve standalone clarity, distinctness, and evidence support while following the required schema. ";
+        }
         const verdicts = review.subjects;
         const acceptedBefore = items.length;
         for (const [index, row] of possible.entries()) {
