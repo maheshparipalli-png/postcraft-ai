@@ -30,7 +30,7 @@ function reviewFixture(prompt) {
     })),
   );
 }
-function fixture(outputs = [], review = reviewFixture, observePrompt = () => {}) {
+function fixture(outputs = [], review = reviewFixture, observePrompt = () => {}, feedRows = []) {
   const user = { id: "a", allowed: true, authenticated: true },
     work = [],
     library = [
@@ -47,17 +47,31 @@ function fixture(outputs = [], review = reviewFixture, observePrompt = () => {})
           },
         },
       },
-      { id: "public", owner_id: null, payload: { text: "Common note" } },
+      {
+        id: "public",
+        owner_id: null,
+        payload: {
+          text: "Common note",
+          source: { title: "Common note", description: "", type: "Evergreen", url: "" },
+        },
+      },
     ];
   const db = {
     from(name) {
-      let rows = name === "statement_library" ? library : work,
+      let rows = name === "statement_library"
+          ? library
+          : name === "idea_radar_feed_items"
+            ? feedRows
+            : work,
         remove = false;
       return {
         select() {
           return this;
         },
         order() {
+          return this;
+        },
+        gte() {
           return this;
         },
         limit() {
@@ -124,6 +138,7 @@ function fixture(outputs = [], review = reviewFixture, observePrompt = () => {})
   };
   const mocks = {
     ...core,
+    EVERGREEN_IDEAS: [],
     ...jsonHelpers,
     isIdeaRadarJob: () => false,
     getBillingAccess: () => user,
@@ -170,6 +185,73 @@ function fixture(outputs = [], review = reviewFixture, observePrompt = () => {})
       ),
   };
 }
+test("discovery keeps reviewed statements when one source fails the quality gate", async () => {
+  const titles = [
+    "Budget review timing",
+    "Hiring interview rubrics",
+    "Customer support handoffs",
+    "Product roadmap tradeoffs",
+    "Research team incentives",
+    "Remote meeting formats",
+    "Small business pricing",
+    "Project deadline planning",
+    "Training evaluation methods",
+    "Team workload allocation",
+  ];
+  const texts = [
+    "Budget owners need a review date before they can compare spending with the plan.",
+    "Hiring panels need a shared rubric before comparing interview notes across roles.",
+    "Support teams need a clear handoff owner before a customer issue changes queues.",
+    "Product teams should name what they will pause before adding work to a roadmap.",
+    "Research leads need a decision rule before choosing which early results to pursue.",
+    "Remote teams need space for questions before replacing discussion with status updates.",
+    "Small businesses should count service time before comparing a low price with a higher one.",
+    "Project leads need a scope decision before treating a missed date as a staffing problem.",
+    "Training teams need a baseline before using completion rates to judge learning.",
+    "Managers need a workload limit before moving unfinished tasks between employees.",
+  ];
+  const candidates = texts.map((text, index) => ({
+    text,
+    index,
+    safe: true,
+    topic: titles[index],
+    perspective: "Team decision",
+    insight: "A concrete decision needs a useful review criterion.",
+    category: core.categories[0],
+    scores: Array(7).fill(90),
+  }));
+  const feedRows = titles.map((title, index) => ({
+    title,
+    canonical_url: `https://example.org/discovery-${index}`,
+    description: `A current report about ${title.toLowerCase()} and the decisions teams are making.`,
+    published_at: new Date().toISOString(),
+    source_name: "Fixture source",
+  }));
+  const outputs = [JSON.stringify(candidates), "[]"];
+  const review = (prompt) => {
+    if (prompt.startsWith("Check evidence")) {
+      return JSON.stringify(
+        JSON.parse(prompt.split("Data: ").at(-1)).map((row) => ({
+          id: row.id,
+          grounded: true,
+          opinion: false,
+          relevant: true,
+          originalAngle: row.id !== 0,
+        })),
+      );
+    }
+    return reviewFixture(prompt);
+  };
+  const { call } = fixture(outputs, review, () => {}, feedRows);
+  const response = await call({ action: "discover", hours: 72 });
+  assert.equal(response.status, 200, await response.clone().text());
+  const result = await response.json();
+  assert.equal(result.count, 9);
+  assert.equal(result.partial, true);
+  assert.equal(result.missing, 1);
+  assert.equal(result.ids.length, 9);
+  assert.equal(outputs.length, 0);
+});
 test("save, retrieve, edit, owner isolation and deletion", async () => {
   const { call, user } = fixture();
   for (const caption of ["first", "edit"]) {

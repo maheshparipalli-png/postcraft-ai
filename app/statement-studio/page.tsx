@@ -209,6 +209,14 @@ export default function Studio() {
         );
         return;
       }
+      if (action === "discover" && result.partial && result.count > 0) {
+        setMissingStatements(0);
+        M(-1);
+        N(
+          `${result.count} new statements passed review. ${result.missing} more did not pass this time. Refresh discoveries to try the remaining sources again.`,
+        );
+        return;
+      }
       setMissingStatements(0);
       M(-1);
       if ((body as { action?: string }).action === "manual" && result.ids?.[0]) {

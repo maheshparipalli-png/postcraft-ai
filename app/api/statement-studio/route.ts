@@ -508,7 +508,7 @@ async function handle(req: Request) {
           required: target,
         },
       );
-      if (!items.length || b.action !== "topic") {
+      if (!items.length || !["topic", "discover"].includes(b.action)) {
         if (job)
           await runs().delete().eq("day", day).eq("finished", false);
         return fail(
