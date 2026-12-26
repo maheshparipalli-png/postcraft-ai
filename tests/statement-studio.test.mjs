@@ -225,6 +225,10 @@ test("Blind reader sees only the isolated wording, and must cite an actual subje
   ]) {
     const result = await reviewCards([row], async (prompt) => {
       if (prompt.startsWith("Read each")) {
+        assert.match(
+          prompt,
+          /links its named subject to a concrete choice, tension or consequence/,
+        );
         assert.deepEqual(JSON.parse(prompt.split("Data: ").at(-1)), [
           { id: 0, text: row.text },
         ]);
