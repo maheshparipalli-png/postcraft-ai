@@ -367,7 +367,7 @@ async function handle(req: Request) {
     }> = [];
     let retryGuidance = "";
     const original = b.action === "revise" ? b.original : undefined;
-    const maxAttempts = b.action === "topic" ? 3 : 2;
+    const maxAttempts = b.action === "topic" ? 5 : 2;
     for (let attempt = 0; attempt < maxAttempts && items.length < target; attempt++) {
       if (attempt && Date.now() - startedAt > 125000) break;
       const remaining = discover

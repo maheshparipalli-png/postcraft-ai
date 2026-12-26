@@ -319,6 +319,36 @@ test("topic generation makes one bounded third attempt to complete five reviewed
   assert.equal(outputs.length, 0);
 });
 
+test("topic generation has two additional bounded attempts for a five-card batch", async () => {
+  const rows = [
+    "A clear brief helps teams choose which work matters most.",
+    "A written owner makes the next decision easier to find.",
+    "A weekly review can focus attention on agreed outcomes.",
+    "A smaller project list makes tradeoffs easier to discuss.",
+    "A shared goal gives feedback a concrete point of reference.",
+  ].map((text) => ({
+    text,
+    index: 0,
+    safe: true,
+    topic: "Project management",
+    perspective: "Manager",
+    insight: "Clear decisions",
+    scores: Array(7).fill(90),
+  }));
+  const outputs = [
+    JSON.stringify([]),
+    JSON.stringify([]),
+    JSON.stringify([]),
+    JSON.stringify([]),
+    JSON.stringify(rows),
+  ];
+  const { call } = fixture(outputs);
+  const response = await call({ action: "topic", topic: "Project management" });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).count, 5);
+  assert.equal(outputs.length, 0);
+});
+
 test("topic retries receive targeted standalone clarity feedback", async () => {
   const makeRows = (texts) =>
     texts.map((text) => ({
@@ -636,7 +666,7 @@ test("A perfect score cannot override blind rejection or a failed evidence revie
     "relevant",
     "originalAngle",
   ]) {
-    const { call } = fixture([raw, raw, raw], (p) =>
+    const { call } = fixture([raw, raw, raw, raw, raw], (p) =>
       reviewFixture(p)?.replaceAll(
         '"' + field + '":true',
         '"' + field + '":false',
